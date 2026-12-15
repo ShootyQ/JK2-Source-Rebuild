@@ -228,10 +228,9 @@ def write_godot_scene(map_slug: str, spawns: list[tuple[float, float, float, flo
     scene_path = SCENES_OUT / f"{map_slug}.tscn"
 
     lines = [
-        '[gd_scene load_steps=6 format=3]',
+        '[gd_scene load_steps=5 format=3]',
         '',
         '[ext_resource type="Script" path="res://scripts/maps/auto_collision_map.gd" id="1_auto"]',
-        f'[ext_resource type="Mesh" path="res://assets/models/maps/{map_slug}.obj" id="2_mesh"]',
         '',
         '[sub_resource type="ProceduralSkyMaterial" id="SkyMat_canyon"]',
         'sky_top_color = Color(0.18, 0.36, 0.62, 1)',
@@ -268,7 +267,6 @@ def write_godot_scene(map_slug: str, spawns: list[tuple[float, float, float, flo
         'shadow_enabled = true',
         '',
         '[node name="MapMesh" type="MeshInstance3D" parent="."]',
-        'mesh = ExtResource("2_mesh")',
         '',
         '[node name="SpawnPoints" type="Node3D" parent="."]',
     ]
