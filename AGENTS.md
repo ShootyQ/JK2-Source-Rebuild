@@ -10,9 +10,10 @@ Any AI assistant working on this repository **MUST** follow this protocol every 
 
 ### 1. Before Writing Any Code or Editing Any File
 1. **Read `PROJECT_STATUS.md` and the latest file(s) in `updates/` first** — especially Section 1 (**Active Work & Conflict Guard**) so you know what the other dev just finished and what they're actively editing.
-2. **Check for conflicts:** If the user asks to work on a file or system listed under **⛔ Do NOT Touch / Wait On** in `PROJECT_STATUS.md`, **stop and warn the user** before making edits, and suggest a non-conflicting task from the checklist instead.
-3. **Claim the task:** Add a row to **Active Work** in `PROJECT_STATUS.md` (Dev name, task, branch name, files touched, and what the other dev should avoid while this branch is open).
-4. **Always work on a feature branch** (e.g., `feat/dual-dial-hud`, `map/canyon-oasis`, `fix/water-swim`). Never commit unfinished work directly to `main`.
+2. **Check `docs/art_reference/ART_DIRECTION.md`** (and `canyon_oasis_chasm.png`) whenever working on maps, lighting, materials, shaders, weapons, or HUD so everything stays visually cohesive.
+3. **Check for conflicts:** If the user asks to work on a file or system listed under **⛔ Do NOT Touch / Wait On** in `PROJECT_STATUS.md`, **stop and warn the user** before making edits, and suggest a non-conflicting task from the checklist instead.
+4. **Claim the task:** Add a row to **Active Work** in `PROJECT_STATUS.md` (Dev name, task, branch name, files touched, and what the other dev should avoid while this branch is open).
+5. **Always work on a feature branch** (e.g., `feat/dual-dial-hud`, `map/canyon-oasis`, `fix/water-swim`). Never commit unfinished work directly to `main`.
 
 ### 2. Before Finishing / Pushing
 1. **Write a short update note in `updates/YYYY-MM-DD_<dev>_<topic>.md`** (using `updates/_TEMPLATE.md`) summarizing what got done, how to try it in Godot, and any heads-up for the other dev.
