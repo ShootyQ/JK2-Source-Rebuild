@@ -96,41 +96,40 @@ void fragment() {
 	vec3 strata_col = mix(strata_dark, strata_light, strata);
 	rock_col = mix(rock_col, rock_col * strata_col, strata_strength);
 
-	// Wind-rippled desert sand & textured oasis riverbank cobbles on upward-facing ledges, slopes & base floor!
+	// Crisp wind-rippled desert sand & river-pebble gravel on upward-facing ledges, slopes & base floor!
 	float up_mask = smoothstep(0.54, 0.86, wn.y) * sand_slope_blend;
-	vec3 sand_tex = texture(sand_albedo, v_world_pos.xz * 0.22).rgb * vec3(0.84, 0.72, 0.54);
-	vec3 cobble_tex = texture(alt_albedo, v_world_pos.xz * 0.18).rgb * vec3(0.68, 0.58, 0.44);
-	float cobble_mask = smoothstep(0.38, 0.70, patch_n) * 0.65;
+	vec3 sand_tex = texture(sand_albedo, v_world_pos.xz * 0.36).rgb * vec3(0.82, 0.68, 0.48);
+	vec3 cobble_tex = texture(alt_albedo, v_world_pos.xz * 0.28).rgb * vec3(0.66, 0.54, 0.38);
+	float cobble_mask = smoothstep(0.36, 0.68, patch_n) * 0.62;
 	vec3 base_ground = mix(sand_tex, cobble_tex, cobble_mask);
-	vec3 col = mix(rock_col, base_ground, up_mask * 0.78);
+	vec3 col = mix(rock_col, base_ground, up_mask * 0.84);
 
-	// Natural oasis shoreline: tight animated lapping wet-sand band + lush mossy riverbank patches (NO shiny grey mirror!)
+	// Tight natural shoreline darkening ONLY right where water laps the sand (zero glossy plastic floor!)
 	float above_water = v_world_pos.y - water_level_y;
-	float wave_lap = sin(TIME * 2.1 + v_world_pos.x * 0.8 + v_world_pos.z * 0.7) * 0.08;
-	float shore_wet = 1.0 - smoothstep(-0.15, 0.42 + wave_lap, above_water);
-	float damp_apron = (1.0 - smoothstep(0.15, wetness_height * 1.15, above_water)) * smoothstep(-0.3, 0.05, above_water);
+	float wave_lap = sin(TIME * 2.0 + v_world_pos.x * 0.8 + v_world_pos.z * 0.7) * 0.04;
+	float shore_wet = 1.0 - smoothstep(-0.08, 0.18 + wave_lap, above_water);
+	float damp_band = (1.0 - smoothstep(0.05, 0.85, above_water)) * smoothstep(-0.2, 0.02, above_water);
 
-	// Lush green oasis moss & grass tufts growing organically across the damp riverbank & lower cliff crevices!
-	float oasis_grass_noise = fbm2(v_world_pos.xz * 0.28 + vec2(3.1, -5.7));
-	float bank_moss = damp_apron * smoothstep(0.42, 0.74, oasis_grass_noise) * mix(0.65, 0.85, up_mask);
-	vec3 lush_moss = mix(moss_color * 0.85, vec3(0.28, 0.44, 0.20), micro_n);
-	col = mix(col, lush_moss, bank_moss * 0.75);
+	// Subtle organic desert-moss accents tucked near the damp bank & rock bases
+	float oasis_grass_noise = fbm2(v_world_pos.xz * 0.34 + vec2(3.1, -5.7));
+	float bank_moss = damp_band * smoothstep(0.46, 0.76, oasis_grass_noise);
+	vec3 lush_moss = mix(vec3(0.16, 0.26, 0.12), vec3(0.26, 0.38, 0.16), micro_n);
+	col = mix(col, lush_moss, bank_moss * 0.65);
 
-	// Warm damp sand darkening (golden-umber damp sand instead of washed-out grey-blue!)
-	col *= mix(vec3(1.0), vec3(0.68, 0.60, 0.50), damp_apron * 0.55);
-	col *= mix(vec3(1.0), vec3(0.56, 0.50, 0.44), shore_wet * 0.75);
+	// Natural warm dark damp sand right at the water edge
+	col *= mix(vec3(1.0), vec3(0.66, 0.58, 0.48), damp_band * 0.52);
+	col *= mix(vec3(1.0), vec3(0.55, 0.48, 0.42), shore_wet * 0.65);
 
-	// Distance-faded triplanar normal map (crisp tactile sand/pebble detail on the base floor, zero far shimmer!)
-	float dist_fade = 1.0 - smoothstep(14.0, 62.0, v_cam_dist);
-	vec3 n_sample = triplanar_sample(rock_normal, v_world_pos, wn, tri_scale * mix(1.0, 1.45, up_mask));
+	// Crisp close-up triplanar normal map (rich tactile sand ripples & pebbles, zero far shimmer!)
+	float dist_fade = 1.0 - smoothstep(14.0, 58.0, v_cam_dist);
+	vec3 n_sample = triplanar_sample(rock_normal, v_world_pos, wn, tri_scale * mix(1.0, 2.1, up_mask));
 	NORMAL_MAP = n_sample;
-	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 0.82, up_mask);
+	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 1.15, up_mask);
 
 	ALBEDO = col;
-	// Subtle warm sandstone canyon bounce so deep shadow walls always show rock texture instead of pure black
-	EMISSION = col * 0.18;
+	EMISSION = col * 0.16;
 	METALLIC = 0.0;
-	// Keep base floor naturally matte-damp (only the thin animated lapping waterline glistens!)
-	SPECULAR = mix(0.08, 0.34, shore_wet);
-	ROUGHNESS = mix(0.92, 0.36, shore_wet * 0.85) - damp_apron * 0.12;
+	// Completely matte desert sand/gravel (zero harsh specular glare under sconce lights!)
+	SPECULAR = mix(0.05, 0.22, shore_wet);
+	ROUGHNESS = mix(0.95, 0.52, shore_wet * 0.8);
 }
