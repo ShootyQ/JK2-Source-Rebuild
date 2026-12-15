@@ -2,6 +2,7 @@ extends Node3D
 
 const OasisEnv := preload("res://scripts/maps/oasis_environment.gd")
 const StarWarsLights := preload("res://scripts/maps/star_wars_lights.gd")
+const OasisVistaFeatures := preload("res://scripts/maps/oasis_vista_features.gd")
 
 # Loads any converted JK: DF2 .OBJ directly via FileAccess -> ArrayMesh (zero Godot .import issues!),
 # splits solid geometry from water geometry, generates 1:1 Trimesh collision for solids,
@@ -173,10 +174,14 @@ func _ready() -> void:
 		if not water_tris.is_empty():
 			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader, main_water_y)
 
-	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, & 3D cliff outcroppings/vines!
+	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
+	#    waterfall, Ancient Jedi Temple reliefs, ridge comms tower & cruising Star Wars ships!
 	if rock_shader != null:
 		OasisEnv.build(self, map_aabb, main_water_y, rock_shader)
 		OasisEnv.dress_cliff_walls(self, wall_spots, main_water_y, rock_shader)
+		var vista_feat := OasisVistaFeatures.new()
+		add_child(vista_feat)
+		vista_feat.setup(map_aabb, wall_spots, main_water_y, rock_shader)
 
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)

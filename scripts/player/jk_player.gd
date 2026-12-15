@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
-# JK: DF2-inspired fast, snappy movement + Force Jump, Force Speed, and 3D Swimming!
+const JKAudio := preload("res://scripts/audio/jk_audio.gd")
+
+# JK: DF2-inspired fast, snappy movement + Force Jump, Force Speed, 3D Swimming & OG Audio!
 @export var base_speed: float = 8.5
 @export var force_speed_multiplier: float = 1.75
 @export var ground_accel: float = 14.0
@@ -31,6 +33,14 @@ var _water_surface_y: float = -9999.0
 var is_in_water: bool = false
 var is_submerged: bool = false
 
+# Audio players (loaded automatically from assets/audio/jk/ if extracted!)
+var _sfx_player: AudioStreamPlayer
+var _step_player: AudioStreamPlayer
+var _saber_hum_player: AudioStreamPlayer
+var _underwater_player: AudioStreamPlayer
+var _step_timer: float = 0.0
+var _was_speed_boost: bool = false
+
 @onready var head: Node3D = $Head
 @onready var spring_arm: SpringArm3D = $Head/SpringArm3D
 @onready var camera: Camera3D = $Head/SpringArm3D/Camera3D
@@ -45,6 +55,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	_setup_audio()
 	if is_multiplayer_authority():
 		camera.current = true
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -52,7 +63,43 @@ func _ready() -> void:
 		camera.current = false
 		jk_hud.visible = false
 	_apply_camera_mode()
-	_apply_saber_state()
+	_apply_saber_state(false)
+
+
+func _setup_audio() -> void:
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.volume_db = -3.0
+	add_child(_sfx_player)
+
+	_step_player = AudioStreamPlayer.new()
+	_step_player.volume_db = -9.0
+	add_child(_step_player)
+
+	_saber_hum_player = AudioStreamPlayer.new()
+	_saber_hum_player.volume_db = -10.0
+	var hum := JKAudio.load_wav("saber_hum.wav", true)
+	if hum != null:
+		_saber_hum_player.stream = hum
+	add_child(_saber_hum_player)
+
+	_underwater_player = AudioStreamPlayer.new()
+	_underwater_player.volume_db = -8.0
+	var uw := JKAudio.load_wav("water_under.wav", true)
+	if uw != null:
+		_underwater_player.stream = uw
+	add_child(_underwater_player)
+
+
+func _play_sfx(wav_name: String, vol_db: float = -3.0, pitch: float = 1.0) -> void:
+	if not is_multiplayer_authority() or _sfx_player == null:
+		return
+	var wav := JKAudio.load_wav(wav_name, false)
+	if wav == null:
+		return
+	_sfx_player.stream = wav
+	_sfx_player.volume_db = vol_db
+	_sfx_player.pitch_scale = pitch
+	_sfx_player.play()
 
 
 func enter_water(surface_y: float) -> void:
@@ -62,7 +109,7 @@ func enter_water(surface_y: float) -> void:
 	is_in_water = true
 	if not was_in and velocity.y < -2.0:
 		_spawn_water_splash(Vector3(global_position.x, surface_y + 0.05, global_position.z), clampf(-velocity.y * 0.12, 0.6, 1.8))
-	# Soften splash-down vertical velocity
+		_play_sfx("water_splash.wav", -2.0, randf_range(0.92, 1.08))
 	velocity.y *= 0.35
 
 
@@ -72,6 +119,7 @@ func exit_water() -> void:
 	if _water_zones == 0:
 		if velocity.y > 2.5 and prev_y > -9000.0:
 			_spawn_water_splash(Vector3(global_position.x, prev_y + 0.05, global_position.z), 0.9)
+			_play_sfx("water_splash.wav", -5.0, randf_range(1.02, 1.15))
 		is_in_water = false
 		is_submerged = false
 		_water_surface_y = -9999.0
@@ -145,13 +193,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		force_mana = min(max_mana, force_mana + mana_regen_rate * delta)
 
+	if speed_boost and not _was_speed_boost:
+		_play_sfx("force_speed.wav", -5.0, 1.0)
+	_was_speed_boost = speed_boost
+
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 
 	if is_in_water:
-		# Check if camera eye is actually underwater for screen tint
 		is_submerged = camera.global_position.y < (_water_surface_y - 0.05)
 
-		# 3D swimming along the direction you are looking
 		var cam_basis := camera.global_transform.basis
 		var forward := -cam_basis.z
 		var right := cam_basis.x
@@ -170,34 +220,31 @@ func _physics_process(delta: float) -> void:
 		var target_swim := swim_speed * (1.45 if speed_boost else 1.0)
 		velocity = velocity.lerp(swim_dir * target_swim, clampf(swim_accel * delta, 0.0, 1.0))
 
-		# Gentle buoyancy near the surface when not actively diving
 		if not swim_down and not swim_up:
 			velocity.y = lerpf(velocity.y, -0.35, delta * water_drag)
 
-		# Crisp surface breach hop (or Force Jump!) when near the top of the water
 		var near_surface := (global_position.y + 1.25) >= (_water_surface_y - 0.45)
 		if near_surface and Input.is_action_just_pressed("jump"):
 			if speed_boost and force_mana >= force_jump_cost:
 				force_mana -= force_jump_cost
 				velocity.y = force_jump_velocity
+				_play_sfx("force_jump.wav", -3.0, 1.0)
 			else:
 				velocity.y = jump_velocity * 1.08
 	else:
 		is_submerged = false
 
-		# Gravity
 		if not is_on_floor():
 			velocity.y -= gravity * delta
 
-		# Jump / Force Jump (hold Shift + Space)
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			if speed_boost and force_mana >= force_jump_cost:
 				force_mana -= force_jump_cost
 				velocity.y = force_jump_velocity
+				_play_sfx("force_jump.wav", -3.0, 1.0)
 			else:
 				velocity.y = jump_velocity
 
-		# Directional WASD movement
 		var wish_dir := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 		var target_speed := base_speed * (force_speed_multiplier if speed_boost else 1.0)
 		var accel := ground_accel if is_on_floor() else air_accel
@@ -205,7 +252,27 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, wish_dir.x * target_speed, accel * target_speed * delta * 0.25)
 		velocity.z = move_toward(velocity.z, wish_dir.z * target_speed, accel * target_speed * delta * 0.25)
 
-	# Smooth FOV kick during Force Speed (and slight underwater zoom feel)
+		# Synced footsteps when running on solid ground!
+		var horiz_speed := Vector2(velocity.x, velocity.z).length()
+		if is_on_floor() and horiz_speed > 1.8:
+			_step_timer -= delta * (1.45 if speed_boost else 1.0)
+			if _step_timer <= 0.0:
+				_step_timer = 0.34
+				var step_wav := JKAudio.load_wav("step_rock.wav", false)
+				if step_wav != null and _step_player != null:
+					_step_player.stream = step_wav
+					_step_player.pitch_scale = randf_range(0.90, 1.12)
+					_step_player.play()
+		else:
+			_step_timer = 0.08
+
+	# Toggle underwater ambient loop smoothly
+	if _underwater_player != null and _underwater_player.stream != null:
+		if is_submerged and not _underwater_player.playing:
+			_underwater_player.play()
+		elif not is_submerged and _underwater_player.playing:
+			_underwater_player.stop()
+
 	var target_fov := 96.0 if speed_boost else (78.0 if is_submerged else 84.0)
 	camera.fov = lerpf(camera.fov, target_fov, delta * 8.0)
 
@@ -217,15 +284,23 @@ func _apply_camera_mode() -> void:
 	spring_arm.spring_length = 3.2 if is_third_person else 0.0
 
 
-func _apply_saber_state() -> void:
+func _apply_saber_state(play_sound: bool = true) -> void:
 	saber_blade.visible = saber_active
 	saber_light.visible = saber_active
+	if is_multiplayer_authority():
+		if play_sound:
+			_play_sfx("saber_on.wav" if saber_active else "saber_off.wav", -3.0, 1.0)
+		if _saber_hum_player != null and _saber_hum_player.stream != null:
+			if saber_active and not _saber_hum_player.playing:
+				_saber_hum_player.play()
+			elif not saber_active and _saber_hum_player.playing:
+				_saber_hum_player.stop()
 
 
 @rpc("any_peer", "call_local", "reliable")
 func _sync_saber(active: bool) -> void:
 	saber_active = active
-	_apply_saber_state()
+	_apply_saber_state(true)
 
 
 func _update_hud(speed_boost: bool) -> void:

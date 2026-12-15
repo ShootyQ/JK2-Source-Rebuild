@@ -20,3 +20,6 @@ exports/
 Thumbs.db
 __pycache__/
 *.pyc
+
+# Locally extracted OG JK: DF2 audio (each dev runs tools/extract_jk_sounds.py locally)
+assets/audio/jk/
