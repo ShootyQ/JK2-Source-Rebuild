@@ -306,9 +306,46 @@ def main():
         entries = read_gob_entries(inp)
         jkls = sorted(k for k in entries if k.endswith(".jkl"))
         if args.list:
+            # Try to read real in-game titles from episode.jk + jkstrings.uni
+            titles: dict[str, str] = {}
+            uni_strings: dict[str, str] = {}
+            for k, v in entries.items():
+                if k.endswith(".uni"):
+                    txt = v.decode("utf-16-le", errors="ignore") if b"\x00" in v[:64] else v.decode("latin-1", errors="ignore")
+                    for uline in txt.splitlines():
+                        um = re.match(r'^"([^"]+)"\s+\d+\s+"([^"]+)"', uline.strip())
+                        if um:
+                            uni_strings[um.group(1).lower()] = um.group(2)
+            for k, v in entries.items():
+                if k.endswith("episode.jk"):
+                    ep_txt = v.decode("latin-1", errors="ignore")
+                    for eline in ep_txt.splitlines():
+                        eparts = eline.split()
+                        if len(eparts) >= 4 and eparts[3].lower().endswith(".jkl"):
+                            jkl_name = eparts[3].lower()
+                            # JK level title keys are usually LEVEL_TITLE_<jkl_stem> or similar
+                            stem = Path(jkl_name).stem.lower()
+                            for uk, uv in uni_strings.items():
+                                if stem in uk or jkl_name in uk:
+                                    titles[jkl_name] = uv
+                                    break
             print(f"Found {len(jkls)} JKL map(s) in {inp.name}:")
             for k in jkls:
-                print(f"  {k}")
+                base = Path(k).name.lower()
+                title = titles.get(base, "")
+                # Also peek at colormap/first few MATs as a quick hint
+                jtxt = entries[k].decode("latin-1", errors="ignore")
+                cmps = re.findall(r"^\d+:\s+(\S+\.cmp)", jtxt, re.M | re.I)
+                hint = f" — {title}" if title else ""
+                if cmps:
+                    hint += f"  [colormap: {cmps[0]}]"
+                print(f"  {k}{hint}")
+            if uni_strings:
+                lvl_strs = [(uk, uv) for uk, uv in uni_strings.items() if "level" in uk or "canyon" in uv.lower() or "oasis" in uv.lower() or "bespin" in uv.lower() or "jedi" in uv.lower()]
+                if lvl_strs:
+                    print("\nMap titles found in strings:")
+                    for uk, uv in lvl_strs[:15]:
+                        print(f"  {uk}: {uv}")
             return
         if not jkls:
             sys.exit(f"No .jkl files found inside {inp.name}")
