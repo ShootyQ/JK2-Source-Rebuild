@@ -71,7 +71,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 wn = normalize(v_world_normal);
+	vec3 wn = normalize(v_world_normal) * (FRONT_FACING ? 1.0 : -1.0);
 
 	// Macro variation so huge canyon walls never look like repeating wallpaper
 	float macro_n = fbm2(v_world_pos.xz * 0.055 + vec2(v_world_pos.y * 0.035));
@@ -119,6 +119,8 @@ void fragment() {
 	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 0.45, up_mask);
 
 	ALBEDO = col;
+	// Subtle warm sandstone canyon bounce so deep shadow walls always show rock texture instead of pure black
+	EMISSION = col * 0.13;
 	METALLIC = 0.0;
 	SPECULAR = mix(0.08, 0.42, wet_mask);
 	ROUGHNESS = mix(0.95, 0.24, wet_mask * 0.82);

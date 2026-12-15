@@ -1,11 +1,11 @@
 extends Node3D
 
 const OasisEnv := preload("res://scripts/maps/oasis_environment.gd")
+const StarWarsLights := preload("res://scripts/maps/star_wars_lights.gd")
 
 # Loads any converted JK: DF2 .OBJ directly via FileAccess -> ArrayMesh (zero Godot .import issues!),
 # splits solid geometry from water geometry, generates 1:1 Trimesh collision for solids,
-# spawns swimmable Area3D water volumes, applies crisp PBR materials & emissive lights,
-# and places subtle mood OmniLight3Ds in lit interior corridors.
+# spawns swimmable Area3D water volumes, applies crisp PBR materials & Star Wars wall sconces.
 
 @onready var map_mesh: MeshInstance3D = $MapMesh
 
@@ -21,7 +21,7 @@ func _ready() -> void:
 	var water_tris: Array = parsed.get("water_tris", [])
 	var solid_tris: Array = parsed.get("solid_tris", [])
 	var light_pts: Array = parsed.get("light_pts", [])
-	var ceiling_pts: Array = parsed.get("ceiling_pts", [])
+	var wall_spots: Array = parsed.get("wall_spots", [])
 
 	if solid_mesh == null or solid_mesh.get_surface_count() == 0:
 		push_warning("Could not load JK map mesh from %s" % obj_path)
@@ -97,19 +97,19 @@ func _ready() -> void:
 		"res://assets/materials/chasm/ind_metal_albedo.jpg",
 		"res://assets/materials/chasm/ind_metal_normal.png",
 		"res://assets/materials/chasm/ind_metal_roughness.png",
-		Color(0.72, 0.80, 0.88), 0.74, 0.28, 0.70
+		Color(0.68, 0.58, 0.46), 0.36, 0.28, 0.58
 	)
 	var mat_rust := _make_pbr(
 		"res://assets/materials/chasm/ind_metal_albedo.jpg",
 		"res://assets/materials/chasm/ind_metal_normal.png",
 		"res://assets/materials/chasm/ind_metal_roughness.png",
-		Color(0.68, 0.48, 0.36), 0.58, 0.26, 0.80
+		Color(0.62, 0.44, 0.32), 0.48, 0.26, 0.72
 	)
 	var mat_trim := _make_pbr(
 		"res://assets/materials/chasm/ind_ceiling_albedo.jpg",
 		"res://assets/materials/chasm/ind_ceiling_normal.png",
 		"res://assets/materials/chasm/ind_ceiling_roughness.png",
-		Color(0.62, 0.68, 0.74), 0.68, 0.28, 0.65
+		Color(0.60, 0.54, 0.46), 0.44, 0.28, 0.58
 	)
 	var mat_grate := _make_pbr(
 		"res://assets/materials/chasm/catwalk_grate_albedo.jpg",
@@ -177,8 +177,8 @@ func _ready() -> void:
 	if rock_shader != null:
 		OasisEnv.build(self, map_aabb, main_water_y, rock_shader)
 
-	# 5. Place natural recessed warm canyon sconces on interior ceilings & mood lights
-	_spawn_mood_lights(light_pts, ceiling_pts)
+	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
+	_spawn_mood_lights(light_pts, wall_spots)
 
 	# 6. Polish sky & fog for Classic Desert Oasis (deep cobalt zenith + warm golden horizon)
 	_polish_atmosphere()
@@ -288,109 +288,62 @@ func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: fl
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
 
 
-func _spawn_mood_lights(light_pts: Array, ceiling_pts: Array) -> void:
+func _spawn_mood_lights(light_pts: Array, wall_spots: Array) -> void:
 	var placed: Array[Vector3] = []
 
-	# 1. Existing map emissive light panels (softened so they complement, not overpower)
+	# 1. Existing map emissive light panels (soft warm/cool fill)
 	for item in light_pts:
-		if placed.size() >= 6:
+		if placed.size() >= 4:
 			break
 		var pt: Vector3 = item["pos"]
 		var is_amber: bool = item["amber"]
-		if _is_near_any(pt, placed, 12.0):
+		if _is_near_any(pt, placed, 13.0):
 			continue
 		placed.append(pt)
 		var omni := OmniLight3D.new()
 		omni.position = pt
-		omni.light_color = Color(1.0, 0.72, 0.42) if is_amber else Color(0.55, 0.80, 0.92)
-		omni.light_energy = 1.15
+		omni.light_color = Color(1.0, 0.74, 0.44) if is_amber else Color(0.58, 0.82, 0.94)
+		omni.light_energy = 1.1
 		omni.omni_range = 14.0
 		omni.shadow_enabled = false
 		add_child(omni)
 
-	# 2. Natural recessed warm-amber canyon sconce fixtures on interior ceilings & covered alcoves!
-	var rim_mesh := CylinderMesh.new()
-	rim_mesh.top_radius = 0.42
-	rim_mesh.bottom_radius = 0.48
-	rim_mesh.height = 0.14
-	rim_mesh.radial_segments = 10
-
-	var lens_mesh := CylinderMesh.new()
-	lens_mesh.top_radius = 0.30
-	lens_mesh.bottom_radius = 0.30
-	lens_mesh.height = 0.08
-	lens_mesh.radial_segments = 10
-
-	var bronze_mat := StandardMaterial3D.new()
-	bronze_mat.albedo_color = Color(0.24, 0.20, 0.16)
-	bronze_mat.metallic = 0.65
-	bronze_mat.roughness = 0.55
-
-	var warm_lens_mat := StandardMaterial3D.new()
-	warm_lens_mat.albedo_color = Color(1.0, 0.86, 0.62)
-	warm_lens_mat.emission_enabled = true
-	warm_lens_mat.emission = Color(1.0, 0.72, 0.36)
-	warm_lens_mat.emission_energy_multiplier = 1.05
-	warm_lens_mat.roughness = 0.3
-
-	var recessed_count := 0
-	for c_pos in ceiling_pts:
-		if recessed_count >= 12 or placed.size() >= 18:
+	# 2. Iconic Star Wars louvered wall sconce fixtures mounted flush along canyon & corridor walls!
+	var sw_res := StarWarsLights.create_shared_resources()
+	var sconce_count := 0
+	for ws in wall_spots:
+		if sconce_count >= 16 or placed.size() >= 20:
 			break
-		var pt: Vector3 = c_pos
-		if _is_near_any(pt, placed, 11.5):
+		var wpos: Vector3 = ws["pos"]
+		var wnorm: Vector3 = ws["normal"]
+		if _is_near_any(wpos, placed, 10.5):
 			continue
-		placed.append(pt)
-		recessed_count += 1
+		placed.append(wpos)
+		sconce_count += 1
+		var sconce := StarWarsLights.build_wall_sconce(wpos, wnorm, sw_res)
+		add_child(sconce)
 
-		var fixture := Node3D.new()
-		fixture.position = pt
-
-		var collar := MeshInstance3D.new()
-		collar.mesh = rim_mesh
-		collar.material_override = bronze_mat
-		collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fixture.add_child(collar)
-
-		var lens := MeshInstance3D.new()
-		lens.mesh = lens_mesh
-		lens.material_override = warm_lens_mat
-		lens.position = Vector3(0.0, -0.05, 0.0)
-		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fixture.add_child(lens)
-
-		var omni := OmniLight3D.new()
-		omni.position = Vector3(0.0, -0.55, 0.0)
-		omni.light_color = Color(1.0, 0.74, 0.44)
-		omni.light_energy = 1.55
-		omni.omni_range = 15.5
-		omni.omni_attenuation = 1.35
-		omni.shadow_enabled = false
-		fixture.add_child(omni)
-
-		add_child(fixture)
-
-	# 3. Ensure dark spawn alcoves also get soft warm bounce fill if no light is nearby
+	# 3. Ensure any remaining dark spawn alcoves get soft warm fill
 	var spawns_node := get_node_or_null("SpawnPoints")
 	if spawns_node != null:
 		for sp in spawns_node.get_children():
-			if placed.size() >= 20:
+			if placed.size() >= 24:
 				break
 			if sp is Node3D:
 				var sp_pos: Vector3 = sp.position + Vector3(0.0, 2.2, 0.0)
-				if _is_near_any(sp_pos, placed, 12.0):
+				if _is_near_any(sp_pos, placed, 11.5):
 					continue
 				placed.append(sp_pos)
 				var fill := OmniLight3D.new()
 				fill.position = sp_pos
 				fill.light_color = Color(1.0, 0.76, 0.48)
-				fill.light_energy = 1.10
-				fill.omni_range = 13.0
-				fill.omni_attenuation = 1.4
+				fill.light_energy = 1.15
+				fill.omni_range = 13.5
+				fill.omni_attenuation = 1.3
 				fill.shadow_enabled = false
 				add_child(fill)
 
-	print("Placed %d recessed canyon lights + %d total mood/alcove lights" % [recessed_count, placed.size()])
+	print("Mounted %d Star Wars wall sconces + %d total canyon lights" % [sconce_count, placed.size()])
 
 
 func _is_near_any(pt: Vector3, pts: Array[Vector3], min_dist: float) -> bool:
@@ -407,6 +360,16 @@ func _polish_atmosphere() -> void:
 		sun.light_energy = 0.92
 		sun.light_color = Color(1.0, 0.90, 0.76, 1.0)
 
+	# Add a soft opposite-angle warm sandstone bounce light so shaded canyon walls are NEVER pitch black!
+	if get_node_or_null("CanyonBounceLight") == null:
+		var bounce := DirectionalLight3D.new()
+		bounce.name = "CanyonBounceLight"
+		bounce.light_color = Color(0.92, 0.72, 0.52, 1.0)
+		bounce.light_energy = 0.28
+		bounce.shadow_enabled = false
+		bounce.rotation_degrees = Vector3(-32.0, 145.0, 0.0)
+		add_child(bounce)
+
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we == null or we.environment == null:
 		return
@@ -417,9 +380,9 @@ func _polish_atmosphere() -> void:
 	env.fog_sky_affect = 0.22
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.85
-	env.ambient_light_color = Color(0.46, 0.62, 0.82, 1.0)
-	env.ambient_light_energy = 0.52
-	env.tonemap_exposure = 0.90
+	env.ambient_light_color = Color(0.50, 0.64, 0.82, 1.0)
+	env.ambient_light_energy = 0.62
+	env.tonemap_exposure = 0.92
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 1.35
 	env.glow_intensity = 0.65
@@ -506,8 +469,8 @@ func _load_obj_split(path: String) -> Dictionary:
 
 	var light_pts: Array = []
 	var solid_tris: Array = []
-	var ceiling_pts: Array = []
-	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, solid_tris, ceiling_pts)
+	var wall_spots: Array = []
+	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, solid_tris, wall_spots)
 	var water_tris: Array = []
 	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [])
 
@@ -517,7 +480,7 @@ func _load_obj_split(path: String) -> Dictionary:
 		"water_tris": water_tris,
 		"solid_tris": solid_tris,
 		"light_pts": light_pts,
-		"ceiling_pts": ceiling_pts,
+		"wall_spots": wall_spots,
 	}
 
 
@@ -528,7 +491,7 @@ func _build_solid_mesh_organic(
 	uvs: Array[Vector2],
 	light_pts: Array,
 	horiz_tris: Array,
-	ceiling_pts: Array
+	wall_spots: Array
 ) -> ArrayMesh:
 	# 1. Pin every vertex touched by man-made (non-rock) geometry or water so zero cracks ever open!
 	var pinned: Dictionary = {}
@@ -668,7 +631,7 @@ func _build_solid_mesh_organic(
 	smooth_n = _compute_smooth_normals(indexed_by_mat, pos_by_key)
 
 	# 7. Commit crisp man-made surfaces first, then sculpted organic rock surfaces
-	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, horiz_tris, ceiling_pts)
+	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, horiz_tris, wall_spots)
 	for mat_name_var in indexed_by_mat.keys():
 		var mat_name: String = str(mat_name_var)
 		var tris: Array = indexed_by_mat[mat_name]
@@ -683,9 +646,11 @@ func _build_solid_mesh_organic(
 			var p0: Vector3 = pos_by_key[k0]
 			var p1: Vector3 = pos_by_key[k1]
 			var p2: Vector3 = pos_by_key[k2]
-			var fn := (p2 - p0).cross(p1 - p0).normalized()
-			if fn.y < -0.65:
-				ceiling_pts.append((p0 + p1 + p2) / 3.0)
+			var cross_v := (p2 - p0).cross(p1 - p0)
+			var area: float = cross_v.length() * 0.5
+			var fn := cross_v.normalized() if area > 0.0001 else Vector3.UP
+			if absf(fn.y) < 0.25 and area >= 1.8:
+				wall_spots.append({"pos": (p0 + p1 + p2) / 3.0, "normal": fn})
 			if absf(fn.y) > 0.65:
 				horiz_tris.append({
 					"y": (p0.y + p1.y + p2.y) / 3.0,
@@ -733,7 +698,7 @@ func _build_mesh_from_groups(
 	uvs: Array[Vector2],
 	light_pts: Array,
 	horiz_tris: Array,
-	ceiling_pts: Array = []
+	wall_spots: Array = []
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for mat_name_var in groups.keys():
@@ -749,14 +714,15 @@ func _build_mesh_from_groups(
 			var p0: Vector3 = verts[t[0]]
 			var p1: Vector3 = verts[t[2]]
 			var p2: Vector3 = verts[t[4]]
-			var n := (p2 - p0).cross(p1 - p0).normalized()
+			var cross_v := (p2 - p0).cross(p1 - p0)
+			var area: float = cross_v.length() * 0.5
+			var n := cross_v.normalized() if area > 0.0001 else Vector3.UP
 
 			if is_light:
 				var center := (p0 + p1 + p2) / 3.0 + n * 0.6
 				light_pts.append({"pos": center, "amber": is_amber})
-
-			if n.y < -0.65:
-				ceiling_pts.append((p0 + p1 + p2) / 3.0)
+			elif absf(n.y) < 0.25 and area >= 1.8:
+				wall_spots.append({"pos": (p0 + p1 + p2) / 3.0, "normal": n})
 
 			if absf(n.y) > 0.65:
 				var min_x: float = minf(p0.x, minf(p1.x, p2.x))
