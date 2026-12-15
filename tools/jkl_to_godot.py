@@ -209,13 +209,13 @@ def write_obj_and_mtl(
         for s in by_mat[mname]:
             vs = s["v_idxs"]
             us = s["uv_idxs"]
-            # Fan-triangulate N-gon (preserves CCW winding!)
+            # Fan-triangulate N-gon with Godot front-facing winding
             for k in range(1, len(vs) - 1):
                 v0, v1, v2 = vs[0] + 1, vs[k] + 1, vs[k + 1] + 1
                 u0 = (us[0] + 1) if us[0] < len(uvs) else 1
                 u1 = (us[k] + 1) if us[k] < len(uvs) else 1
                 u2 = (us[k + 1] + 1) if us[k + 1] < len(uvs) else 1
-                obj_lines.append(f"f {v0}/{u0} {v1}/{u1} {v2}/{u2}")
+                obj_lines.append(f"f {v0}/{u0} {v2}/{u2} {v1}/{u1}")
                 tri_count += 1
 
     obj_path.write_text("\n".join(obj_lines) + "\n", encoding="utf-8")

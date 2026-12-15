@@ -10,15 +10,20 @@ func _ready() -> void:
 	if map_mesh == null or map_mesh.mesh == null:
 		return
 
-	# Auto-create exact 1:1 Trimesh collision for every solid surface
+	# Auto-create exact 1:1 Trimesh collision (with backface_collision enabled for JK winding!)
 	map_mesh.create_trimesh_collision()
+	for child in map_mesh.get_children():
+		if child is StaticBody3D:
+			for sub in child.get_children():
+				if sub is CollisionShape3D and sub.shape is ConcavePolygonShape3D:
+					sub.shape.backface_collision = true
 
 	# Upgrade surface slots with our Godot 4 PBR materials & flowing water shader
 	var mat_rock := _make_pbr(
 		"res://assets/materials/chasm/cliff_rock_albedo.jpg",
 		"res://assets/materials/chasm/cliff_rock_normal.png",
 		"res://assets/materials/chasm/cliff_rock_roughness.png",
-		Color(0.84, 0.72, 0.56), 0.05, 0.22
+		Color(0.86, 0.74, 0.56), 0.05, 0.22
 	)
 	var mat_metal := _make_pbr(
 		"res://assets/materials/chasm/ind_metal_albedo.jpg",
@@ -67,6 +72,7 @@ func _has_any(s: String, keys: Array[String]) -> bool:
 func _make_pbr(alb_p: String, nrm_p: String, rgh_p: String, tint: Color, met: float, tri_scale: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if ResourceLoader.exists(alb_p):
 		mat.albedo_texture = load(alb_p)
 	if ResourceLoader.exists(nrm_p):
