@@ -56,19 +56,57 @@ func _ready() -> void:
 
 
 func enter_water(surface_y: float) -> void:
+	var was_in := is_in_water
 	_water_zones += 1
 	_water_surface_y = maxf(_water_surface_y, surface_y) if _water_zones > 1 else surface_y
 	is_in_water = true
+	if not was_in and velocity.y < -2.0:
+		_spawn_water_splash(Vector3(global_position.x, surface_y + 0.05, global_position.z), clampf(-velocity.y * 0.12, 0.6, 1.8))
 	# Soften splash-down vertical velocity
 	velocity.y *= 0.35
 
 
 func exit_water() -> void:
+	var prev_y := _water_surface_y
 	_water_zones = maxi(0, _water_zones - 1)
 	if _water_zones == 0:
+		if velocity.y > 2.5 and prev_y > -9000.0:
+			_spawn_water_splash(Vector3(global_position.x, prev_y + 0.05, global_position.z), 0.9)
 		is_in_water = false
 		is_submerged = false
 		_water_surface_y = -9999.0
+
+
+func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.amount = int(18 * intensity)
+	p.lifetime = 0.65
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 48.0
+	p.initial_velocity_min = 2.4 * intensity
+	p.initial_velocity_max = 5.2 * intensity
+	p.gravity = Vector3(0.0, -14.0, 0.0)
+	p.scale_amount_min = 0.08
+	p.scale_amount_max = 0.18
+
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1.0
+	sphere.radial_segments = 6
+	sphere.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.95, 0.99, 0.78)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.1
+	sphere.material = mat
+	p.mesh = sphere
+
+	get_tree().current_scene.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
 
 func _unhandled_input(event: InputEvent) -> void:
