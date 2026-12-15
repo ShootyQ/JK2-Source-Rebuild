@@ -287,20 +287,36 @@ static func dress_shoreline(
 	shore_root.name = "OasisShoreline"
 	parent.add_child(shore_root)
 
-	# Warm weathered desert sandstone river-boulder material (matte, matching the canyon cliffs!)
+	# 1. Irregular, gently SLOPED sandy beach bank that dips smoothly UNDER the transparent water!
+	# Completely hides the straight 1997 rectangular cutout and gives the water an organic curved shoreline!
+	var bank_mat: Material = _make_mountain_mat(
+		rock_shader,
+		Color(0.84, 0.70, 0.50),
+		Color(0.46, 0.34, 0.22),
+		Color(0.92, 0.80, 0.60),
+		0.36, 0.24, surface_y
+	)
+	var bank_mesh := _build_sloped_bank_skirt(min_xz, max_xz, surface_y)
+	var bank_inst := MeshInstance3D.new()
+	bank_inst.name = "SlopedSandyBank"
+	bank_inst.mesh = bank_mesh
+	bank_inst.material_override = bank_mat
+	bank_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shore_root.add_child(bank_inst)
+
+	# 2. Warm weathered desert sandstone river-boulders & low flush flagstones
 	var boulder_mat: Material = _make_mountain_mat(
 		rock_shader,
-		Color(0.76, 0.56, 0.38),
-		Color(0.36, 0.22, 0.14),
-		Color(0.88, 0.72, 0.50),
+		Color(0.74, 0.54, 0.36),
+		Color(0.34, 0.20, 0.12),
+		Color(0.86, 0.70, 0.48),
 		0.45, 0.55, surface_y + 0.08
 	)
-
 	var flagstone_mat: Material = _make_mountain_mat(
 		rock_shader,
-		Color(0.82, 0.68, 0.48),
-		Color(0.48, 0.36, 0.24),
-		Color(0.92, 0.80, 0.58),
+		Color(0.80, 0.66, 0.48),
+		Color(0.46, 0.34, 0.22),
+		Color(0.90, 0.78, 0.58),
 		0.55, 0.35, surface_y - 0.5
 	)
 
@@ -320,77 +336,209 @@ static func dress_shoreline(
 	var rock_mesh_a := _make_river_rock_mesh(11)
 	var rock_mesh_b := _make_river_rock_mesh(29)
 	var sedge_mesh := _make_graceful_sedge_mesh()
+	var fern_mesh := _make_broad_fern_mesh()
 
-	# Tightly hug all 4 edges (step = 1.15m) with organic meandering rocks & flagstones
-	# so the straight 1997 rectangular trench transforms into a natural desert spring!
-	var perimeter_pts: Array[Vector3] = []
-	var step := 1.15
-
-	var x := min_xz.x
-	while x <= max_xz.x:
-		perimeter_pts.append(Vector3(x, surface_y, min_xz.y))
-		perimeter_pts.append(Vector3(x, surface_y, max_xz.y))
-		x += step
-
-	var z := min_xz.y + step
-	while z < max_xz.y:
-		perimeter_pts.append(Vector3(min_xz.x, surface_y, z))
-		perimeter_pts.append(Vector3(max_xz.x, surface_y, z))
-		z += step
-
+	# Place low, natural rock clusters & swaying foliage along the irregular shoreline (zero obstacles!)
 	var cx := (min_xz.x + max_xz.x) * 0.5
 	var cz := (min_xz.y + max_xz.y) * 0.5
+	var sx_len := max_xz.x - min_xz.x
+	var sz_len := max_xz.y - min_xz.y
+	var edge_pts := _sample_pool_perimeter(min_xz, max_xz, 1.45)
 
-	for idx in range(perimeter_pts.size()):
-		var pt := perimeter_pts[idx]
+	for idx in range(edge_pts.size()):
+		var pt_info: Dictionary = edge_pts[idx]
+		var pt: Vector3 = pt_info["pos"]
+		var out_dir: Vector3 = pt_info["out"]
 		var seed_f := float(idx) * 2.13 + pt.x * 0.53 + pt.z * 0.71
-		var out_dir := Vector3(pt.x - cx, 0.0, pt.z - cz)
-		if out_dir.length_squared() > 0.001:
-			out_dir = out_dir.normalized()
-
+		var meander := _shore_meander(pt.x, pt.z)
 		var cluster_val := sin(seed_f * 1.15) * 0.5 + 0.5
 
-		# 1. Continuous organic sandstone shoreline rocks overhanging & breaking up the straight water edge
-		if cluster_val > 0.18:
+		# Low river stones nestled along the curving wet bank (kept low <= 0.24m so you walk right over them!)
+		if cluster_val > 0.30:
 			var b := MeshInstance3D.new()
 			b.mesh = rock_mesh_a if (idx % 2 == 0) else rock_mesh_b
 			b.material_override = boulder_mat
 			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var sx := 0.55 + fmod(absf(sin(seed_f * 3.1)) * 1.1, 0.95)
-			var sy := 0.16 + fmod(absf(cos(seed_f * 2.7)) * 0.35, 0.28)
-			var sz := 0.50 + fmod(absf(sin(seed_f * 4.3)) * 1.0, 0.85)
+			var sx := 0.45 + fmod(absf(sin(seed_f * 3.1)) * 0.9, 0.75)
+			var sy := 0.12 + fmod(absf(cos(seed_f * 2.7)) * 0.18, 0.16)
+			var sz := 0.42 + fmod(absf(sin(seed_f * 4.3)) * 0.85, 0.70)
 			b.scale = Vector3(sx, sy, sz)
-			b.rotation = Vector3(sin(seed_f) * 0.12, seed_f * 1.7, cos(seed_f) * 0.12)
-			# Meander slightly IN over the water (-0.18m) and OUT onto the sand (+0.48m)
-			var meander := sin(seed_f * 2.4) * 0.32 + 0.12
-			b.position = pt + out_dir * meander + Vector3(0.0, -0.02, 0.0)
+			b.rotation = Vector3(sin(seed_f) * 0.10, seed_f * 1.7, cos(seed_f) * 0.10)
+			b.position = Vector3(pt.x, surface_y - 0.03, pt.z) + out_dir * (meander + 0.18)
 			shore_root.add_child(b)
 
-		# 2. Flat weathered desert sandstone stepping flagstones scattered across the sandy bank apron
-		if cluster_val > 0.44:
+		# Flush weathered sandstone stepping stones scattered across the open sandy basin (zero trip hazard!)
+		if cluster_val > 0.40:
 			var flag := MeshInstance3D.new()
 			flag.mesh = rock_mesh_b
 			flag.material_override = flagstone_mat
 			flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var fsx := 0.55 + fmod(absf(sin(seed_f * 1.9)), 0.75)
-			var fsz := 0.45 + fmod(absf(cos(seed_f * 2.3)), 0.65)
-			flag.scale = Vector3(fsx, 0.07, fsz)
+			var fsx := 0.65 + fmod(absf(sin(seed_f * 1.9)), 0.85)
+			var fsz := 0.52 + fmod(absf(cos(seed_f * 2.3)), 0.75)
+			flag.scale = Vector3(fsx, 0.045, fsz)
 			flag.rotation = Vector3(0.0, seed_f * 2.9, 0.0)
-			var bank_dist := 0.85 + fmod(absf(sin(seed_f * 3.7)) * 2.2, 2.1)
-			flag.position = pt + out_dir * bank_dist + Vector3(cos(seed_f) * 0.5, 0.01, sin(seed_f) * 0.5)
+			var bank_dist := 1.15 + fmod(absf(sin(seed_f * 3.7)) * 3.8, 3.6)
+			flag.position = Vector3(pt.x, surface_y + 0.02, pt.z) + out_dir * bank_dist + Vector3(cos(seed_f) * 0.7, 0.0, sin(seed_f) * 0.7)
 			shore_root.add_child(flag)
 
-		# 3. Graceful wind-swaying desert oasis sedge & fern clumps tucked behind the shore rocks
-		if cluster_val > 0.64:
-			var sedge := MeshInstance3D.new()
-			sedge.mesh = sedge_mesh
-			sedge.material_override = reed_mat
-			sedge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var rsc := 0.52 + fmod(absf(cos(seed_f * 3.7)), 0.45)
-			sedge.scale = Vector3(rsc, rsc, rsc)
-			sedge.rotation.y = seed_f * 2.1
-			sedge.position = pt + out_dir * (0.42 + fmod(absf(sin(seed_f * 1.7)), 0.55)) + Vector3(0.0, -0.03, 0.0)
-			shore_root.add_child(sedge)
+		# Graceful swaying sedge + lush broad-leaf oasis ferns tucked near the shore!
+		if cluster_val > 0.56:
+			var plant := MeshInstance3D.new()
+			plant.mesh = fern_mesh if (idx % 3 == 0) else sedge_mesh
+			plant.material_override = reed_mat
+			plant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var rsc := 0.58 + fmod(absf(cos(seed_f * 3.7)), 0.52)
+			plant.scale = Vector3(rsc, rsc, rsc)
+			plant.rotation.y = seed_f * 2.1
+			plant.position = Vector3(pt.x, surface_y - 0.01, pt.z) + out_dir * (meander + 0.55)
+			shore_root.add_child(plant)
+
+	# 3. Gentle floating sunlit golden oasis dust motes / fireflies hovering over the water & basin!
+	var motes := CPUParticles3D.new()
+	motes.name = "OasisMotes"
+	motes.amount = 22
+	motes.lifetime = 5.5
+	motes.preprocess = 3.0
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(maxf(sx_len * 0.65, 3.5), 1.4, maxf(sz_len * 0.65, 3.5))
+	motes.direction = Vector3(0.0, 1.0, 0.0)
+	motes.spread = 65.0
+	motes.gravity = Vector3(0.0, 0.05, 0.0)
+	motes.initial_velocity_min = 0.08
+	motes.initial_velocity_max = 0.22
+	motes.scale_amount_min = 0.03
+	motes.scale_amount_max = 0.07
+	var mote_mesh := SphereMesh.new()
+	mote_mesh.radius = 0.5
+	mote_mesh.height = 1.0
+	mote_mesh.radial_segments = 5
+	mote_mesh.rings = 3
+	var mote_mat := StandardMaterial3D.new()
+	mote_mat.albedo_color = Color(1.0, 0.90, 0.62, 0.72)
+	mote_mat.emission_enabled = true
+	mote_mat.emission = Color(1.0, 0.84, 0.48)
+	mote_mat.emission_energy_multiplier = 1.35
+	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote_mesh.material = mote_mat
+	motes.mesh = mote_mesh
+	motes.position = Vector3(cx, surface_y + 1.5, cz)
+	shore_root.add_child(motes)
+
+
+static func _shore_meander(x: float, z: float) -> float:
+	# Smooth irregular organic shoreline curve (breaks up straight rectangular pool edges!)
+	return sin(x * 0.55 + z * 0.42) * 0.34 + cos(z * 0.85 - x * 0.62) * 0.22
+
+
+static func _sample_pool_perimeter(min_xz: Vector2, max_xz: Vector2, step: float) -> Array:
+	var pts: Array = []
+	var x := min_xz.x
+	while x < max_xz.x:
+		pts.append({"pos": Vector3(x, 0.0, min_xz.y), "out": Vector3(0.0, 0.0, -1.0)})
+		x += step
+	var z := min_xz.y
+	while z < max_xz.y:
+		pts.append({"pos": Vector3(max_xz.x, 0.0, z), "out": Vector3(1.0, 0.0, 0.0)})
+		z += step
+	x = max_xz.x
+	while x > min_xz.x:
+		pts.append({"pos": Vector3(x, 0.0, max_xz.y), "out": Vector3(0.0, 0.0, 1.0)})
+		x -= step
+	z = max_xz.y
+	while z > min_xz.y:
+		pts.append({"pos": Vector3(min_xz.x, 0.0, z), "out": Vector3(-1.0, 0.0, 0.0)})
+		z -= step
+	return pts
+
+
+static func _build_sloped_bank_skirt(min_xz: Vector2, max_xz: Vector2, surface_y: float) -> ArrayMesh:
+	# Builds a closed, irregular, gently sloped sandy bank around the pool perimeter:
+	# Outer rim sits flush on the sandy basin floor (+0.04m), mid-bank slopes across the waterline,
+	# and inner toe dips smoothly UNDER the transparent water (-0.38m) so the rectangle vanishes!
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var half_x := (max_xz.x - min_xz.x) * 0.5
+	var half_z := (max_xz.y - min_xz.y) * 0.5
+	var max_inward := minf(0.55, minf(half_x, half_z) * 0.38)
+	var perim := _sample_pool_perimeter(min_xz, max_xz, 0.65)
+	if perim.size() < 4:
+		return ArrayMesh.new()
+
+	var outer_ring: Array[Vector3] = []
+	var mid_ring: Array[Vector3] = []
+	var inner_ring: Array[Vector3] = []
+
+	for i in range(perim.size()):
+		var cur: Dictionary = perim[i]
+		var prev: Dictionary = perim[(i - 1 + perim.size()) % perim.size()]
+		var nxt: Dictionary = perim[(i + 1) % perim.size()]
+		var p: Vector3 = cur["pos"]
+		# Smooth corner outward normal so corners round off organically!
+		var out_n: Vector3 = (cur["out"] + prev["out"] + nxt["out"]).normalized()
+		var meand := _shore_meander(p.x, p.z)
+		var out_ext := 1.15 + maxf(0.0, meand) * 0.8
+		var mid_off := clampf(meand * 0.55, -max_inward * 0.55, 0.35)
+		var in_off := -clampf(max_inward + absf(meand) * 0.35, 0.22, minf(half_x, half_z) * 0.55)
+
+		outer_ring.append(Vector3(p.x + out_n.x * out_ext, surface_y + 0.035, p.z + out_n.z * out_ext))
+		mid_ring.append(Vector3(p.x + out_n.x * mid_off, surface_y + 0.015, p.z + out_n.z * mid_off))
+		inner_ring.append(Vector3(p.x + out_n.x * in_off, surface_y - 0.36, p.z + out_n.z * in_off))
+
+	var n := perim.size()
+	for i in range(n):
+		var j := (i + 1) % n
+		# Outer flat sandy blend -> mid shoreline crest
+		st.add_vertex(outer_ring[i]); st.add_vertex(mid_ring[i]); st.add_vertex(outer_ring[j])
+		st.add_vertex(outer_ring[j]); st.add_vertex(mid_ring[i]); st.add_vertex(mid_ring[j])
+		# Mid shoreline crest -> submerged sandy slope under the water!
+		st.add_vertex(mid_ring[i]); st.add_vertex(inner_ring[i]); st.add_vertex(mid_ring[j])
+		st.add_vertex(mid_ring[j]); st.add_vertex(inner_ring[i]); st.add_vertex(inner_ring[j])
+
+	st.generate_normals()
+	return st.commit()
+
+
+static func _make_broad_fern_mesh() -> ArrayMesh:
+	# Lush desert oasis broad-leaf fern rosette (7 arching tapered fronds!)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fronds := 7
+	for i in range(fronds):
+		var fi := float(i)
+		var ang := (fi / float(fronds)) * TAU + sin(fi * 3.1) * 0.22
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var len_s := 0.85 + fmod(fi * 0.21, 0.38)
+		var pts: Array[Vector3] = [
+			dir * 0.05,
+			dir * (0.35 * len_s) + Vector3(0.0, 0.28 * len_s, 0.0),
+			dir * (0.78 * len_s) + Vector3(0.0, 0.34 * len_s, 0.0),
+			dir * (1.18 * len_s) + Vector3(0.0, 0.16 * len_s, 0.0),
+		]
+		var ws: Array[float] = [0.04, 0.16, 0.14, 0.0]
+		var uvs: Array[float] = [0.0, 0.35, 0.72, 1.0]
+		for k in range(3):
+			var a := pts[k]
+			var b := pts[k + 1]
+			var sa := side * ws[k]
+			var sb := side * ws[k + 1]
+			var ua := Vector2(0.5, uvs[k])
+			var ub := Vector2(0.5, uvs[k + 1])
+			if k < 2:
+				st.set_uv(ua); st.add_vertex(a - sa)
+				st.set_uv(ua); st.add_vertex(a + sa)
+				st.set_uv(ub); st.add_vertex(b + sb)
+				st.set_uv(ua); st.add_vertex(a - sa)
+				st.set_uv(ub); st.add_vertex(b + sb)
+				st.set_uv(ub); st.add_vertex(b - sb)
+			else:
+				st.set_uv(ua); st.add_vertex(a - sa)
+				st.set_uv(ua); st.add_vertex(a + sa)
+				st.set_uv(ub); st.add_vertex(b)
+
+	st.generate_normals()
+	return st.commit()
 
 
 static func _make_river_rock_mesh(seed_val: int) -> ArrayMesh:
@@ -411,7 +559,6 @@ static func _make_river_rock_mesh(seed_val: int) -> ArrayMesh:
 			var n1 := sin(dir.x * 3.7 + s) * cos(dir.z * 3.1 - s * 0.7) * 0.16
 			var n2 := sin(dir.y * 4.5 + dir.x * 2.9 + s * 1.3) * 0.10
 			var r := 0.85 + n1 + n2
-			# Flatten the bottom slightly so boulders sit naturally embedded in the sand
 			var py := dir.y * r
 			if py < -0.25:
 				py = -0.25 + (py + 0.25) * 0.35
@@ -447,7 +594,6 @@ static func _make_graceful_sedge_mesh() -> ArrayMesh:
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang)) * 0.032
 
-		# 5 arching points from tight root cluster to gracefully drooping tip
 		var pts: Array[Vector3] = [
 			dir * 0.04,
 			dir * (0.04 + reach * 0.22) + Vector3(0.0, h * 0.46, 0.0),
