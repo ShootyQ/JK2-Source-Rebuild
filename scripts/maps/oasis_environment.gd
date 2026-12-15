@@ -626,3 +626,183 @@ static func _make_graceful_sedge_mesh() -> ArrayMesh:
 
 	st.generate_normals()
 	return st.commit()
+
+
+static func dress_cliff_walls(
+	parent: Node3D,
+	wall_spots: Array,
+	water_level_y: float,
+	rock_shader: Shader
+) -> void:
+	var cliff_root := Node3D.new()
+	cliff_root.name = "CliffOutcroppings"
+	parent.add_child(cliff_root)
+
+	var ledge_mat: Material = _make_mountain_mat(
+		rock_shader,
+		Color(0.76, 0.52, 0.34),
+		Color(0.34, 0.18, 0.12),
+		Color(0.88, 0.68, 0.46),
+		0.22, 0.38, water_level_y
+	)
+
+	var foliage_shader: Shader = load("res://shaders/oasis_foliage.gdshader")
+	var vine_mat: Material
+	if foliage_shader != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = foliage_shader
+		sm.set_shader_parameter("root_color", Color(0.14, 0.24, 0.10))
+		sm.set_shader_parameter("tip_color", Color(0.28, 0.42, 0.16))
+		sm.set_shader_parameter("sway_speed", 1.2)
+		sm.set_shader_parameter("sway_amount", 0.10)
+		vine_mat = sm
+	else:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.20, 0.34, 0.14)
+		m.roughness = 0.85
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		vine_mat = m
+
+	var pipe_mat := StandardMaterial3D.new()
+	pipe_mat.albedo_color = Color(0.30, 0.27, 0.24)
+	pipe_mat.metallic = 0.62
+	pipe_mat.roughness = 0.56
+
+	var bracket_mat := StandardMaterial3D.new()
+	bracket_mat.albedo_color = Color(0.18, 0.18, 0.19)
+	bracket_mat.metallic = 0.75
+	bracket_mat.roughness = 0.48
+
+	var ledge_mesh := _make_river_rock_mesh(41)
+	var vine_mesh := _make_hanging_vine_mesh()
+	var pipe_mesh := CylinderMesh.new()
+	pipe_mesh.top_radius = 0.11
+	pipe_mesh.bottom_radius = 0.11
+	pipe_mesh.height = 5.4
+	pipe_mesh.radial_segments = 8
+	var bracket_mesh := BoxMesh.new()
+	bracket_mesh.size = Vector3(0.62, 0.16, 0.36)
+
+	var placed: Array[Vector3] = []
+	var count := 0
+
+	for idx in range(wall_spots.size()):
+		if count >= 22:
+			break
+		var ws: Dictionary = wall_spots[idx]
+		var wpos: Vector3 = ws["pos"]
+		var wnorm: Vector3 = ws["normal"].normalized()
+		var wall_h: float = float(ws.get("height", 4.0))
+		if wall_h < 4.2:
+			continue
+
+		# Place high up on the cliff face (above player head height so zero obstacles!)
+		var feat_pos := Vector3(wpos.x, wpos.y + minf(wall_h * 0.38, 3.6), wpos.z)
+		var too_close := false
+		for prev in placed:
+			if prev.distance_to(feat_pos) < 8.5:
+				too_close = true
+				break
+		if too_close:
+			continue
+		placed.append(feat_pos)
+		count += 1
+
+		var seed_f := float(idx) * 1.91 + feat_pos.x * 0.37 + feat_pos.z * 0.53
+		var up := Vector3.UP
+		var right := up.cross(wnorm).normalized()
+		if right.length_squared() < 0.01:
+			right = Vector3.RIGHT
+		var wall_basis := Basis(right, up, wnorm)
+
+		# 1. Sculpted 3D horizontal sandstone ledge / strata outcropping casting real cliff shadows!
+		var ledge := MeshInstance3D.new()
+		ledge.mesh = ledge_mesh
+		ledge.material_override = ledge_mat
+		ledge.basis = wall_basis
+		var lw := 2.4 + fmod(absf(sin(seed_f * 2.3)) * 2.4, 2.2)
+		var lh := 0.38 + fmod(absf(cos(seed_f * 3.1)) * 0.45, 0.42)
+		var ld := 0.65 + fmod(absf(sin(seed_f * 4.1)) * 0.55, 0.52)
+		ledge.scale = Vector3(lw, lh, ld)
+		ledge.position = feat_pos + wnorm * (ld * 0.25)
+		ledge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		cliff_root.add_child(ledge)
+
+		# Secondary smaller stepped shelf right above/offset for natural layered geology
+		if count % 2 == 0:
+			var sub_ledge := MeshInstance3D.new()
+			sub_ledge.mesh = ledge_mesh
+			sub_ledge.material_override = ledge_mat
+			sub_ledge.basis = wall_basis
+			sub_ledge.scale = Vector3(lw * 0.65, lh * 0.72, ld * 0.75)
+			sub_ledge.position = feat_pos + right * (lw * 0.32) + Vector3(0.0, lh * 1.25, 0.0) + wnorm * (ld * 0.15)
+			sub_ledge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cliff_root.add_child(sub_ledge)
+
+		# 2. Hanging wind-swaying oasis vines cascading down from the sandstone outcropping!
+		if count % 2 == 1:
+			var vine := MeshInstance3D.new()
+			vine.mesh = vine_mesh
+			vine.material_override = vine_mat
+			vine.basis = wall_basis
+			var vscale := 0.85 + fmod(absf(cos(seed_f * 2.7)), 0.75)
+			vine.scale = Vector3(vscale, vscale, vscale)
+			vine.position = feat_pos + wnorm * (ld * 0.68) + Vector3(0.0, -lh * 0.15, 0.0)
+			vine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cliff_root.add_child(vine)
+
+		# 3. Occasional weathered Star Wars outpost vertical pipes bolted along tall cliff faces!
+		if count % 4 == 0:
+			var pipe_grp := Node3D.new()
+			pipe_grp.position = feat_pos + right * (lw * 0.55) + wnorm * 0.14
+			pipe_grp.basis = wall_basis
+			for px in [-0.16, 0.16]:
+				var pm := MeshInstance3D.new()
+				pm.mesh = pipe_mesh
+				pm.material_override = pipe_mat
+				pm.position = Vector3(px, 0.0, 0.08)
+				pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				pipe_grp.add_child(pm)
+			for by in [-1.8, 0.0, 1.8]:
+				var bm := MeshInstance3D.new()
+				bm.mesh = bracket_mesh
+				bm.material_override = bracket_mat
+				bm.position = Vector3(0.0, by, 0.02)
+				bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				pipe_grp.add_child(bm)
+			cliff_root.add_child(pipe_grp)
+
+
+static func _make_hanging_vine_mesh() -> ArrayMesh:
+	# 5 slender cascading canyon vine strands hanging downward (UV.y = 0 at root -> 1 at tip for wind sway)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(5):
+		var fi := float(i)
+		var ox := (fi - 2.0) * 0.36 + sin(fi * 2.3) * 0.12
+		var vlen := 1.6 + fmod(fi * 0.73, 1.8)
+		var segs := 5
+		for k in range(segs):
+			var t0 := float(k) / float(segs)
+			var t1 := float(k + 1) / float(segs)
+			var w0 := lerpf(0.055, 0.012, t0)
+			var w1 := lerpf(0.055, 0.012, t1)
+			var x0 := ox + sin(t0 * 5.0 + fi) * 0.08
+			var x1 := ox + sin(t1 * 5.0 + fi) * 0.08
+			var y0 := -t0 * vlen
+			var y1 := -t1 * vlen
+			var z0 := sin(t0 * 3.0 + fi) * 0.06
+			var z1 := sin(t1 * 3.0 + fi) * 0.06
+			var a := Vector3(x0, y0, z0)
+			var b := Vector3(x1, y1, z1)
+			var u0 := Vector2(0.5, t0)
+			var u1 := Vector2(0.5, t1)
+			st.set_uv(u0); st.add_vertex(a + Vector3(-w0, 0, 0))
+			st.set_uv(u0); st.add_vertex(a + Vector3(w0, 0, 0))
+			st.set_uv(u1); st.add_vertex(b + Vector3(w1, 0, 0))
+			st.set_uv(u0); st.add_vertex(a + Vector3(-w0, 0, 0))
+			st.set_uv(u1); st.add_vertex(b + Vector3(w1, 0, 0))
+			st.set_uv(u1); st.add_vertex(b + Vector3(-w1, 0, 0))
+
+	st.generate_normals()
+	return st.commit()

@@ -68,12 +68,12 @@ func _ready() -> void:
 	)
 	var mat_cliff_c := _make_canyon_rock(
 		rock_shader,
-		"res://assets/materials/oasis/wet_slate_albedo.jpg",
-		"res://assets/materials/oasis/wet_slate_normal.png",
+		"res://assets/materials/oasis/ochre_sandstone_albedo.jpg",
+		"res://assets/materials/oasis/ochre_sandstone_normal.png",
 		"res://assets/materials/oasis/canyon_cliff_albedo.jpg",
 		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
-		Color(0.68, 0.56, 0.44), Color(0.28, 0.22, 0.18), Color(0.78, 0.66, 0.52),
-		0.13, 0.30, 0.44, 0.52, 0.68, main_water_y
+		Color(0.72, 0.48, 0.32), Color(0.30, 0.17, 0.12), Color(0.84, 0.64, 0.44),
+		0.11, 0.34, 0.62, 0.52, 0.68, main_water_y
 	)
 	var mat_floor_rock := _make_canyon_rock(
 		rock_shader,
@@ -171,11 +171,12 @@ func _ready() -> void:
 		add_child(water_inst)
 
 		if not water_tris.is_empty():
-			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader)
+			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader, main_water_y)
 
-	# 4. Build 360-degree Classic Desert Oasis mountain vista, rim rocks & palms!
+	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, & 3D cliff outcroppings/vines!
 	if rock_shader != null:
 		OasisEnv.build(self, map_aabb, main_water_y, rock_shader)
+		OasisEnv.dress_cliff_walls(self, wall_spots, main_water_y, rock_shader)
 
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)
@@ -184,7 +185,7 @@ func _ready() -> void:
 	_polish_atmosphere()
 
 
-func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: float, rock_shader: Shader) -> void:
+func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: float, rock_shader: Shader, main_water_y: float) -> void:
 	# Cluster horizontal water triangles into separate pools by matching Y level & touching XZ bounds
 	var clusters: Array = []
 	for wt in water_tris:
@@ -285,7 +286,7 @@ func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: fl
 				body.exit_water()
 		)
 		add_child(area)
-		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2:
+		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
 			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
 
@@ -531,7 +532,7 @@ func _build_solid_mesh_organic(
 						var cx: float = (p0.x + p1.x + p2.x) / 3.0
 						var cz: float = (p0.z + p1.z + p2.z) / 3.0
 						var sy: float = min_y + clampf((max_y - min_y) * 0.42, 1.8, 2.8)
-						wall_spots.append({"pos": Vector3(cx, sy, cz), "normal": fn})
+						wall_spots.append({"pos": Vector3(cx, sy, cz), "normal": fn, "height": max_y - min_y})
 			organic_tris_by_mat[mat_name] = list
 			total_rock_tris += list.size()
 		else:

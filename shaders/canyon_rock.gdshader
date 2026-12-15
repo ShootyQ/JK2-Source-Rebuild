@@ -90,11 +90,19 @@ void fragment() {
 	float band1 = sin(h * 3.14159) * 0.5 + 0.5;
 	float band2 = sin(h * 7.4 + 1.3) * 0.5 + 0.5;
 	float band3 = sin(h * 15.2 - 0.7) * 0.5 + 0.5;
-	float strata = clamp(band1 * 0.55 + band2 * 0.30 + band3 * 0.15, 0.0, 1.0);
+	float strata = clamp(band1 * 0.52 + band2 * 0.32 + band3 * 0.16, 0.0, 1.0);
+
+	// Iconic Southwest / Tatooine vertical desert-varnish mineral streaks on steep cliff walls!
+	float steep_mask = 1.0 - smoothstep(0.25, 0.65, abs(wn.y));
+	float streak_coord = (v_world_pos.x + v_world_pos.z) * 0.42;
+	float streak_n = fbm2(vec2(streak_coord, v_world_pos.y * 0.045));
+	float varnish = smoothstep(0.56, 0.82, streak_n) * steep_mask;
 
 	vec3 rock_col = blended_rock * base_tint * mix(0.70, 0.98, macro_n);
 	vec3 strata_col = mix(strata_dark, strata_light, strata);
 	rock_col = mix(rock_col, rock_col * strata_col, strata_strength);
+	// Darken vertical mineral runoff streaks slightly for realistic canyon weathering
+	rock_col *= mix(vec3(1.0), vec3(0.58, 0.52, 0.48), varnish * 0.55);
 
 	// Crisp wind-rippled desert sand & river-pebble gravel on upward-facing ledges, slopes & base floor!
 	float up_mask = smoothstep(0.54, 0.86, wn.y) * sand_slope_blend;
