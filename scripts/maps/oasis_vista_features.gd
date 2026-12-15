@@ -23,46 +23,13 @@ func setup(
 	var diag_r: float = Vector2(map_aabb.size.x, map_aabb.size.z).length() * 0.5
 	_ship_orbit_center = Vector3(center.x, rim_y + 38.0, center.z)
 
-	# Collect high, prominent inward-facing canyon bowl walls (tall & near the upper half of the canyon)
-	var bowl_spots: Array = []
-	for ws in wall_spots:
-		var wp: Vector3 = ws["pos"]
-		var wn: Vector3 = ws["normal"].normalized()
-		var wh: float = float(ws.get("height", 0.0))
-		if wh < 5.5:
-			continue
-		# Must face roughly inward toward the canyon center
-		var to_center := Vector3(center.x - wp.x, 0.0, center.z - wp.z)
-		if to_center.length_squared() < 4.0:
-			continue
-		if wn.dot(to_center.normalized()) < 0.35:
-			continue
-		# Prefer upper/mid bowl walls facing the main open chasm
-		if wp.y >= main_water_y + 2.5:
-			bowl_spots.append(ws)
-
-	# Sort tallest/most prominent first
-	bowl_spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a.get("height", 0.0)) > float(b.get("height", 0.0))
-	)
-
-	# 1. GRAND UNIFIED ANCIENT JEDI CLIFF SANCTUARY + CENTERPIECE WATERFALL!
-	# (Instead of 3 random disconnected arches, builds ONE cohesive temple colonnade & waterfall
-	#  carved directly into the main curved canyon bowl wall!)
-	if not bowl_spots.is_empty():
-		var hero_spot: Dictionary = bowl_spots[0]
-		var hero_pos: Vector3 = hero_spot["pos"]
-		var hero_norm: Vector3 = hero_spot["normal"].normalized()
-		_build_cliff_waterfall(hero_pos, hero_norm, rim_y, main_water_y, rock_shader)
-		_build_unified_jedi_sanctuary(hero_pos, hero_norm, rim_y, main_water_y, rock_shader)
-
-	# 2. STAR WARS RIDGE OUTPOST TOWER (Moisture Vaporator + Comms Dish silhouetted on the mountain rim!)
+	# 1. STAR WARS RIDGE OUTPOST TOWER (Moisture Vaporator + Comms Dish silhouetted on the mountain rim!)
 	_build_ridge_vaporator_tower(center, diag_r, rim_y)
 
-	# 3. CRUISING DISTANT STAR WARS SHIPS (Corellian Freighter + Twin-Wing Escort Shuttle!)
+	# 2. CRUISING DISTANT STAR WARS SHIPS (Corellian Freighter + Twin-Wing Escort Shuttle!)
 	_spawn_sky_ships(diag_r)
 
-	# 4. Subtle looping desert canyon wind ambient (if extracted via tools/extract_jk_sounds.py)
+	# 3. Subtle looping desert canyon wind ambient (if extracted via tools/extract_jk_sounds.py)
 	var wind_wav := JKAudio.load_wav("ambient_wind.wav", true)
 	if wind_wav != null:
 		var wind_player := AudioStreamPlayer.new()
