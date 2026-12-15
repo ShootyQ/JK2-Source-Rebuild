@@ -22,10 +22,10 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 	# 1. Inner Towering Canyon Mountains & Mesas (right behind the playable rim!)
 	var mat_inner := _make_mountain_mat(
 		rock_shader,
-		Color(0.86, 0.58, 0.36),
-		Color(0.46, 0.25, 0.16),
-		Color(0.96, 0.78, 0.56),
-		0.055, 0.12, water_level_y
+		Color(0.68, 0.42, 0.26),
+		Color(0.32, 0.16, 0.10),
+		Color(0.80, 0.56, 0.36),
+		0.055, 0.16, water_level_y
 	)
 	var inner_ring := _build_mountain_ring(
 		Vector3(center.x, base_y, center.z),
@@ -39,10 +39,10 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 	# 2. Outer Distant Desert Mountain Range (sweeping sunlit silhouettes!)
 	var mat_outer := _make_mountain_mat(
 		rock_shader,
-		Color(0.82, 0.52, 0.36),
-		Color(0.42, 0.22, 0.18),
-		Color(0.95, 0.72, 0.52),
-		0.035, 0.08, -999.0
+		Color(0.62, 0.36, 0.24),
+		Color(0.30, 0.15, 0.12),
+		Color(0.76, 0.50, 0.34),
+		0.035, 0.10, -999.0
 	)
 	var outer_ring := _build_mountain_ring(
 		Vector3(center.x, base_y - 10.0, center.z),
@@ -56,10 +56,10 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 	# 3. Sculpted Rim Rock Outcrops & Boulders (breaks up the flat 1997 wall tops!)
 	var mat_outcrop := _make_mountain_mat(
 		rock_shader,
-		Color(0.88, 0.64, 0.42),
-		Color(0.50, 0.29, 0.18),
-		Color(0.96, 0.82, 0.60),
-		0.10, 0.22, water_level_y
+		Color(0.70, 0.46, 0.28),
+		Color(0.36, 0.20, 0.12),
+		Color(0.82, 0.60, 0.40),
+		0.10, 0.24, water_level_y
 	)
 	_spawn_rim_outcrops(root, center, map_aabb, rim_y, mat_outcrop)
 

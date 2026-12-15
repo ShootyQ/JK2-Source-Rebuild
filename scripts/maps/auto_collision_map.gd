@@ -287,26 +287,36 @@ func _spawn_mood_lights(light_pts: Array) -> void:
 
 
 func _polish_atmosphere() -> void:
+	# Dial back SunLight energy so OpenGL 3.3 Compatibility doesn't blow out sunlit sandstone to white
+	var sun := get_node_or_null("SunLight") as DirectionalLight3D
+	if sun != null:
+		sun.light_energy = 0.92
+		sun.light_color = Color(1.0, 0.90, 0.76, 1.0)
+
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we == null or we.environment == null:
 		return
 	var env := we.environment
 	env.fog_enabled = true
-	env.fog_density = 0.0012
-	env.fog_light_color = Color(0.84, 0.70, 0.54, 1.0)
-	env.fog_sky_affect = 0.25
+	env.fog_density = 0.0010
+	env.fog_light_color = Color(0.78, 0.64, 0.50, 1.0)
+	env.fog_sky_affect = 0.22
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.85
-	env.ambient_light_color = Color(0.54, 0.70, 0.90, 1.0)
-	env.ambient_light_energy = 0.75
-	env.glow_bloom = 0.26
+	env.ambient_light_color = Color(0.46, 0.62, 0.82, 1.0)
+	env.ambient_light_energy = 0.52
+	env.tonemap_exposure = 0.90
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.35
+	env.glow_intensity = 0.65
+	env.glow_bloom = 0.16
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sm := env.sky.sky_material as ProceduralSkyMaterial
-		sm.sky_top_color = Color(0.07, 0.32, 0.74, 1.0)
-		sm.sky_horizon_color = Color(0.92, 0.72, 0.48, 1.0)
-		sm.sky_curve = 0.075
-		sm.sun_angle_max = 18.0
-		sm.sun_curve = 0.14
+		sm.sky_top_color = Color(0.08, 0.34, 0.74, 1.0)
+		sm.sky_horizon_color = Color(0.84, 0.66, 0.48, 1.0)
+		sm.sky_curve = 0.09
+		sm.sun_angle_max = 12.0
+		sm.sun_curve = 0.10
 
 
 func _is_water_mat(mname: String) -> bool:

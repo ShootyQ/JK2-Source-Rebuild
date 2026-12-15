@@ -83,16 +83,16 @@ void fragment() {
 	float band3 = sin(h * 15.2 - 0.7) * 0.5 + 0.5;
 	float strata = clamp(band1 * 0.55 + band2 * 0.30 + band3 * 0.15, 0.0, 1.0);
 
-	// Triplanar detail rock texture blended with macro sandstone strata
+	// Triplanar detail rock texture blended with macro sandstone strata (physically accurate matte PBR range)
 	vec3 tex_alb = triplanar_sample(rock_albedo, v_world_pos, wn, tri_scale);
-	vec3 rock_col = tex_alb * base_tint * mix(0.84, 1.16, macro_n);
+	vec3 rock_col = tex_alb * base_tint * mix(0.68, 0.96, macro_n);
 	vec3 strata_col = mix(strata_dark, strata_light, strata);
-	rock_col = mix(rock_col, rock_col * strata_col * 1.35, strata_strength);
+	rock_col = mix(rock_col, rock_col * strata_col, strata_strength);
 
 	// Subtle desert sand / warm sandstone on upward-facing flat ledges & floors
 	float up_mask = smoothstep(0.58, 0.88, wn.y) * sand_slope_blend;
-	vec3 sand_tex = mix(sand_color * 0.88, sand_color * 1.08, micro_n);
-	vec3 col = mix(rock_col, sand_tex, up_mask * 0.65);
+	vec3 sand_tex = mix(sand_color * 0.52, sand_color * 0.68, micro_n);
+	vec3 col = mix(rock_col, sand_tex, up_mask * 0.62);
 
 	// Wet waterline darkening & oasis moss hugging the water level!
 	float above_water = v_world_pos.y - water_level_y;
@@ -103,17 +103,18 @@ void fragment() {
 	// Moss grows in damp crevices right above the waterline
 	float moss_band = smoothstep(-0.15, 0.35, above_water) * (1.0 - smoothstep(0.45, wetness_height * 1.35, above_water));
 	float moss_mask = moss_band * smoothstep(0.42, 0.78, micro_n) * (1.0 - up_mask * 0.4);
-	col = mix(col, moss_color * mix(0.8, 1.25, micro_n), moss_mask * 0.68);
+	col = mix(col, moss_color * mix(0.7, 1.1, micro_n), moss_mask * 0.72);
 	// Darken wet stone realistically
-	col *= mix(1.0, 0.56, wet_mask * 0.85);
+	col *= mix(1.0, 0.52, wet_mask * 0.85);
 
 	// Distance-faded triplanar normal map (crisp up close, ZERO shimmer on distant mountains!)
-	float dist_fade = 1.0 - smoothstep(14.0, 58.0, v_cam_dist);
+	float dist_fade = 1.0 - smoothstep(14.0, 62.0, v_cam_dist);
 	vec3 n_sample = triplanar_sample(rock_normal, v_world_pos, wn, tri_scale);
 	NORMAL_MAP = n_sample;
 	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 0.45, up_mask);
 
 	ALBEDO = col;
-	METALLIC = 0.02;
-	ROUGHNESS = mix(base_roughness, 0.24, wet_mask * 0.82);
+	METALLIC = 0.0;
+	SPECULAR = mix(0.08, 0.42, wet_mask);
+	ROUGHNESS = mix(0.95, 0.24, wet_mask * 0.82);
 }
