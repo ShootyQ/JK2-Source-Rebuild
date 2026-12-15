@@ -57,7 +57,7 @@ func _ready() -> void:
 			map_mesh.set_surface_override_material(i, mat_rock)
 
 
-func _has_any(s: str, keys: Array[String]) -> bool:
+func _has_any(s: String, keys: Array[String]) -> bool:
 	for k in keys:
 		if s.contains(k):
 			return true
