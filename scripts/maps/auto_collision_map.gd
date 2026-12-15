@@ -171,17 +171,20 @@ func _ready() -> void:
 			water_inst.set_surface_override_material(wi, mat_water)
 		add_child(water_inst)
 
-		if not water_tris.is_empty():
-			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader, main_water_y)
-
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
-	#    waterfall, Ancient Jedi Temple reliefs, ridge comms tower & cruising Star Wars ships!
+	#    ridge comms tower & cruising Star Wars ships!
+	var vista_feat: Node3D = null
 	if rock_shader != null:
 		OasisEnv.build(self, map_aabb, main_water_y, rock_shader)
 		OasisEnv.dress_cliff_walls(self, wall_spots, main_water_y, rock_shader)
-		var vista_feat := OasisVistaFeatures.new()
+		vista_feat = OasisVistaFeatures.new()
 		add_child(vista_feat)
 		vista_feat.setup(map_aabb, wall_spots, main_water_y, rock_shader)
+
+	# 3b. Spawn water volumes + shoreline + natural cliffside waterfall behind the lower oasis pool!
+	if water_mesh != null and water_mesh.get_surface_count() > 0 and not water_tris.is_empty():
+		var rim_y: float = map_aabb.position.y + map_aabb.size.y
+		_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader, main_water_y, vista_feat, rim_y)
 
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)
@@ -190,7 +193,15 @@ func _ready() -> void:
 	_polish_atmosphere()
 
 
-func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: float, rock_shader: Shader, main_water_y: float) -> void:
+func _spawn_water_volumes(
+	water_tris: Array,
+	solid_tris: Array,
+	map_bottom_y: float,
+	rock_shader: Shader,
+	main_water_y: float,
+	vista_feat: Node3D,
+	rim_y: float
+) -> void:
 	# Cluster horizontal water triangles into separate pools by matching Y level & touching XZ bounds
 	var clusters: Array = []
 	for wt in water_tris:
@@ -293,7 +304,24 @@ func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: fl
 		add_child(area)
 		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
 			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
+			if vista_feat != null and not has_meta("waterfall_spawned"):
+				set_meta("waterfall_spawned", true)
+				_spawn_waterfall_after_physics(vista_feat, min_xz, max_xz, surface_y, rim_y, rock_shader)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
+
+
+func _spawn_waterfall_after_physics(
+	vista_feat: Node3D,
+	min_xz: Vector2,
+	max_xz: Vector2,
+	water_y: float,
+	rim_y: float,
+	rock_shader: Shader
+) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if vista_feat != null and vista_feat.has_method("spawn_natural_waterfall_for_pool"):
+		vista_feat.spawn_natural_waterfall_for_pool(min_xz, max_xz, water_y, rim_y, rock_shader)
 
 
 func _spawn_mood_lights(light_pts: Array, wall_spots: Array) -> void:

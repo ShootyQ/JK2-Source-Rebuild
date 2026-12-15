@@ -39,6 +39,79 @@ func setup(
 		add_child(wind_player)
 
 
+func spawn_natural_waterfall_for_pool(
+	pool_min_xz: Vector2,
+	pool_max_xz: Vector2,
+	water_y: float,
+	rim_y: float,
+	rock_shader: Shader
+) -> void:
+	# Raycast outward from the lower oasis pool at mid & upper cliff heights to locate the EXACT
+	# uninterrupted tall canyon cliff wall directly behind this pool (zero chance of hitting a gorge!)
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+
+	var cx: float = (pool_min_xz.x + pool_max_xz.x) * 0.5
+	var cz: float = (pool_min_xz.y + pool_max_xz.y) * 0.5
+	var pool_r: float = maxf(pool_max_xz.x - pool_min_xz.x, pool_max_xz.y - pool_min_xz.y) * 0.5
+
+	var best_hit_pos := Vector3.ZERO
+	var best_hit_norm := Vector3.ZERO
+	var best_dist: float = 1e9
+	var found := false
+
+	for i in range(24):
+		var ang: float = (float(i) / 24.0) * TAU
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var max_reach: float = pool_r + 18.0
+
+		# Check 3 heights on the same vertical line to guarantee a tall, solid, uninterrupted cliff face!
+		var q_low := PhysicsRayQueryParameters3D.create(
+			Vector3(cx, water_y + 2.5, cz),
+			Vector3(cx, water_y + 2.5, cz) + dir * max_reach
+		)
+		var q_mid := PhysicsRayQueryParameters3D.create(
+			Vector3(cx, water_y + 8.5, cz),
+			Vector3(cx, water_y + 8.5, cz) + dir * max_reach
+		)
+		var q_high := PhysicsRayQueryParameters3D.create(
+			Vector3(cx, minf(rim_y - 2.0, water_y + 15.0), cz),
+			Vector3(cx, minf(rim_y - 2.0, water_y + 15.0), cz) + dir * max_reach
+		)
+		var h_low := space.intersect_ray(q_low)
+		var h_mid := space.intersect_ray(q_mid)
+		var h_high := space.intersect_ray(q_high)
+		if h_low.is_empty() or h_mid.is_empty() or h_high.is_empty():
+			continue
+
+		var p_low: Vector3 = h_low["position"]
+		var p_mid: Vector3 = h_mid["position"]
+		var p_high: Vector3 = h_high["position"]
+		var d_low: float = Vector2(p_low.x - cx, p_low.z - cz).length()
+		var d_mid: float = Vector2(p_mid.x - cx, p_mid.z - cz).length()
+		var d_high: float = Vector2(p_high.x - cx, p_high.z - cz).length()
+
+		# All 3 heights must lie on the same continuous vertical cliff wall (no tunnel opening in between!)
+		if absf(d_low - d_mid) > 3.0 or absf(d_mid - d_high) > 3.5:
+			continue
+
+		var n_mid: Vector3 = Vector3(h_mid["normal"]).normalized()
+		if absf(n_mid.y) > 0.35:
+			continue
+
+		if d_low < best_dist:
+			best_dist = d_low
+			best_hit_pos = Vector3(p_low.x, water_y, p_low.z)
+			best_hit_norm = Vector3(n_mid.x, 0.0, n_mid.z).normalized()
+			found = true
+
+	if not found:
+		return
+
+	_build_organic_waterfall_and_basin(best_hit_pos, best_hit_norm, rim_y, water_y, rock_shader)
+
+
 func _process(delta: float) -> void:
 	for s in _ships:
 		s["angle"] = float(s["angle"]) + float(s["speed"]) * delta
@@ -52,226 +125,221 @@ func _process(delta: float) -> void:
 		node.look_at(next_pos, Vector3.UP)
 
 
-func _build_cliff_waterfall(
-	wall_pos: Vector3,
+func _build_organic_waterfall_and_basin(
+	cliff_base: Vector3,
 	wall_norm: Vector3,
 	rim_y: float,
 	water_y: float,
 	rock_shader: Shader
 ) -> void:
 	var wf_root := Node3D.new()
-	wf_root.name = "CliffWaterfall"
+	wf_root.name = "NaturalCliffWaterfall"
 	add_child(wf_root)
 
-	var top_y: float = maxf(wall_pos.y + 4.5, rim_y - 1.2)
-	var bot_y: float = water_y - 0.1
-	var drop_h: float = maxf(6.0, top_y - bot_y)
-	var mid_y: float = (top_y + bot_y) * 0.5
-
+	var top_y: float = rim_y - 0.6
+	var bot_y: float = water_y - 0.08
+	var drop_h: float = maxf(8.0, top_y - bot_y)
 	var right := Vector3.UP.cross(wall_norm).normalized()
 	if right.length_squared() < 0.01:
 		right = Vector3.RIGHT
 	var wall_basis := Basis(right, Vector3.UP, wall_norm)
 
-	# Carved sandstone chute frame flanking the waterfall so it looks naturally eroded into the cliff!
-	var chute_mat := _make_sandstone_mat(rock_shader, Color(0.58, 0.44, 0.32), water_y + drop_h)
-	var rock_side := BoxMesh.new()
-	rock_side.size = Vector3(1.1, drop_h * 0.96, 0.9)
-	for side_x in [-2.35, 2.35]:
-		var bank := MeshInstance3D.new()
-		bank.mesh = rock_side
-		bank.material_override = chute_mat
-		bank.basis = wall_basis
-		bank.position = Vector3(wall_pos.x, mid_y, wall_pos.z) + right * side_x + wall_norm * 0.25
-		bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		wf_root.add_child(bank)
-
-	# Stepped rock cascade ledge halfway down so water breaks into two natural tiers!
-	var step_mesh := BoxMesh.new()
-	step_mesh.size = Vector3(4.2, 0.85, 1.35)
-	var step_ledge := MeshInstance3D.new()
-	step_ledge.mesh = step_mesh
-	step_ledge.material_override = chute_mat
-	step_ledge.basis = wall_basis
-	step_ledge.position = Vector3(wall_pos.x, mid_y + drop_h * 0.08, wall_pos.z) + wall_norm * 0.55
-	step_ledge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wf_root.add_child(step_ledge)
-
-	# Animated flowing vertical waterfall sheet (uses our flowing_water.gdshader automatic waterfall mode!)
+	# 1. Curved, organically widening waterfall ribbon (narrower spill at top -> wider foaming cascade at bottom!)
 	var wf_shader: Shader = load("res://shaders/flowing_water.gdshader")
 	var wf_mat := ShaderMaterial.new()
 	if wf_shader != null:
 		wf_mat.shader = wf_shader
-		wf_mat.set_shader_parameter("flow_speed", 0.95)
-		wf_mat.set_shader_parameter("wave_scale", 0.65)
+		wf_mat.set_shader_parameter("flow_speed", 1.15)
+		wf_mat.set_shader_parameter("wave_scale", 0.72)
 
-	var sheet_mesh := PlaneMesh.new()
-	sheet_mesh.size = Vector2(3.9, drop_h)
-	sheet_mesh.subdivide_width = 4
-	sheet_mesh.subdivide_depth = 10
-	sheet_mesh.orientation = PlaneMesh.FACE_Z
-
+	var ribbon := _make_curved_waterfall_mesh(drop_h, 2.2, 4.4, 1.85)
 	var sheet := MeshInstance3D.new()
-	sheet.mesh = sheet_mesh
+	sheet.mesh = ribbon
 	sheet.material_override = wf_mat
 	sheet.basis = wall_basis
-	sheet.position = Vector3(wall_pos.x, mid_y, wall_pos.z) + wall_norm * 0.72
+	sheet.position = Vector3(cliff_base.x, bot_y, cliff_base.z) + wall_norm * 0.25
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wf_root.add_child(sheet)
 
-	# Drifting white mist plume rising at the waterfall plunge base!
+	# 2. Natural sculpted sandstone spill rocks & mossy boulder flanks (ZERO boxy rectangles!)
+	var rock_mat := _make_sandstone_mat(rock_shader, Color(0.60, 0.44, 0.30), water_y + drop_h)
+	var rock_mesh := _make_organic_boulder(19)
+
+	# Upper spill boulders + mid-cliff bounce rock + lower plunge-rim boulders
+	var boulder_specs: Array = [
+		[Vector3(-1.4, drop_h - 0.5, 0.3), Vector3(1.5, 0.9, 1.2)],
+		[Vector3(1.4, drop_h - 0.4, 0.3), Vector3(1.6, 1.0, 1.1)],
+		[Vector3(0.0, drop_h * 0.52, 0.65), Vector3(1.8, 0.65, 1.1)],
+		[Vector3(-2.3, drop_h * 0.35, 0.45), Vector3(1.3, 1.1, 1.0)],
+		[Vector3(2.4, drop_h * 0.28, 0.45), Vector3(1.4, 1.0, 1.0)],
+	]
+	for spec in boulder_specs:
+		var b := MeshInstance3D.new()
+		b.mesh = rock_mesh
+		b.material_override = rock_mat
+		b.basis = wall_basis
+		var lp: Vector3 = spec[0]
+		var sc: Vector3 = spec[1]
+		b.position = Vector3(cliff_base.x, bot_y, cliff_base.z) + wall_basis * lp
+		b.scale = sc
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wf_root.add_child(b)
+
+	# 3. Widened Organic Plunge Pool right where the waterfall lands (merges naturally into the bottom stream!)
+	var plunge_center := Vector3(cliff_base.x, water_y + 0.025, cliff_base.z) + wall_norm * 2.6
+	var pool_mat := ShaderMaterial.new()
+	if wf_shader != null:
+		pool_mat.shader = wf_shader
+		pool_mat.set_shader_parameter("flow_speed", 0.55)
+		pool_mat.set_shader_parameter("wave_scale", 0.85)
+
+	var pool_disc := _make_organic_pool_disc(4.6, 3.8)
+	var pool_inst := MeshInstance3D.new()
+	pool_inst.name = "WaterfallPlungePool"
+	pool_inst.mesh = pool_disc
+	pool_inst.material_override = pool_mat
+	pool_inst.basis = wall_basis
+	pool_inst.position = plunge_center
+	pool_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wf_root.add_child(pool_inst)
+
+	# Curved mossy river-rock & sloped sandy bank rimming the widened plunge pool!
+	var rim_mat := _make_sandstone_mat(rock_shader, Color(0.76, 0.60, 0.42), water_y)
+	for k in range(14):
+		var a := (float(k) / 14.0) * TAU
+		# Leave the front edge open where it flows into the main oasis stream
+		if cos(a) > 0.65:
+			continue
+		var rx := sin(a) * (4.4 + sin(a * 3.0) * 0.45)
+		var rz := cos(a) * (3.6 + cos(a * 2.0) * 0.35)
+		var rb := MeshInstance3D.new()
+		rb.mesh = rock_mesh
+		rb.material_override = rim_mat
+		rb.position = plunge_center + right * rx + wall_norm * rz + Vector3(0.0, -0.05, 0.0)
+		var rsc := 0.55 + fmod(float(k) * 0.37, 0.85)
+		rb.scale = Vector3(rsc * 1.35, rsc * 0.34, rsc * 1.1)
+		rb.rotation.y = a + float(k)
+		rb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wf_root.add_child(rb)
+
+	# 4. Soft billowing waterfall mist plume at the plunge base!
 	var mist := CPUParticles3D.new()
 	mist.name = "WaterfallMist"
-	mist.amount = 28
-	mist.lifetime = 2.6
+	mist.amount = 32
+	mist.lifetime = 2.8
 	mist.preprocess = 2.0
 	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	mist.emission_box_extents = Vector3(2.2, 0.5, 1.2)
-	mist.direction = Vector3(wall_norm.x * 0.5, 0.85, wall_norm.z * 0.5).normalized()
-	mist.spread = 38.0
-	mist.gravity = Vector3(0.0, 0.25, 0.0)
-	mist.initial_velocity_min = 0.8
-	mist.initial_velocity_max = 1.9
-	mist.scale_amount_min = 0.65
-	mist.scale_amount_max = 1.75
+	mist.emission_box_extents = Vector3(2.4, 0.45, 1.5)
+	mist.direction = Vector3(wall_norm.x * 0.55, 0.82, wall_norm.z * 0.55).normalized()
+	mist.spread = 42.0
+	mist.gravity = Vector3(0.0, 0.22, 0.0)
+	mist.initial_velocity_min = 0.7
+	mist.initial_velocity_max = 1.7
+	mist.scale_amount_min = 0.75
+	mist.scale_amount_max = 1.9
 	var mist_mesh := SphereMesh.new()
 	mist_mesh.radius = 0.55
 	mist_mesh.height = 1.1
 	mist_mesh.radial_segments = 6
 	mist_mesh.rings = 4
 	var mist_mat := StandardMaterial3D.new()
-	mist_mat.albedo_color = Color(0.88, 0.95, 0.98, 0.24)
+	mist_mat.albedo_color = Color(0.90, 0.96, 0.99, 0.22)
 	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mist_mat.roughness = 0.95
 	mist_mesh.material = mist_mat
 	mist.mesh = mist_mesh
-	mist.position = Vector3(wall_pos.x, bot_y + 0.6, wall_pos.z) + wall_norm * 1.15
+	mist.position = plunge_center + Vector3(0.0, 0.4, 0.0) - wall_norm * 0.7
 	wf_root.add_child(mist)
 
-	# 3D Spatial Waterfall Sound (loads automatically once tools/extract_jk_sounds.py is run!)
+	# 5. 3D Spatial Waterfall Roar (plays automatically once OG sounds are extracted!)
 	var w_wav := JKAudio.load_wav("ambient_water.wav", true)
 	if w_wav != null:
 		var ap3d := AudioStreamPlayer3D.new()
 		ap3d.stream = w_wav
-		ap3d.unit_size = 12.0
-		ap3d.max_distance = 55.0
-		ap3d.volume_db = -4.0
+		ap3d.unit_size = 14.0
+		ap3d.max_distance = 60.0
+		ap3d.volume_db = -3.0
 		ap3d.autoplay = true
-		ap3d.position = Vector3(wall_pos.x, bot_y + 2.5, wall_pos.z) + wall_norm * 1.4
+		ap3d.position = plunge_center + Vector3(0.0, 2.0, 0.0)
 		wf_root.add_child(ap3d)
 
+	print("Built natural cliff waterfall & widened plunge basin at %s (drop=%.1fm)" % [str(cliff_base), drop_h])
 
-func _build_unified_jedi_sanctuary(
-	wall_pos: Vector3,
-	wall_norm: Vector3,
-	rim_y: float,
-	water_y: float,
-	rock_shader: Shader
-) -> void:
-	# ONE grand, cohesive Ancient Jedi Cliff Sanctuary colonnade flanking the waterfall!
-	# Continuous upper sandstone cornice + lower terrace plinth + 6 tall fluted pilasters + warm braziers.
-	var sanc := Node3D.new()
-	sanc.name = "JediCliffSanctuary"
-	var right := Vector3.UP.cross(wall_norm).normalized()
-	if right.length_squared() < 0.01:
-		right = Vector3.RIGHT
-	sanc.basis = Basis(right, Vector3.UP, wall_norm)
-	var sanc_y: float = maxf(water_y + 4.8, minf(wall_pos.y + 2.2, rim_y - 5.2))
-	sanc.position = Vector3(wall_pos.x, sanc_y, wall_pos.z) + wall_norm * 0.22
-	add_child(sanc)
 
-	var stone_mat := _make_sandstone_mat(rock_shader, Color(0.76, 0.56, 0.38), -999.0)
-	var dark_stone := _make_sandstone_mat(rock_shader, Color(0.48, 0.34, 0.24), -999.0)
+func _make_curved_waterfall_mesh(drop_h: float, top_w: float, bot_w: float, arch_out: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := 14
+	var cols := 8
+	var grid: Array = []
+	for r in range(rows + 1):
+		var t: float = float(r) / float(rows)  # 0 = top rim, 1 = plunge bottom
+		var y: float = lerpf(drop_h, 0.0, t)
+		var half_w: float = lerpf(top_w, bot_w, pow(t, 0.85)) * 0.5
+		# Parabolic gravity arc outward from the cliff + slight mid-ledge bounce!
+		var z_arc: float = pow(t, 0.58) * arch_out + sin(t * PI * 2.0) * 0.12
+		var row_pts: Array[Vector3] = []
+		for c in range(cols + 1):
+			var u: float = (float(c) / float(cols)) * 2.0 - 1.0
+			var x: float = u * half_w + sin(t * 5.0 + u * 2.0) * 0.14
+			var z_bulge: float = z_arc + (1.0 - u * u) * 0.25
+			row_pts.append(Vector3(x, y, z_bulge))
+		grid.append(row_pts)
 
-	var ember_mat := StandardMaterial3D.new()
-	ember_mat.albedo_color = Color(1.0, 0.84, 0.52)
-	ember_mat.emission_enabled = true
-	ember_mat.emission = Color(1.0, 0.68, 0.24)
-	ember_mat.emission_energy_multiplier = 1.6
+	for r in range(rows):
+		var ra: Array[Vector3] = grid[r]
+		var rb: Array[Vector3] = grid[r + 1]
+		for c in range(cols):
+			st.add_vertex(ra[c]); st.add_vertex(rb[c]); st.add_vertex(ra[c + 1])
+			st.add_vertex(ra[c + 1]); st.add_vertex(rb[c]); st.add_vertex(rb[c + 1])
 
-	# Continuous carved upper cornice & lower terrace plinth spanning left & right wings of the waterfall
-	var wing_beam := BoxMesh.new()
-	wing_beam.size = Vector3(9.6, 0.95, 1.35)
-	var wing_plinth := BoxMesh.new()
-	wing_plinth.size = Vector3(9.8, 0.85, 1.45)
+	st.generate_normals()
+	return st.commit()
 
-	var col_mesh := CylinderMesh.new()
-	col_mesh.top_radius = 0.44
-	col_mesh.bottom_radius = 0.56
-	col_mesh.height = 6.8
-	col_mesh.radial_segments = 8
 
-	var brazier_bowl := CylinderMesh.new()
-	brazier_bowl.top_radius = 0.48
-	brazier_bowl.bottom_radius = 0.24
-	brazier_bowl.height = 0.42
-	brazier_bowl.radial_segments = 8
+func _make_organic_pool_disc(rx: float, rz: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 24
+	var center := Vector3.ZERO
+	var ring: Array[Vector3] = []
+	for i in range(segs):
+		var a := (float(i) / float(segs)) * TAU
+		var wobble := 1.0 + sin(a * 3.0) * 0.12 + cos(a * 5.0) * 0.06
+		ring.append(Vector3(sin(a) * rx * wobble, 0.0, cos(a) * rz * wobble))
+	for i in range(segs):
+		var nxt := (i + 1) % segs
+		st.set_normal(Vector3.UP); st.add_vertex(center)
+		st.set_normal(Vector3.UP); st.add_vertex(ring[i])
+		st.set_normal(Vector3.UP); st.add_vertex(ring[nxt])
+	return st.commit()
 
-	for side_sign in [-1.0, 1.0]:
-		var wing_cx: float = side_sign * 7.6
 
-		# Upper continuous stepped cornice beam
-		var beam := MeshInstance3D.new()
-		beam.mesh = wing_beam
-		beam.material_override = stone_mat
-		beam.position = Vector3(wing_cx, 3.6, 0.42)
-		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sanc.add_child(beam)
-
-		# Lower continuous terrace ledge
-		var plinth := MeshInstance3D.new()
-		plinth.mesh = wing_plinth
-		plinth.material_override = dark_stone
-		plinth.position = Vector3(wing_cx, -3.5, 0.46)
-		plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sanc.add_child(plinth)
-
-		# 3 monumental fluted columns per wing (6 total, framing the waterfall symmetrically!)
-		for k in range(3):
-			var px: float = side_sign * (3.6 + float(k) * 3.8)
-			var col := MeshInstance3D.new()
-			col.mesh = col_mesh
-			col.material_override = stone_mat
-			col.position = Vector3(px, 0.05, 0.38)
-			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			sanc.add_child(col)
-
-		# Warm glowing sandstone temple brazier + golden uplight washing each wing!
-		var bx: float = side_sign * 7.4
-		var bowl := MeshInstance3D.new()
-		bowl.mesh = brazier_bowl
-		bowl.material_override = dark_stone
-		bowl.position = Vector3(bx, -2.85, 0.85)
-		bowl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sanc.add_child(bowl)
-
-		var flame := MeshInstance3D.new()
-		var fm := SphereMesh.new()
-		fm.radius = 0.26
-		fm.height = 0.36
-		flame.mesh = fm
-		flame.material_override = ember_mat
-		flame.position = Vector3(bx, -2.55, 0.85)
-		sanc.add_child(flame)
-
-		var uplight := OmniLight3D.new()
-		uplight.position = Vector3(bx, -1.8, 2.0)
-		uplight.light_color = Color(1.0, 0.72, 0.36)
-		uplight.light_energy = 2.6
-		uplight.omni_range = 19.0
-		uplight.omni_attenuation = 1.1
-		uplight.shadow_enabled = false
-		sanc.add_child(uplight)
-
-	# Grand bridge lintel spanning right over the top of the waterfall chute (like an ancient Jedi aqueduct!)
-	var aqua := MeshInstance3D.new()
-	var aq_mesh := BoxMesh.new()
-	aq_mesh.size = Vector3(6.2, 1.15, 1.55)
-	aqua.mesh = aq_mesh
-	aqua.material_override = stone_mat
-	aqua.position = Vector3(0.0, 3.75, 0.52)
-	aqua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sanc.add_child(aqua)
+func _make_organic_boulder(seed_val: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lat := 6
+	var lon := 9
+	var s := float(seed_val)
+	var grid: Array = []
+	for i in range(lat + 1):
+		var row: Array[Vector3] = []
+		var phi := (float(i) / float(lat)) * PI
+		for j in range(lon + 1):
+			var theta := (float(j) / float(lon)) * TAU
+			var dir := Vector3(sin(phi) * cos(theta), cos(phi), sin(phi) * sin(theta))
+			var n1 := sin(dir.x * 3.7 + s) * cos(dir.z * 3.1 - s * 0.7) * 0.18
+			var r := 0.85 + n1
+			row.append(dir * r)
+		grid.append(row)
+	for i in range(lat):
+		var ra: Array[Vector3] = grid[i]
+		var rb: Array[Vector3] = grid[i + 1]
+		for j in range(lon):
+			st.add_vertex(ra[j]); st.add_vertex(rb[j]); st.add_vertex(ra[j + 1])
+			st.add_vertex(ra[j + 1]); st.add_vertex(rb[j]); st.add_vertex(rb[j + 1])
+	st.generate_normals()
+	return st.commit()
 
 
 func _build_ridge_vaporator_tower(center: Vector3, diag_r: float, rim_y: float) -> void:
