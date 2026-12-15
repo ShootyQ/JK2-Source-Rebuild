@@ -344,7 +344,7 @@ static func dress_shoreline(
 		Color(0.92, 0.80, 0.60),
 		0.36, 0.24, surface_y
 	)
-	var bank_mesh := _build_sloped_bank_skirt(min_xz, max_xz, surface_y)
+	var bank_mesh := build_sloped_bank(min_xz, max_xz, surface_y)
 	var bank_inst := MeshInstance3D.new()
 	bank_inst.name = "SlopedSandyBank"
 	bank_inst.mesh = bank_mesh
@@ -398,7 +398,6 @@ static func dress_shoreline(
 		var pt: Vector3 = pt_info["pos"]
 		var out_dir: Vector3 = pt_info["out"]
 		var seed_f := float(idx) * 2.13 + pt.x * 0.53 + pt.z * 0.71
-		var meander := _shore_meander(pt.x, pt.z)
 		var cluster_val := sin(seed_f * 1.15) * 0.5 + 0.5
 
 		# Low river stones nestled along the curving wet bank (kept low <= 0.24m so you walk right over them!)
@@ -412,7 +411,7 @@ static func dress_shoreline(
 			var sz := 0.42 + fmod(absf(sin(seed_f * 4.3)) * 0.85, 0.70)
 			b.scale = Vector3(sx, sy, sz)
 			b.rotation = Vector3(sin(seed_f) * 0.10, seed_f * 1.7, cos(seed_f) * 0.10)
-			b.position = Vector3(pt.x, surface_y - 0.03, pt.z) + out_dir * (meander + 0.18)
+			b.position = Vector3(pt.x, surface_y - 0.03, pt.z) + out_dir * 0.12
 			shore_root.add_child(b)
 
 		# Flush weathered sandstone stepping stones scattered across the open sandy basin (zero trip hazard!)
@@ -438,7 +437,7 @@ static func dress_shoreline(
 			var rsc := 0.58 + fmod(absf(cos(seed_f * 3.7)), 0.52)
 			plant.scale = Vector3(rsc, rsc, rsc)
 			plant.rotation.y = seed_f * 2.1
-			plant.position = Vector3(pt.x, surface_y - 0.01, pt.z) + out_dir * (meander + 0.55)
+			plant.position = Vector3(pt.x, surface_y - 0.01, pt.z) + out_dir * 0.38
 			shore_root.add_child(plant)
 
 	# 3. Gentle floating sunlit golden oasis dust motes / fireflies hovering over the water & basin!
@@ -473,76 +472,70 @@ static func dress_shoreline(
 	shore_root.add_child(motes)
 
 
-static func _shore_meander(x: float, z: float) -> float:
-	# Smooth irregular organic shoreline curve (breaks up straight rectangular pool edges!)
-	return sin(x * 0.55 + z * 0.42) * 0.34 + cos(z * 0.85 - x * 0.62) * 0.22
-
-
+# Sample straight sides and circular corners at even intervals. Both the bank
+# and its plants use the same world-space contour, regardless of sample spacing.
 static func _sample_pool_perimeter(min_xz: Vector2, max_xz: Vector2, step: float) -> Array:
-	var pts: Array = []
-	var x := min_xz.x
-	while x < max_xz.x:
-		pts.append({"pos": Vector3(x, 0.0, min_xz.y), "out": Vector3(0.0, 0.0, -1.0)})
-		x += step
-	var z := min_xz.y
-	while z < max_xz.y:
-		pts.append({"pos": Vector3(max_xz.x, 0.0, z), "out": Vector3(1.0, 0.0, 0.0)})
-		z += step
-	x = max_xz.x
-	while x > min_xz.x:
-		pts.append({"pos": Vector3(x, 0.0, max_xz.y), "out": Vector3(0.0, 0.0, 1.0)})
-		x -= step
-	z = max_xz.y
-	while z > min_xz.y:
-		pts.append({"pos": Vector3(min_xz.x, 0.0, z), "out": Vector3(-1.0, 0.0, 0.0)})
-		z -= step
+	var half := (max_xz - min_xz) * 0.5
+	var center := min_xz + half
+	var radius := minf(3.4, minf(half.x, half.y) * 0.82)
+	var core := half - Vector2.ONE * radius
+	var pts := []
+	for side in range(4):
+		var angle := -PI * 0.5 + side * PI * 0.5
+		var normal := Vector2.from_angle(angle)
+		var tangent := normal.orthogonal() * -1.0
+		var corner := center + (normal + tangent) * core
+		var length := 2.0 * absf(tangent.dot(core))
+		var segments := maxi(1, ceili(length / step))
+		for i in range(segments):
+			var base := corner - tangent * length * (1.0 - float(i) / segments)
+			pts.append(_bank_sample(base, normal, radius))
+		var arc_steps := maxi(4, ceili(PI * 0.5 * radius / step))
+		for i in range(arc_steps):
+			var radial := Vector2.from_angle(angle + PI * 0.5 * i / arc_steps)
+			pts.append(_bank_sample(corner, radial, radius))
 	return pts
 
 
-static func _build_sloped_bank_skirt(min_xz: Vector2, max_xz: Vector2, surface_y: float) -> ArrayMesh:
-	# Builds a closed, irregular, gently sloped sandy bank around the pool perimeter:
-	# Outer rim sits flush on the sandy basin floor (+0.04m), mid-bank slopes across the waterline,
-	# and inner toe dips smoothly UNDER the transparent water (-0.38m) so the rectangle vanishes!
+static func _bank_sample(base: Vector2, normal: Vector2, radius: float) -> Dictionary:
+	var p := base + normal * radius
+	var bend := sin(p.x * 0.86 + p.y * 0.54) * 0.50 + cos(p.y * 1.38 - p.x * 0.67) * 0.32
+	bend += sin(p.x * 2.5 + p.y * 2.9) * 0.18
+	var inset := minf(radius * 0.43, 1.25) * (0.54 + 0.43 * bend)
+	var edge := p - normal * inset
+	return {
+		"pos": Vector3(edge.x, 0, edge.y),
+		"out": Vector3(normal.x, 0, normal.y),
+		"inset": inset,
+	}
+
+
+static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float, height: float = 0.035) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var samples := _sample_pool_perimeter(min_xz, max_xz, 0.32)
+	var size := max_xz - min_xz
+	var toe := minf(0.68, minf(size.x, size.y) * 0.15)
+	for sample in samples:
+		var p: Vector3 = sample["pos"] + Vector3.UP * surface_y
+		var outward: Vector3 = sample["out"]
+		# Overlap the original square corners, then taper into the surrounding floor.
+		var overlap := 1.42 + 0.24 * sin(p.x * 1.31 + p.z * 1.1)
+		var edge: Vector3 = p + outward * sample["inset"]
+		var rim := edge + outward * overlap
+		st.add_vertex(rim + outward * 0.5 + Vector3.UP * (height - 0.12))
+		st.add_vertex(rim + Vector3.UP * height)
+		st.add_vertex(edge + Vector3.UP * height)
+		st.add_vertex(p + Vector3.UP * 0.035)
+		st.add_vertex(p - outward * toe - Vector3.UP * 0.85)
 
-	var half_x := (max_xz.x - min_xz.x) * 0.5
-	var half_z := (max_xz.y - min_xz.y) * 0.5
-	var max_inward := minf(0.55, minf(half_x, half_z) * 0.38)
-	var perim := _sample_pool_perimeter(min_xz, max_xz, 0.65)
-	if perim.size() < 4:
-		return ArrayMesh.new()
-
-	var outer_ring: Array[Vector3] = []
-	var mid_ring: Array[Vector3] = []
-	var inner_ring: Array[Vector3] = []
-
-	for i in range(perim.size()):
-		var cur: Dictionary = perim[i]
-		var prev: Dictionary = perim[(i - 1 + perim.size()) % perim.size()]
-		var nxt: Dictionary = perim[(i + 1) % perim.size()]
-		var p: Vector3 = cur["pos"]
-		# Smooth corner outward normal so corners round off organically!
-		var out_n: Vector3 = (cur["out"] + prev["out"] + nxt["out"]).normalized()
-		var meand := _shore_meander(p.x, p.z)
-		var out_ext := 1.15 + maxf(0.0, meand) * 0.8
-		var mid_off := clampf(meand * 0.55, -max_inward * 0.55, 0.35)
-		var in_off := -clampf(max_inward + absf(meand) * 0.35, 0.22, minf(half_x, half_z) * 0.55)
-
-		outer_ring.append(Vector3(p.x + out_n.x * out_ext, surface_y + 0.035, p.z + out_n.z * out_ext))
-		mid_ring.append(Vector3(p.x + out_n.x * mid_off, surface_y + 0.015, p.z + out_n.z * mid_off))
-		inner_ring.append(Vector3(p.x + out_n.x * in_off, surface_y - 0.36, p.z + out_n.z * in_off))
-
-	var n := perim.size()
-	for i in range(n):
-		var j := (i + 1) % n
-		# Outer flat sandy blend -> mid shoreline crest
-		st.add_vertex(outer_ring[i]); st.add_vertex(mid_ring[i]); st.add_vertex(outer_ring[j])
-		st.add_vertex(outer_ring[j]); st.add_vertex(mid_ring[i]); st.add_vertex(mid_ring[j])
-		# Mid shoreline crest -> submerged sandy slope under the water!
-		st.add_vertex(mid_ring[i]); st.add_vertex(inner_ring[i]); st.add_vertex(mid_ring[j])
-		st.add_vertex(mid_ring[j]); st.add_vertex(inner_ring[i]); st.add_vertex(inner_ring[j])
-
+	for i in range(samples.size()):
+		var next := (i + 1) % samples.size()
+		for band in range(4):
+			var a := i * 5 + band
+			var b := next * 5 + band
+			for index in [a, b, a + 1, b, b + 1, a + 1]:
+				st.add_index(index)
 	st.generate_normals()
 	return st.commit()
 

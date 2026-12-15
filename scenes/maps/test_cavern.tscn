@@ -1,6 +1,8 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Shader" path="res://shaders/flowing_water.gdshader" id="1_water_shader"]
+
+[ext_resource type="Script" path="res://scripts/maps/stream_bank.gd" id="2_bank"]
 
 [sub_resource type="Environment" id="Environment_cavern"]
 background_mode = 1
@@ -35,15 +37,11 @@ roughness = 0.55
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_water"]
 shader = ExtResource("1_water_shader")
-shader_parameter/shallow_color = Color(0.10, 0.38, 0.48, 0.82)
-shader_parameter/deep_color = Color(0.03, 0.12, 0.22, 0.94)
 shader_parameter/foam_color = Color(0.80, 0.92, 0.98, 1)
 shader_parameter/flow_direction = Vector2(0, 1)
 shader_parameter/flow_speed = 0.85
-shader_parameter/wave_scale = 9.0
+shader_parameter/wave_scale = 1.0
 shader_parameter/wave_height = 0.045
-shader_parameter/foam_threshold = 0.70
-shader_parameter/roughness_val = 0.08
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_stream"]
 size = Vector2(5.5, 22.0)
@@ -107,8 +105,13 @@ material = SubResource("StandardMaterial3D_rock")
 
 [node name="FlowingWaterStream" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+cast_shadow = 0
 mesh = SubResource("PlaneMesh_stream")
 surface_material_override/0 = SubResource("ShaderMaterial_water")
+
+[node name="StreamBank" type="MeshInstance3D" parent="FlowingWaterStream"]
+material_override = SubResource("StandardMaterial3D_sand")
+script = ExtResource("2_bank")
 
 [node name="MiningRigPlaceholder" type="CSGCombiner3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0.0, 1.2)

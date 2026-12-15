@@ -50,6 +50,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Canyon Oasis — Industrial Chasm map with PBR Normal/Roughness maps, warm-vs-cool lighting, ACES bloom & chasm fog (`scenes/maps/canyon_chasm.tscn`)
 - [x] Lobby map selector (`scenes/main.tscn`) — auto-discovers all `scenes/maps/*.tscn` files
 - [x] Water swimming volumes (`Area3D` per-pool 3D swimming, surface breach/Force-Jump, splash particles, underwater HUD tint, real screen-space refractive water shader with depth clarity & shoreline foam)
+- [x] Shared current detail for imported water and Test Cavern, with rounded and uneven banks along the lower oasis and cavern stream
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
 - [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
@@ -87,6 +88,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-15 — Pool and stream shorelines (Codex)
+* [Update and test steps](updates/2026-12-15_codex_shorelines.md)
+* Pools and streams use the same moving ripples as the waterfall outflow.
+* Check the reed line and channel mouth on the locally converted Canyon Oasis map.
 
 ### 2026-12-15 — Waterfall and outflow (Codex)
 * [Update and test steps](updates/2026-12-15_codex_waterfall.md)

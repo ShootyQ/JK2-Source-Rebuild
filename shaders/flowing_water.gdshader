@@ -1,15 +1,8 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
+render_mode unshaded, cull_disabled, depth_draw_never;
+#include "res://shaders/oasis_noise.gdshaderinc"
 
-// Realistic transparent Oasis water shader with:
-// - Real screen-space refraction (sees & bends the riverbed/rocks below!)
-// - Beer-Lambert depth absorption (crystal-clear shallows -> rich deep lagoon)
-// - Animated shoreline contact foam where water meets canyon walls/ledges
-// - Sunlit underwater caustic shimmer + Fresnel sky reflection
-// - Automatic vertical waterfall mode
-// Works on BOTH Compatibility (OpenGL 3.3 / Intel UHD) AND Forward+ (Vulkan)!
-
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 
 uniform vec3 shallow_tint : source_color = vec3(0.10, 0.58, 0.56);
@@ -24,7 +17,7 @@ uniform float wave_height : hint_range(0.0, 0.25) = 0.035;
 uniform float refraction_strength : hint_range(0.0, 0.08) = 0.022;
 uniform float clarity : hint_range(0.05, 1.5) = 0.28;
 uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.45;
-uniform float roughness_val : hint_range(0.01, 0.4) = 0.035;
+
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -74,21 +67,12 @@ void vertex() {
 
 void fragment() {
 	bool is_waterfall = abs(v_world_normal.y) < 0.55;
-	vec2 dir = is_waterfall ? vec2(0.0, -1.0) : normalize(flow_direction + vec2(0.0001));
-	float spd = is_waterfall ? (flow_speed * 3.8) : flow_speed;
-	vec2 p = is_waterfall
-		? vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y) * (wave_scale * 1.4)
-		: v_world_pos.xz * wave_scale;
-
-	float w = wave_height_fn(p, dir, TIME, spd);
-	float eps = 0.04;
-	float wx = wave_height_fn(p + vec2(eps, 0.0), dir, TIME, spd);
-	float wy = wave_height_fn(p + vec2(0.0, eps), dir, TIME, spd);
-
-	vec2 slope = vec2(w - wx, w - wy);
-	vec3 ripple_n = normalize(vec3(slope.x * 4.2, slope.y * 4.2, 1.0));
-	NORMAL_MAP = ripple_n * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = is_waterfall ? 0.90 : 0.72;
+	vec2 dir = normalize(flow_direction + vec2(0.0001));
+	vec2 p = v_world_pos.xz * wave_scale;
+	vec2 drift = p - dir * TIME * flow_speed;
+	float eddy, ripple, fine, froth;
+	current_detail(drift, eddy, ripple, fine, froth);
+	vec2 slope = vec2(ripple, fine) - 0.5;
 
 	// Reconstruct true scene depth behind the water (Compatibility + Forward+ safe!)
 	float surface_dist = -VERTEX.z;
@@ -97,7 +81,7 @@ void fragment() {
 	float water_depth = max(0.0, scene_dist - surface_dist);
 
 	// Screen-space refraction (bend the submerged riverbed/rock with ripple normals!)
-	vec2 refr_offset = slope * (refraction_strength * 14.0) * clamp(water_depth * 0.7, 0.0, 1.0);
+	vec2 refr_offset = slope * refraction_strength * clamp(water_depth * 0.7, 0.0, 1.0);
 	vec2 refr_uv = clamp(SCREEN_UV + refr_offset, vec2(0.002), vec2(0.998));
 
 	// Prevent foreground objects (like the lightsaber!) from bleeding into refraction
@@ -110,51 +94,34 @@ void fragment() {
 	float refr_depth = max(0.0, refr_scene_dist - surface_dist);
 	vec3 bg_col = textureLod(screen_texture, refr_uv, 0.0).rgb;
 
-	// Beer-Lambert optical absorption: crystal clear at shallow edges, deep emerald-blue in the abyss
-	float transmit = exp(-refr_depth * clarity);
-	float depth_mix = clamp(1.0 - exp(-refr_depth * (clarity * 0.65)), 0.0, 1.0);
-	vec3 water_tint = mix(shallow_tint, deep_tint, depth_mix);
+	// Use the vertical gap for the shoreline so a low camera still sees the shallows.
+	vec3 world_view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+	float vertical = abs(world_view.y);
+	float depth = water_depth * vertical / max(VIEW.z, 0.001);
+	float transmit = exp(-min(refr_depth, 6.0) * clarity);
+	float caustic = caustic_pattern(p, TIME) * transmit * 0.14;
+	vec3 bed = bg_col * vec3(0.28, 0.79, 0.82) + vec3(0.45, 0.85, 0.88) * caustic;
+	vec3 shallow = mix(bed, shallow_tint, 0.40);
+	vec3 water = mix(deep_tint, shallow, 0.46 + 0.54 * transmit);
 
-	// Add shimmering sunlit caustics visible on the submerged floor
-	float caust = caustic_pattern(v_world_pos.xz * 0.65, TIME) * clamp(transmit, 0.1, 1.0) * 0.28;
-	vec3 underwater_col = bg_col * mix(vec3(1.0), water_tint * 1.45, 0.55) + vec3(0.45, 0.85, 0.88) * caust;
-	vec3 refracted_water = mix(deep_tint, underwater_col, clamp(transmit, 0.12, 1.0));
+	float fresnel = pow(1.0 - clamp(vertical + dot(world_view.xz, slope) * 0.19, 0.0, 1.0), 3.0);
+	water = mix(water, sky_reflect_color, fresnel * (0.24 + 0.36 * eddy));
+	float glitter = smoothstep(0.66, 0.98, fine * 0.68 + ripple * 0.32);
+	water += vec3(0.44, 0.56, 0.62) * glitter;
 
-	// Fresnel reflection (clear looking straight down -> bright sky mirror at grazing angles)
-	float ndotv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndotv, 3.6);
-	vec3 col = mix(refracted_water, sky_reflect_color, fresnel * 0.65);
-
-	// Animated lapping shoreline foam where water flows softly into the sandy bank & rocks
-	float lap_wave = sin(water_depth * 11.0 - TIME * 2.8 + w * 4.5) * 0.5 + 0.5;
-	float edge_mask = 1.0 - smoothstep(0.0, edge_foam_width * 1.45, water_depth);
-	float shore_foam = edge_mask * smoothstep(0.18, 0.82, lap_wave * 0.65 + edge_mask * 0.72);
-
-	// Delicate crest foam (stronger on vertical waterfalls)
-	float crest_foam = is_waterfall
-		? smoothstep(0.42, 0.88, w) * 0.85
-		: smoothstep(0.84, 0.98, w) * 0.35;
-
-	float total_foam = clamp(max(shore_foam * 0.85, crest_foam), 0.0, 1.0);
-	// Softly feather the very edge (0..12cm depth) into the refracted damp sand so it flows naturally!
-	float edge_feather = smoothstep(0.0, 0.16, water_depth);
-	col = mix(bg_col, mix(col, foam_color, total_foam), clamp(edge_feather + total_foam * 0.55, 0.0, 1.0));
+	float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.035;
+	float bank = 1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap);
+	float foam = smoothstep(0.69, 0.96, fine * 0.34 + froth * 0.45 + bank * 0.18);
+	ALBEDO = mix(water, foam_color, foam);
+	ALPHA = 0.78 + 0.22 * smoothstep(0.0, 0.095, depth + lap * 0.45);
 
 	if (is_waterfall) {
-		ALBEDO = mix(shallow_tint, foam_color, clamp(crest_foam + 0.35, 0.0, 0.92));
-		ALPHA = clamp(0.55 + crest_foam * 0.38, 0.45, 0.92);
-		ROUGHNESS = 0.25;
-		METALLIC = 0.05;
-		SPECULAR = 0.7;
-	} else {
-		// Output already-lit refracted riverbed via EMISSION (no double-lighting!),
-		// while ALBEDO + SPECULAR handle sky Fresnel reflection, shoreline foam, and sun glints!
-		float surface_weight = clamp(fresnel * 0.62 + total_foam, 0.0, 1.0);
-		EMISSION = refracted_water * (1.0 - surface_weight) + sky_reflect_color * (fresnel * 0.28 * (1.0 - total_foam));
-		ALBEDO = mix(water_tint * 0.22 + sky_reflect_color * (fresnel * 0.45), foam_color, total_foam);
-		ALPHA = 1.0;
-		ROUGHNESS = mix(roughness_val, 0.48, total_foam);
-		METALLIC = 0.06;
-		SPECULAR = 0.95;
+		// Imported vertical faces can point along either horizontal axis.
+		vec2 tangent = normalize(vec2(v_world_normal.z, -v_world_normal.x));
+		vec2 fall = vec2(dot(v_world_pos.xz, tangent), v_world_pos.y + TIME * flow_speed * 9.0);
+		float streak = water_noise(fall * vec2(14.0, 1.1));
+		float spray = water_noise(fall * vec2(43.0, 4.0) + streak);
+		ALBEDO = mix(shallow_tint, foam_color, smoothstep(0.2, 0.86, mix(streak, spray, 0.42)));
+		ALPHA = 0.35 + 0.55 * streak;
 	}
 }
