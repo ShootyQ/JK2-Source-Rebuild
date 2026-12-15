@@ -51,7 +51,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Lobby map selector (`scenes/main.tscn`)
 - [ ] Water swimming volume (`Area3D` buoyancy, underwater tint, water current push)
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
-- [ ] Build `tools/jkl_to_godot.py` importer (or port buddy's JK cavern map into `scenes/maps/`)
+- [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, PBR/water materials, and MP spawns)
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
@@ -79,13 +79,18 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Remaining Force powers (Heal, Protection, Absorb, Blinding, Grip, Lightning, Destruction, Deadly Sight)
 - [ ] Game modes: Deathmatch (Jedi Training), Saber-Only, No-Force, Capture the Flag (CTF)
 - [ ] Scoreboard, kill feed, respawn system, match timer/frag limit
-- [ ] Classic map remakes (Canyon Oasis, Bespin Mining Station, buddy's custom maps)
+- [ ] Classic map remakes (Canyon Oasis, Bespin Mining Station, Bear's custom maps)
 
 ---
 
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-15 — 1:1 `.JKL` / `.GOB` → Godot 4 Converter for Bear (Antigravity / ShootyQ)
+* **Update note:** [`updates/2026-12-15_shootyq_jkl_to_godot_tool_for_bear.md`](updates/2026-12-15_shootyq_jkl_to_godot_tool_for_bear.md)
+* **Done:** Built and tested `tools/jkl_to_godot.py` + `scripts/maps/auto_collision_map.gd` — converts any JK `.JKL` or `.GOB` (like `JK1MP.GOB` Canyon Oasis or Bear's JED maps) into a 1:1 Godot 4 `.obj` + `.tscn` with automatic Trimesh collision, PBR rock/metal/flowing-water mapping, and all original `walkplayer` spawn points.
+* **Next up for Bear / ShootyQ:** Run `python tools\jkl_to_godot.py "...\JK1MP.GOB" --map oasis` locally to pull in the exact 1:1 Canyon Oasis layout, then dress it up with lighting and Meshy `.glb` props!
 
 ### 2026-12-15 — Industrial Chasm Map + OG-Homage Dual-Dial HUD (Antigravity / ShootyQ)
 * **Update note:** [`updates/2026-12-15_shootyq_industrial_chasm_and_hud.md`](updates/2026-12-15_shootyq_industrial_chasm_and_hud.md)
