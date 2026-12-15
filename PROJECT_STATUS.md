@@ -46,7 +46,9 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Verify both devs can open `project.godot` in Godot 4.3+ and connect over LAN / IP
 
 ### Phase 1 — Authentic JK Feel, HUD & First Real Map
-- [ ] Classic JK dual-dial HUD (Health + Shields on left, Ammo + Force Mana on right)
+- [x] Classic JK dual-dial HUD — OG-homage circular Health/Shields & Force Mana/Ammo dials (`scenes/ui/jk_hud.tscn`)
+- [x] Canyon Oasis — Industrial Chasm map with PBR Normal/Roughness maps, warm-vs-cool lighting, ACES bloom & chasm fog (`scenes/maps/canyon_chasm.tscn`)
+- [x] Lobby map selector (`scenes/main.tscn`)
 - [ ] Water swimming volume (`Area3D` buoyancy, underwater tint, water current push)
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
 - [ ] Build `tools/jkl_to_godot.py` importer (or port buddy's JK cavern map into `scenes/maps/`)
@@ -84,6 +86,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-15 — Industrial Chasm Map + OG-Homage Dual-Dial HUD (Antigravity / ShootyQ)
+* **Update note:** [`updates/2026-12-15_shootyq_industrial_chasm_and_hud.md`](updates/2026-12-15_shootyq_industrial_chasm_and_hud.md)
+* **Done:** Added 6 full PBR material sets (`assets/materials/chasm/`), built `scenes/maps/canyon_chasm.tscn` (curved cliffs, two-tier catwalks, glowing LED rail, amber/blue lighting, ACES bloom, chasm fog), built the OG-homage circular Dual-Dial HUD (`scenes/ui/jk_hud.tscn`), and added a lobby map selector.
+* **Next up:** Playtest in Godot 4 (`git pull` → F5 → Solo Test), drop in Meshy `.GLB` weapon/prop models, or start swimmable water / Force powers.
 
 ### 2026-12-15 — Initial Godot 4 Scaffold (Antigravity / ShootyQ)
 * **Done:** Created full repo documentation (`PROJECT_STATUS.md`, `AGENTS.md`, `ARCHITECTURE.md`, `ASSET_PIPELINE.md`, `README.md`) and a runnable Godot 4.3+ multiplayer starter project (`main.tscn`, `jk_player.tscn`, `test_cavern.tscn`, `flowing_water.gdshader`).

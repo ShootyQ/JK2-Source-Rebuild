@@ -2,9 +2,13 @@ extends Node3D
 
 const DEFAULT_PORT: int = 7777
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/jk_player.tscn")
-const MAP_SCENE: PackedScene = preload("res://scenes/maps/test_cavern.tscn")
+const MAPS: Array[PackedScene] = [
+	preload("res://scenes/maps/canyon_chasm.tscn"),
+	preload("res://scenes/maps/test_cavern.tscn"),
+]
 
 @onready var lobby_ui: Control = $LobbyUI
+@onready var map_option: OptionButton = $LobbyUI/Panel/VBox/MapOption
 @onready var ip_input: LineEdit = $LobbyUI/Panel/VBox/JoinRow/IPInput
 @onready var status_label: Label = $LobbyUI/Panel/VBox/StatusLabel
 @onready var map_container: Node3D = $MapContainer
@@ -82,7 +86,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 func _load_map() -> void:
 	if _current_map != null:
 		return
-	_current_map = MAP_SCENE.instantiate()
+	var idx := clampi(map_option.selected, 0, MAPS.size() - 1)
+	_current_map = MAPS[idx].instantiate()
 	map_container.add_child(_current_map)
 
 

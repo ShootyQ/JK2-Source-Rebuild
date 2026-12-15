@@ -1,6 +1,7 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/jk_player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/jk_hud.tscn" id="2_hud"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.42
@@ -88,11 +89,4 @@ omni_range = 7.5
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
 replication_config = SubResource("SceneReplicationConfig_player")
 
-[node name="HUD" type="CanvasLayer" parent="."]
-
-[node name="InfoLabel" type="Label" parent="HUD"]
-offset_left = 18.0
-offset_top = 16.0
-offset_right = 760.0
-offset_bottom = 72.0
-text = "FORCE MANA: 100 / 100"
+[node name="JKHUD" parent="." instance=ExtResource("2_hud")]

@@ -15,6 +15,8 @@ extends CharacterBody3D
 @export var force_speed_cost: float = 22.0
 @export var force_jump_cost: float = 18.0
 
+var health: float = 100.0
+var shields: float = 100.0
 var force_mana: float = 100.0
 var is_third_person: bool = false
 var saber_active: bool = true
@@ -24,7 +26,7 @@ var saber_active: bool = true
 @onready var camera: Camera3D = $Head/SpringArm3D/Camera3D
 @onready var saber_blade: MeshInstance3D = $Head/SaberPivot/Blade
 @onready var saber_light: OmniLight3D = $Head/SaberPivot/BladeLight
-@onready var hud_label: Label = $HUD/InfoLabel
+@onready var jk_hud: CanvasLayer = $JKHUD
 
 
 func _enter_tree() -> void:
@@ -38,7 +40,7 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		camera.current = false
-		$HUD.visible = false
+		jk_hud.visible = false
 	_apply_camera_mode()
 	_apply_saber_state()
 
@@ -83,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		force_mana = min(max_mana, force_mana + mana_regen_rate * delta)
 
-	# Jump / Force Jump (hold Shift + Space or tap Space with mana)
+	# Jump / Force Jump (hold Shift + Space)
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		if speed_boost and force_mana >= force_jump_cost:
 			force_mana -= force_jump_cost
@@ -124,10 +126,5 @@ func _sync_saber(active: bool) -> void:
 
 
 func _update_hud(speed_boost: bool) -> void:
-	var cam_str := "3RD" if is_third_person else "1ST"
-	var speed_str := " [FORCE SPEED]" if speed_boost else ""
-	hud_label.text = (
-		"FORCE MANA: %d / %d%s\n" % [int(force_mana), int(max_mana), speed_str]
-		+ "CAM [F1]: %s  |  SABER [LMB]: %s  |  SHIFT+SPACE: Force Jump  |  ESC: Cursor"
-		% [cam_str, "ON" if saber_active else "OFF"]
-	)
+	if jk_hud and jk_hud.has_method("update_stats"):
+		jk_hud.update_stats(health, shields, force_mana, max_mana, saber_active, speed_boost, is_third_person)

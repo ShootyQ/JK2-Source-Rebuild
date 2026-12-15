@@ -1,0 +1,282 @@
+[gd_scene load_steps=28 format=3]
+
+[ext_resource type="Script" path="res://scripts/maps/canyon_chasm_detail.gd" id="1_detail"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/cliff_rock_albedo.jpg" id="2_rock_alb"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/cliff_rock_normal.png" id="3_rock_nrm"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/cliff_rock_roughness.png" id="4_rock_rgh"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/ind_metal_albedo.jpg" id="5_met_alb"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/ind_metal_normal.png" id="6_met_nrm"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/ind_metal_roughness.png" id="7_met_rgh"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/catwalk_grate_albedo.jpg" id="8_grt_alb"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/catwalk_grate_normal.png" id="9_grt_nrm"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/catwalk_grate_roughness.png" id="10_grt_rgh"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/ind_ceiling_albedo.jpg" id="11_ceil_alb"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/ind_ceiling_normal.png" id="12_ceil_nrm"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/ind_ceiling_roughness.png" id="13_ceil_rgh"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/hazard_trim_albedo.jpg" id="14_haz_alb"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/hazard_trim_normal.png" id="15_haz_nrm"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/blast_door_albedo.jpg" id="16_door_alb"]
+[ext_resource type="Texture2D" path="res://assets/materials/chasm/blast_door_normal.png" id="17_door_nrm"]
+
+[sub_resource type="Environment" id="Environment_chasm"]
+background_mode = 1
+background_color = Color(0.03, 0.05, 0.08, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.14, 0.22, 0.32, 1)
+ambient_light_energy = 0.32
+tonemap_mode = 3
+tonemap_exposure = 1.05
+glow_enabled = true
+glow_intensity = 0.85
+glow_bloom = 0.28
+glow_hdr_threshold = 0.9
+fog_enabled = true
+fog_light_color = Color(0.11, 0.22, 0.35, 1)
+fog_light_energy = 0.95
+fog_density = 0.016
+
+[sub_resource type="StandardMaterial3D" id="Mat_CliffRock"]
+albedo_color = Color(0.76, 0.62, 0.48, 1)
+albedo_texture = ExtResource("2_rock_alb")
+roughness_texture = ExtResource("4_rock_rgh")
+normal_enabled = true
+normal_scale = 1.8
+normal_texture = ExtResource("3_rock_nrm")
+uv1_scale = Vector3(0.18, 0.18, 0.18)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_IndMetal"]
+albedo_color = Color(0.78, 0.84, 0.90, 1)
+albedo_texture = ExtResource("5_met_alb")
+metallic = 0.78
+roughness_texture = ExtResource("7_met_rgh")
+normal_enabled = true
+normal_scale = 1.2
+normal_texture = ExtResource("6_met_nrm")
+uv1_scale = Vector3(0.32, 0.32, 0.32)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_CatwalkGrate"]
+albedo_color = Color(0.86, 0.56, 0.34, 1)
+albedo_texture = ExtResource("8_grt_alb")
+metallic = 0.62
+roughness_texture = ExtResource("10_grt_rgh")
+normal_enabled = true
+normal_scale = 1.5
+normal_texture = ExtResource("9_grt_nrm")
+uv1_scale = Vector3(0.45, 0.45, 0.45)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_PillarAmber"]
+albedo_color = Color(0.78, 0.46, 0.24, 1)
+albedo_texture = ExtResource("5_met_alb")
+metallic = 0.55
+roughness_texture = ExtResource("7_met_rgh")
+normal_enabled = true
+normal_scale = 1.4
+normal_texture = ExtResource("6_met_nrm")
+uv1_scale = Vector3(0.35, 0.35, 0.35)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_IndCeiling"]
+albedo_color = Color(0.68, 0.76, 0.86, 1)
+albedo_texture = ExtResource("11_ceil_alb")
+metallic = 0.65
+roughness_texture = ExtResource("13_ceil_rgh")
+normal_enabled = true
+normal_scale = 1.3
+normal_texture = ExtResource("12_ceil_nrm")
+uv1_scale = Vector3(0.22, 0.22, 0.22)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_HazardTrim"]
+albedo_texture = ExtResource("14_haz_alb")
+metallic = 0.35
+roughness = 0.52
+normal_enabled = true
+normal_scale = 1.0
+normal_texture = ExtResource("15_haz_nrm")
+uv1_scale = Vector3(0.65, 0.65, 0.65)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_BlastDoor"]
+albedo_texture = ExtResource("16_door_alb")
+metallic = 0.72
+roughness = 0.42
+normal_enabled = true
+normal_scale = 1.4
+normal_texture = ExtResource("17_door_nrm")
+uv1_scale = Vector3(0.35, 0.35, 0.35)
+uv1_triplanar = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_killzone"]
+size = Vector3(44, 2, 44)
+
+[node name="CanyonOasisChasm" type="Node3D"]
+script = ExtResource("1_detail")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_chasm")
+
+[node name="ReflectionProbe" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.0, 0)
+size = Vector3(44, 34, 44)
+interior = true
+ambient_mode = 2
+ambient_color = Color(0.18, 0.24, 0.34, 1)
+
+[node name="ChasmArchitecture" type="CSGCombiner3D" parent="."]
+use_collision = true
+
+[node name="OuterCliffDrum" type="CSGCylinder3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.5, 0)
+radius = 22.5
+height = 36.0
+sides = 32
+material = SubResource("Mat_CliffRock")
+
+[node name="InnerCliffCutout" type="CSGCylinder3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.5, 0)
+operation = 2
+radius = 20.0
+height = 35.0
+sides = 32
+material = SubResource("Mat_CliffRock")
+
+[node name="IndustrialCeiling" type="CSGCylinder3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.0, 0)
+radius = 22.0
+height = 1.2
+sides = 32
+material = SubResource("Mat_IndCeiling")
+
+[node name="PitBottomFloor" type="CSGCylinder3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -19.0, 0)
+radius = 21.0
+height = 1.0
+sides = 24
+material = SubResource("Mat_IndMetal")
+
+[node name="UpperAlcoveCutout" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.0, 6.8, -19.2)
+operation = 2
+size = Vector3(6.4, 3.8, 5.5)
+material = SubResource("Mat_IndMetal")
+
+[node name="UpperAlcoveFrameTop" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.0, 8.85, -17.2)
+size = Vector3(7.2, 0.5, 1.4)
+material = SubResource("Mat_IndMetal")
+
+[node name="UpperAlcoveBlastDoor" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.0, 6.8, -21.4)
+size = Vector3(5.6, 3.6, 0.4)
+material = SubResource("Mat_BlastDoor")
+
+[node name="LowerCatwalkNorth" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -0.3, -12.5)
+size = Vector3(32.0, 0.6, 6.6)
+material = SubResource("Mat_CatwalkGrate")
+
+[node name="LowerCatwalkNorthHazard" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -0.35, -9.05)
+size = Vector3(30.5, 0.52, 0.35)
+material = SubResource("Mat_HazardTrim")
+
+[node name="LowerCatwalkEast" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, -0.3, 1.5)
+size = Vector3(6.2, 0.6, 26.0)
+material = SubResource("Mat_CatwalkGrate")
+
+[node name="LowerCatwalkEastHazard" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, -0.35, 1.5)
+size = Vector3(0.35, 0.52, 24.5)
+material = SubResource("Mat_HazardTrim")
+
+[node name="LowerCatwalkWest" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.5, -0.3, 1.5)
+size = Vector3(6.2, 0.6, 26.0)
+material = SubResource("Mat_CatwalkGrate")
+
+[node name="LowerCatwalkWestHazard" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.25, -0.35, 1.5)
+size = Vector3(0.35, 0.52, 24.5)
+material = SubResource("Mat_HazardTrim")
+
+[node name="LowerCatwalkSouth" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -0.3, 14.2)
+size = Vector3(32.0, 0.6, 5.8)
+material = SubResource("Mat_CatwalkGrate")
+
+[node name="UpperWalkwayNorth" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 4.7, -12.6)
+size = Vector3(34.0, 0.55, 7.8)
+material = SubResource("Mat_IndMetal")
+
+[node name="UpperRailNorth" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 5.45, -8.75)
+size = Vector3(32.0, 0.65, 0.36)
+material = SubResource("Mat_IndMetal")
+
+[node name="UpperWalkwayEast" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 4.7, 3.0)
+size = Vector3(4.5, 0.55, 24.0)
+material = SubResource("Mat_IndMetal")
+
+[node name="UpperRailEast" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.3, 5.45, 3.0)
+size = Vector3(0.36, 0.65, 23.0)
+material = SubResource("Mat_IndMetal")
+
+[node name="ConnectingRampWest" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 0.927, -0.375, 0, 0.375, 0.927, -14.8, 2.3, -2.5)
+size = Vector3(3.4, 0.45, 13.0)
+material = SubResource("Mat_IndMetal")
+
+[node name="SupportPillarLeft" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 2.25, -10.8)
+size = Vector3(1.5, 4.8, 1.5)
+material = SubResource("Mat_PillarAmber")
+
+[node name="SupportPillarCenter" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 2.25, -10.8)
+size = Vector3(1.5, 4.8, 1.5)
+material = SubResource("Mat_PillarAmber")
+
+[node name="SupportPillarRight" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 2.25, -10.8)
+size = Vector3(1.5, 4.8, 1.5)
+material = SubResource("Mat_PillarAmber")
+
+[node name="ChasmPitWalls" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -9.8, 1.5)
+size = Vector3(24.0, 18.8, 24.0)
+material = SubResource("Mat_IndMetal")
+
+[node name="ChasmPitHollow" type="CSGBox3D" parent="ChasmArchitecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -9.6, 1.5)
+operation = 2
+size = Vector3(21.4, 19.2, 21.4)
+material = SubResource("Mat_IndMetal")
+
+[node name="ChasmKillZone" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -16.0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ChasmKillZone"]
+shape = SubResource("BoxShape3D_killzone")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="Spawn1_VistaLedge" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(0.766, 0, 0.643, 0, 1, 0, -0.643, 0, 0.766, 15.2, 6.2, 10.2)
+
+[node name="Spawn2_LowerCatwalk" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.5, 1.2, 9.5)
+
+[node name="Spawn3_UpperAlcove" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -9.0, 6.2, -14.5)
+
+[node name="Spawn4_SouthCatwalk" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.2, 13.8)
+
+[connection signal="body_entered" from="ChasmKillZone" to="." method="_on_chasm_kill_zone_body_entered"]

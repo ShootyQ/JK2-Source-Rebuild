@@ -1,0 +1,167 @@
+extends CanvasLayer
+
+# Modernized homage to the iconic OG JK: DF2 circular dual-dial HUD
+# blended with the sleek glowing cyan sci-fi aesthetic from ART_DIRECTION.md.
+
+var health: float = 100.0
+var max_health: float = 100.0
+var shields: float = 100.0
+var max_shields: float = 100.0
+var mana: float = 100.0
+var max_mana: float = 100.0
+var ammo: int = 46
+var saber_active: bool = true
+var force_speed_active: bool = false
+var is_third_person: bool = false
+var map_title: String = "CANYON OASIS — INDUSTRIAL CHASM"
+
+@onready var draw_layer: Control = $DrawLayer
+
+
+func _ready() -> void:
+	draw_layer.draw.connect(_on_draw_hud)
+	get_viewport().size_changed.connect(func(): draw_layer.queue_redraw())
+
+
+func update_stats(
+	p_health: float,
+	p_shields: float,
+	p_mana: float,
+	p_max_mana: float,
+	p_saber_active: bool,
+	p_force_speed: bool,
+	p_third_person: bool,
+	p_map_title: String = ""
+) -> void:
+	health = p_health
+	shields = p_shields
+	mana = p_mana
+	max_mana = p_max_mana
+	saber_active = p_saber_active
+	force_speed_active = p_force_speed
+	is_third_person = p_third_person
+	if not p_map_title.is_empty():
+		map_title = p_map_title
+	draw_layer.queue_redraw()
+
+
+func _on_draw_hud() -> void:
+	var vp := draw_layer.get_viewport_rect().size
+	var font := ThemeDB.fallback_font
+	var cyan := Color(0.20, 0.85, 1.0, 0.92)
+	var cyan_dim := Color(0.14, 0.55, 0.78, 0.45)
+	var bezel_bg := Color(0.05, 0.08, 0.12, 0.80)
+	var bezel_rim := Color(0.32, 0.40, 0.48, 0.92)
+
+	# =========================================================================
+	# 1. CENTER CROSSHAIR (minimal 4-tick sci-fi reticle)
+	# =========================================================================
+	var c := vp * 0.5
+	var gap := 6.0
+	var tick := 8.0
+	var xcol := Color(0.75, 0.95, 1.0, 0.72)
+	draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.5, true)
+	draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.5, true)
+	draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.5, true)
+	draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
+	draw_layer.draw_circle(c, 1.5, cyan)
+
+	# =========================================================================
+	# 2. TOP CENTER BRACKET & JEDI CREST
+	# =========================================================================
+	var top_cx := vp.x * 0.5
+	var top_y := 26.0
+	draw_layer.draw_line(Vector2(top_cx - 180, 12), Vector2(top_cx - 56, 32), cyan_dim, 2.0, true)
+	draw_layer.draw_line(Vector2(top_cx + 180, 12), Vector2(top_cx + 56, 32), cyan_dim, 2.0, true)
+	draw_layer.draw_arc(Vector2(top_cx, 28), 16.0, deg_to_rad(15), deg_to_rad(165), 24, cyan, 2.2, true)
+	# Stylized saber/wing crest
+	draw_layer.draw_line(Vector2(top_cx, 12), Vector2(top_cx, 38), Color(0.70, 0.96, 1.0, 0.95), 2.5, true)
+	draw_layer.draw_arc(Vector2(top_cx, 26), 11.0, deg_to_rad(210), deg_to_rad(330), 16, cyan, 2.0, true)
+
+	# Top-left map title
+	draw_layer.draw_string(font, Vector2(22, 26), "JK: DF2 REMASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, cyan)
+	draw_layer.draw_string(font, Vector2(22, 44), map_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.88, 0.95, 0.78))
+
+	# Top-right subtle controls hint
+	var cam_tag := "3RD" if is_third_person else "1ST"
+	var hint := "F1: %s CAM  |  LMB: SABER  |  SHIFT: FORCE SPEED  |  SHIFT+SPACE: FORCE JUMP" % cam_tag
+	draw_layer.draw_string(font, Vector2(vp.x - 22, 26), hint, HORIZONTAL_ALIGNMENT_RIGHT, -1, 11, Color(0.68, 0.86, 0.96, 0.70))
+
+	# =========================================================================
+	# 3. BOTTOM-LEFT: OG JK CIRCULAR HEALTH & SHIELDS DIAL
+	# =========================================================================
+	var r_dial := 58.0
+	var bl := Vector2(82.0, vp.y - 82.0)
+
+	# Outer dark metallic housing + cyan accent ring
+	draw_layer.draw_circle(bl, r_dial + 6.0, bezel_bg)
+	draw_layer.draw_arc(bl, r_dial + 6.0, 0.0, TAU, 48, bezel_rim, 2.5, true)
+	draw_layer.draw_arc(bl, r_dial + 2.0, deg_to_rad(110), deg_to_rad(340), 36, cyan_dim, 1.5, true)
+
+	# Background tracks for Shield (outer) & Health (inner) arcs
+	var start_ang := deg_to_rad(135.0)
+	var sweep := deg_to_rad(245.0)
+	draw_layer.draw_arc(bl, r_dial - 7.0, start_ang, start_ang + sweep, 40, Color(0.10, 0.16, 0.22, 0.85), 8.0, true)
+	draw_layer.draw_arc(bl, r_dial - 19.0, start_ang, start_ang + sweep, 40, Color(0.10, 0.16, 0.22, 0.85), 8.0, true)
+
+	# Active Shield arc (glowing cyan-blue)
+	var sh_ratio := clampf(shields / max_shields, 0.0, 1.0)
+	if sh_ratio > 0.005:
+		draw_layer.draw_arc(bl, r_dial - 7.0, start_ang, start_ang + sweep * sh_ratio, 40, Color(0.18, 0.78, 1.0, 0.95), 7.5, true)
+
+	# Active Health arc (green -> amber -> red)
+	var hp_ratio := clampf(health / max_health, 0.0, 1.0)
+	var hp_col := Color(0.20, 0.94, 0.36, 0.95)
+	if hp_ratio < 0.35:
+		hp_col = Color(0.98, 0.24, 0.22, 0.95)
+	elif hp_ratio < 0.65:
+		hp_col = Color(0.98, 0.72, 0.18, 0.95)
+	if hp_ratio > 0.005:
+		draw_layer.draw_arc(bl, r_dial - 19.0, start_ang, start_ang + sweep * hp_ratio, 40, hp_col, 7.5, true)
+
+	# Numeric readouts inside the left dial (homage to OG JK!)
+	draw_layer.draw_string(font, bl + Vector2(-24, 2), "%03d" % int(health), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, hp_col)
+	draw_layer.draw_string(font, bl + Vector2(-20, 22), "%03d" % int(shields), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.28, 0.86, 1.0, 0.95))
+
+	# Sleek horizontal extension bars to the right of the left dial
+	var bx := bl.x + r_dial + 14.0
+	var by := bl.y + 8.0
+	draw_layer.draw_rect(Rect2(bx, by, 108, 9), Color(0.06, 0.10, 0.15, 0.75))
+	draw_layer.draw_rect(Rect2(bx, by, 108 * hp_ratio, 9), hp_col)
+	draw_layer.draw_rect(Rect2(bx, by + 15, 108, 9), Color(0.06, 0.10, 0.15, 0.75))
+	draw_layer.draw_rect(Rect2(bx, by + 15, 108 * sh_ratio, 9), Color(0.18, 0.78, 1.0, 0.92))
+	draw_layer.draw_line(Vector2(bl.x + 28, bl.y + r_dial + 4), Vector2(bx + 116, bl.y + r_dial + 4), cyan_dim, 1.5, true)
+
+	# =========================================================================
+	# 4. BOTTOM-RIGHT: OG JK CIRCULAR AMMO & FORCE MANA DIAL
+	# =========================================================================
+	var br := Vector2(vp.x - 82.0, vp.y - 82.0)
+
+	draw_layer.draw_circle(br, r_dial + 6.0, bezel_bg)
+	draw_layer.draw_arc(br, r_dial + 6.0, 0.0, TAU, 48, bezel_rim, 2.5, true)
+	draw_layer.draw_arc(br, r_dial + 2.0, deg_to_rad(200), deg_to_rad(430), 36, cyan_dim, 1.5, true)
+
+	# Force Mana arc (outer right sweep)
+	var m_start := deg_to_rad(160.0)
+	var m_sweep := deg_to_rad(245.0)
+	draw_layer.draw_arc(br, r_dial - 8.0, m_start, m_start + m_sweep, 40, Color(0.10, 0.16, 0.22, 0.85), 8.5, true)
+
+	var mana_ratio := clampf(mana / max_mana, 0.0, 1.0)
+	var mana_col := Color(1.0, 0.76, 0.22, 0.98) if force_speed_active else Color(0.24, 0.88, 1.0, 0.95)
+	if mana_ratio > 0.005:
+		draw_layer.draw_arc(br, r_dial - 8.0, m_start, m_start + m_sweep * mana_ratio, 40, mana_col, 8.0, true)
+
+	# Classic OG JK glowing amber-red digital counter inside the right dial!
+	var ammo_str := "SBR" if saber_active else ("%03d" % ammo)
+	var ammo_col := Color(0.32, 1.0, 0.48, 0.98) if saber_active else Color(1.0, 0.34, 0.22, 0.98)
+	draw_layer.draw_string(font, br + Vector2(-24, 4), ammo_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ammo_col)
+	draw_layer.draw_string(font, br + Vector2(-22, 23), "F:%03d" % int(mana), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, mana_col)
+
+	# Sleek left-extending Force status bar
+	var rx := br.x - r_dial - 122.0
+	var ry := br.y + 12.0
+	var force_label := "FORCE SPEED" if force_speed_active else "FORCE READY"
+	draw_layer.draw_string(font, Vector2(rx, ry - 4), force_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mana_col)
+	draw_layer.draw_rect(Rect2(rx, ry + 4, 108, 8), Color(0.06, 0.10, 0.15, 0.75))
+	draw_layer.draw_rect(Rect2(rx + 108 * (1.0 - mana_ratio), ry + 4, 108 * mana_ratio, 8), mana_col)
+	draw_layer.draw_line(Vector2(rx - 8, br.y + r_dial + 4), Vector2(br.x - 28, br.y + r_dial + 4), cyan_dim, 1.5, true)
