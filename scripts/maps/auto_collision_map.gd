@@ -7,8 +7,16 @@ extends Node3D
 
 
 func _ready() -> void:
-	if map_mesh == null or map_mesh.mesh == null:
+	if map_mesh == null:
 		return
+	if map_mesh.mesh == null:
+		var fallback_path := "res://assets/models/maps/%s.obj" % name
+		if ResourceLoader.exists(fallback_path):
+			map_mesh.mesh = load(fallback_path)
+	if map_mesh.mesh == null:
+		push_warning("MapMesh has no mesh loaded for %s!" % name)
+		return
+	print("Loaded JK map '%s': %d surfaces, AABB=%s" % [name, map_mesh.mesh.get_surface_count(), str(map_mesh.mesh.get_aabb())])
 
 	# Auto-create exact 1:1 Trimesh collision (with backface_collision enabled for JK winding!)
 	map_mesh.create_trimesh_collision()
