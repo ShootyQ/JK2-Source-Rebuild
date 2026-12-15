@@ -45,27 +45,52 @@ func _ready() -> void:
 		if main_water_y < -900.0 or wy < main_water_y:
 			main_water_y = wy
 
-	# 2. Apply curated Classic Desert Oasis PBR & Stratified Mountain Rock materials
+	# 2. Apply curated Classic Desert Oasis multi-texture PBR & Stratified Mountain Rock materials
 	var rock_shader: Shader = load("res://shaders/canyon_rock.gdshader")
 	var mat_cliff_a := _make_canyon_rock(
-		rock_shader, Color(0.90, 0.65, 0.42), Color(0.48, 0.27, 0.17), Color(0.96, 0.82, 0.58),
-		0.11, 0.28, 0.58, 0.65, 0.65, main_water_y
+		rock_shader,
+		"res://assets/materials/oasis/canyon_cliff_albedo.jpg",
+		"res://assets/materials/oasis/canyon_cliff_normal.png",
+		"res://assets/materials/oasis/ochre_sandstone_albedo.jpg",
+		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
+		Color(0.86, 0.62, 0.42), Color(0.42, 0.24, 0.16), Color(0.90, 0.74, 0.54),
+		0.12, 0.26, 0.50, 0.68, 0.68, main_water_y
 	)
 	var mat_cliff_b := _make_canyon_rock(
-		rock_shader, Color(0.78, 0.46, 0.30), Color(0.42, 0.20, 0.14), Color(0.92, 0.70, 0.48),
-		0.10, 0.24, 0.65, 0.55, 0.68, main_water_y
+		rock_shader,
+		"res://assets/materials/oasis/ochre_sandstone_albedo.jpg",
+		"res://assets/materials/oasis/ochre_sandstone_normal.png",
+		"res://assets/materials/oasis/canyon_cliff_albedo.jpg",
+		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
+		Color(0.82, 0.52, 0.34), Color(0.38, 0.18, 0.12), Color(0.88, 0.68, 0.48),
+		0.11, 0.22, 0.56, 0.58, 0.70, main_water_y
 	)
 	var mat_cliff_c := _make_canyon_rock(
-		rock_shader, Color(0.62, 0.46, 0.34), Color(0.32, 0.22, 0.16), Color(0.84, 0.68, 0.50),
-		0.12, 0.32, 0.52, 0.50, 0.65, main_water_y
+		rock_shader,
+		"res://assets/materials/oasis/wet_slate_albedo.jpg",
+		"res://assets/materials/oasis/wet_slate_normal.png",
+		"res://assets/materials/oasis/canyon_cliff_albedo.jpg",
+		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
+		Color(0.68, 0.56, 0.44), Color(0.28, 0.22, 0.18), Color(0.78, 0.66, 0.52),
+		0.13, 0.30, 0.44, 0.52, 0.68, main_water_y
 	)
 	var mat_floor_rock := _make_canyon_rock(
-		rock_shader, Color(0.94, 0.80, 0.58), Color(0.62, 0.46, 0.30), Color(0.98, 0.88, 0.68),
-		0.14, 0.18, 0.30, 0.85, 0.40, main_water_y
+		rock_shader,
+		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
+		"res://assets/materials/oasis/canyon_sand_normal.png",
+		"res://assets/materials/oasis/ochre_sandstone_albedo.jpg",
+		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
+		Color(0.88, 0.76, 0.58), Color(0.56, 0.44, 0.30), Color(0.92, 0.82, 0.64),
+		0.15, 0.16, 0.24, 0.88, 0.45, main_water_y
 	)
 	var mat_temple := _make_canyon_rock(
-		rock_shader, Color(0.68, 0.58, 0.46), Color(0.38, 0.30, 0.22), Color(0.86, 0.78, 0.62),
-		0.18, 0.45, 0.32, 0.30, 0.55, main_water_y
+		rock_shader,
+		"res://assets/materials/oasis/temple_stone_albedo.jpg",
+		"res://assets/materials/oasis/temple_stone_normal.png",
+		"res://assets/materials/oasis/ochre_sandstone_albedo.jpg",
+		"res://assets/materials/oasis/canyon_sand_albedo.jpg",
+		Color(0.74, 0.64, 0.50), Color(0.36, 0.28, 0.20), Color(0.84, 0.74, 0.58),
+		0.19, 0.40, 0.26, 0.28, 0.62, main_water_y
 	)
 	var mat_metal := _make_pbr(
 		"res://assets/materials/chasm/ind_metal_albedo.jpg",
@@ -324,6 +349,28 @@ func _is_water_mat(mname: String) -> bool:
 	return _has_any(low, ["wat", "wtr", "riv", "pool", "liq", "fall"])
 
 
+func _is_organic_rock_mat(mname: String) -> bool:
+	var low := mname.to_lower()
+	return _has_any(low, ["clif", "frock", "rock", "sand"])
+
+
+func _vkey(p: Vector3) -> Vector3i:
+	return Vector3i(roundi(p.x * 40.0), roundi(p.y * 40.0), roundi(p.z * 40.0))
+
+
+func _edge_key(a: Vector3i, b: Vector3i) -> String:
+	if a.x < b.x or (a.x == b.x and (a.y < b.y or (a.y == b.y and a.z < b.z))):
+		return "%d,%d,%d|%d,%d,%d" % [a.x, a.y, a.z, b.x, b.y, b.z]
+	return "%d,%d,%d|%d,%d,%d" % [b.x, b.y, b.z, a.x, a.y, a.z]
+
+
+func _rock_noise_3d(p: Vector3) -> float:
+	var n1: float = sin(p.x * 0.42 + cos(p.z * 0.37 + p.y * 0.29)) * cos(p.y * 0.48 - sin(p.x * 0.31))
+	var n2: float = sin(p.z * 0.95 - cos(p.x * 0.88) + p.y * 0.72) * 0.45
+	var n3: float = cos(p.x * 1.75 + p.y * 1.45 - p.z * 1.62) * 0.22
+	return clampf((n1 + n2 + n3) * 0.62, -1.0, 1.0)
+
+
 func _load_obj_split(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -370,7 +417,7 @@ func _load_obj_split(path: String) -> Dictionary:
 
 	var light_pts: Array = []
 	var solid_tris: Array = []
-	var solid_mesh := _build_mesh_from_groups(solid_groups, verts, uvs, light_pts, solid_tris)
+	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, solid_tris)
 	var water_tris: Array = []
 	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris)
 
@@ -381,6 +428,209 @@ func _load_obj_split(path: String) -> Dictionary:
 		"solid_tris": solid_tris,
 		"light_pts": light_pts,
 	}
+
+
+func _build_solid_mesh_organic(
+	solid_groups: Dictionary,
+	water_groups: Dictionary,
+	verts: Array[Vector3],
+	uvs: Array[Vector2],
+	light_pts: Array,
+	horiz_tris: Array
+) -> ArrayMesh:
+	# 1. Pin every vertex touched by man-made (non-rock) geometry or water so zero cracks ever open!
+	var pinned: Dictionary = {}
+	for w_mat in water_groups.keys():
+		var wtris: Array = water_groups[w_mat]
+		for t in wtris:
+			pinned[_vkey(verts[t[0]])] = true
+			pinned[_vkey(verts[t[2]])] = true
+			pinned[_vkey(verts[t[4]])] = true
+
+	var organic_tris_by_mat: Dictionary = {}
+	var crisp_groups: Dictionary = {}
+	var total_rock_tris: int = 0
+
+	for mat_name_var in solid_groups.keys():
+		var mat_name: String = str(mat_name_var)
+		var tris: Array = solid_groups[mat_name]
+		if tris.is_empty():
+			continue
+		if _is_organic_rock_mat(mat_name):
+			var list: Array = []
+			for t in tris:
+				list.append([verts[t[0]], verts[t[2]], verts[t[4]]])
+			organic_tris_by_mat[mat_name] = list
+			total_rock_tris += list.size()
+		else:
+			crisp_groups[mat_name] = tris
+			for t in tris:
+				pinned[_vkey(verts[t[0]])] = true
+				pinned[_vkey(verts[t[2]])] = true
+				pinned[_vkey(verts[t[4]])] = true
+
+	# 2. Uniform 1-to-4 subdivision on organic rock surfaces (T-junction free!)
+	var subdiv_passes: int = 2 if total_rock_tris <= 1600 else 1
+	for _pass in range(subdiv_passes):
+		for mat_name in organic_tris_by_mat.keys():
+			var src: Array = organic_tris_by_mat[mat_name]
+			var dst: Array = []
+			for tri in src:
+				var a: Vector3 = tri[0]
+				var b: Vector3 = tri[1]
+				var c: Vector3 = tri[2]
+				var ab: Vector3 = (a + b) * 0.5
+				var bc: Vector3 = (b + c) * 0.5
+				var ca: Vector3 = (c + a) * 0.5
+				var ka := _vkey(a)
+				var kb := _vkey(b)
+				var kc := _vkey(c)
+				if pinned.has(ka) and pinned.has(kb):
+					pinned[_vkey(ab)] = true
+				if pinned.has(kb) and pinned.has(kc):
+					pinned[_vkey(bc)] = true
+				if pinned.has(kc) and pinned.has(ka):
+					pinned[_vkey(ca)] = true
+				dst.append([a, ab, ca])
+				dst.append([ab, b, bc])
+				dst.append([ca, bc, c])
+				dst.append([ab, bc, ca])
+			organic_tris_by_mat[mat_name] = dst
+
+	# 3. Weld rock vertices, build neighbor graph, and pin open boundary edges
+	var pos_by_key: Dictionary = {}
+	var adj: Dictionary = {}
+	var edge_counts: Dictionary = {}
+	var edge_verts: Dictionary = {}
+	var indexed_by_mat: Dictionary = {}
+
+	for mat_name in organic_tris_by_mat.keys():
+		var src: Array = organic_tris_by_mat[mat_name]
+		var idx_list: Array = []
+		for tri in src:
+			var k0 := _vkey(tri[0])
+			var k1 := _vkey(tri[1])
+			var k2 := _vkey(tri[2])
+			if not pos_by_key.has(k0):
+				pos_by_key[k0] = tri[0]
+				adj[k0] = {}
+			if not pos_by_key.has(k1):
+				pos_by_key[k1] = tri[1]
+				adj[k1] = {}
+			if not pos_by_key.has(k2):
+				pos_by_key[k2] = tri[2]
+				adj[k2] = {}
+			adj[k0][k1] = true
+			adj[k0][k2] = true
+			adj[k1][k0] = true
+			adj[k1][k2] = true
+			adj[k2][k0] = true
+			adj[k2][k1] = true
+			for pair in [[k0, k1], [k1, k2], [k2, k0]]:
+				var ek: String = _edge_key(pair[0], pair[1])
+				edge_counts[ek] = int(edge_counts.get(ek, 0)) + 1
+				edge_verts[ek] = pair
+			idx_list.append([k0, k1, k2])
+		indexed_by_mat[mat_name] = idx_list
+
+	for ek in edge_counts.keys():
+		if int(edge_counts[ek]) < 2:
+			var ev: Array = edge_verts[ek]
+			pinned[ev[0]] = true
+			pinned[ev[1]] = true
+
+	# 4. Laplacian corner rounding (2 passes) to soften 90-degree rock edges & sharp wedges!
+	for _smooth_i in range(2):
+		var next_pos: Dictionary = {}
+		for k in pos_by_key.keys():
+			var p: Vector3 = pos_by_key[k]
+			if pinned.has(k):
+				next_pos[k] = p
+				continue
+			var nbrs: Dictionary = adj[k]
+			if nbrs.is_empty():
+				next_pos[k] = p
+				continue
+			var avg := Vector3.ZERO
+			for nk in nbrs.keys():
+				avg += pos_by_key[nk]
+			avg /= float(nbrs.size())
+			next_pos[k] = p.lerp(avg, 0.36)
+		pos_by_key = next_pos
+
+	# 5. Compute smooth vertex normals, then apply organic 3D craggy rock displacement
+	var smooth_n := _compute_smooth_normals(indexed_by_mat, pos_by_key)
+	for k in pos_by_key.keys():
+		if pinned.has(k):
+			continue
+		var p: Vector3 = pos_by_key[k]
+		var n: Vector3 = smooth_n.get(k, Vector3.UP)
+		if n.length_squared() < 0.0001:
+			continue
+		n = n.normalized()
+		var noise_v: float = _rock_noise_3d(p)
+		var amp: float = 0.24 if absf(n.y) < 0.6 else 0.11
+		pos_by_key[k] = p + n * (noise_v * amp)
+
+	# 6. Recompute final smooth normals after displacement so lighting wraps around every curve!
+	smooth_n = _compute_smooth_normals(indexed_by_mat, pos_by_key)
+
+	# 7. Commit crisp man-made surfaces first, then sculpted organic rock surfaces
+	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, horiz_tris)
+	for mat_name_var in indexed_by_mat.keys():
+		var mat_name: String = str(mat_name_var)
+		var tris: Array = indexed_by_mat[mat_name]
+		if tris.is_empty():
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for tri in tris:
+			var k0: Vector3i = tri[0]
+			var k1: Vector3i = tri[1]
+			var k2: Vector3i = tri[2]
+			var p0: Vector3 = pos_by_key[k0]
+			var p1: Vector3 = pos_by_key[k1]
+			var p2: Vector3 = pos_by_key[k2]
+			var fn := (p2 - p0).cross(p1 - p0).normalized()
+			if absf(fn.y) > 0.65:
+				horiz_tris.append({
+					"y": (p0.y + p1.y + p2.y) / 3.0,
+					"min_xz": Vector2(minf(p0.x, minf(p1.x, p2.x)), minf(p0.z, minf(p1.z, p2.z))),
+					"max_xz": Vector2(maxf(p0.x, maxf(p1.x, p2.x)), maxf(p0.z, maxf(p1.z, p2.z))),
+				})
+			var n0: Vector3 = smooth_n.get(k0, fn).normalized()
+			var n1: Vector3 = smooth_n.get(k1, fn).normalized()
+			var n2: Vector3 = smooth_n.get(k2, fn).normalized()
+			st.set_normal(n0)
+			st.add_vertex(p0)
+			st.set_normal(n1)
+			st.add_vertex(p1)
+			st.set_normal(n2)
+			st.add_vertex(p2)
+		var surf_idx := mesh.get_surface_count()
+		st.commit(mesh)
+		mesh.surface_set_name(surf_idx, mat_name)
+
+	print("Organic rock sculpt complete (%d passes, %d welded rock verts)" % [subdiv_passes, pos_by_key.size()])
+	return mesh
+
+
+func _compute_smooth_normals(indexed_by_mat: Dictionary, pos_by_key: Dictionary) -> Dictionary:
+	var acc: Dictionary = {}
+	for mat_name in indexed_by_mat.keys():
+		var tris: Array = indexed_by_mat[mat_name]
+		for tri in tris:
+			var k0: Vector3i = tri[0]
+			var k1: Vector3i = tri[1]
+			var k2: Vector3i = tri[2]
+			var p0: Vector3 = pos_by_key[k0]
+			var p1: Vector3 = pos_by_key[k1]
+			var p2: Vector3 = pos_by_key[k2]
+			var fn := (p2 - p0).cross(p1 - p0)
+			acc[k0] = acc.get(k0, Vector3.ZERO) + fn
+			acc[k1] = acc.get(k1, Vector3.ZERO) + fn
+			acc[k2] = acc.get(k2, Vector3.ZERO) + fn
+	return acc
 
 
 func _build_mesh_from_groups(
@@ -486,6 +736,10 @@ func _make_emissive(albedo: Color, emit_col: Color, energy: float) -> StandardMa
 
 func _make_canyon_rock(
 	shader: Shader,
+	alb_p: String,
+	nrm_p: String,
+	alt_p: String,
+	sand_p: String,
 	base_tint: Color,
 	strata_dark: Color,
 	strata_light: Color,
@@ -497,22 +751,23 @@ func _make_canyon_rock(
 	water_y: float
 ) -> Material:
 	if shader == null:
-		return _make_pbr(
-			"res://assets/materials/chasm/cliff_rock_albedo.jpg",
-			"res://assets/materials/chasm/cliff_rock_normal.png",
-			"res://assets/materials/chasm/cliff_rock_roughness.png",
-			base_tint, 0.04, tri_scale, normal_strength
-		)
+		return _make_pbr(alb_p, nrm_p, "", base_tint, 0.04, tri_scale, normal_strength)
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	if ResourceLoader.exists("res://assets/materials/chasm/cliff_rock_albedo.jpg"):
-		mat.set_shader_parameter("rock_albedo", load("res://assets/materials/chasm/cliff_rock_albedo.jpg"))
-	if ResourceLoader.exists("res://assets/materials/chasm/cliff_rock_normal.png"):
-		mat.set_shader_parameter("rock_normal", load("res://assets/materials/chasm/cliff_rock_normal.png"))
+	if ResourceLoader.exists(alb_p):
+		mat.set_shader_parameter("rock_albedo", load(alb_p))
+	if ResourceLoader.exists(nrm_p):
+		mat.set_shader_parameter("rock_normal", load(nrm_p))
+	if ResourceLoader.exists(alt_p):
+		mat.set_shader_parameter("alt_albedo", load(alt_p))
+	if ResourceLoader.exists(sand_p):
+		mat.set_shader_parameter("sand_albedo", load(sand_p))
 	mat.set_shader_parameter("base_tint", base_tint)
 	mat.set_shader_parameter("strata_dark", strata_dark)
 	mat.set_shader_parameter("strata_light", strata_light)
 	mat.set_shader_parameter("tri_scale", tri_scale)
+	mat.set_shader_parameter("alt_scale", tri_scale * 0.72)
+	mat.set_shader_parameter("alt_blend_strength", 0.55)
 	mat.set_shader_parameter("strata_scale", strata_scale)
 	mat.set_shader_parameter("strata_strength", strata_strength)
 	mat.set_shader_parameter("sand_slope_blend", sand_slope_blend)

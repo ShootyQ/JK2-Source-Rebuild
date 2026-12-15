@@ -78,14 +78,20 @@ static func _make_mountain_mat(
 ) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	if ResourceLoader.exists("res://assets/materials/chasm/cliff_rock_albedo.jpg"):
-		mat.set_shader_parameter("rock_albedo", load("res://assets/materials/chasm/cliff_rock_albedo.jpg"))
-	if ResourceLoader.exists("res://assets/materials/chasm/cliff_rock_normal.png"):
-		mat.set_shader_parameter("rock_normal", load("res://assets/materials/chasm/cliff_rock_normal.png"))
+	if ResourceLoader.exists("res://assets/materials/oasis/canyon_cliff_albedo.jpg"):
+		mat.set_shader_parameter("rock_albedo", load("res://assets/materials/oasis/canyon_cliff_albedo.jpg"))
+	if ResourceLoader.exists("res://assets/materials/oasis/canyon_cliff_normal.png"):
+		mat.set_shader_parameter("rock_normal", load("res://assets/materials/oasis/canyon_cliff_normal.png"))
+	if ResourceLoader.exists("res://assets/materials/oasis/ochre_sandstone_albedo.jpg"):
+		mat.set_shader_parameter("alt_albedo", load("res://assets/materials/oasis/ochre_sandstone_albedo.jpg"))
+	if ResourceLoader.exists("res://assets/materials/oasis/canyon_sand_albedo.jpg"):
+		mat.set_shader_parameter("sand_albedo", load("res://assets/materials/oasis/canyon_sand_albedo.jpg"))
 	mat.set_shader_parameter("base_tint", base_tint)
 	mat.set_shader_parameter("strata_dark", dark_strata)
 	mat.set_shader_parameter("strata_light", light_strata)
 	mat.set_shader_parameter("tri_scale", tri_scale)
+	mat.set_shader_parameter("alt_scale", tri_scale * 0.72)
+	mat.set_shader_parameter("alt_blend_strength", 0.58)
 	mat.set_shader_parameter("strata_scale", strata_scale)
 	mat.set_shader_parameter("strata_strength", 0.62)
 	mat.set_shader_parameter("sand_slope_blend", 0.55)
