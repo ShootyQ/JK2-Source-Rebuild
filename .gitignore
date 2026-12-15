@@ -1,0 +1,22 @@
+# Godot 4+ specific ignores
+.godot/
+.import/
+export_presets.cfg
+*.translation
+
+# Builds & exports
+builds/
+exports/
+*.exe
+*.pck
+*.x86_64
+*.dmg
+*.zip
+
+# Blender backups & OS junk
+*.blend1
+*.blend2
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

@@ -1,0 +1,74 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="MapContainer" type="Node3D" parent="."]
+
+[node name="Players" type="Node3D" parent="."]
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="."]
+_spawnable_scenes = PackedStringArray("res://scenes/player/jk_player.tscn")
+spawn_path = NodePath("../Players")
+
+[node name="LobbyUI" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="LobbyUI"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -140.0
+offset_right = 210.0
+offset_bottom = 140.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="LobbyUI/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="LobbyUI/Panel/VBox"]
+layout_mode = 2
+text = "JK: DF2 — GODOT 4 MULTIPLAYER"
+horizontal_alignment = 1
+
+[node name="SoloButton" type="Button" parent="LobbyUI/Panel/VBox"]
+layout_mode = 2
+text = "Solo Test (Instant Launch)"
+
+[node name="HostButton" type="Button" parent="LobbyUI/Panel/VBox"]
+layout_mode = 2
+text = "Host Multiplayer Game (UDP 7777)"
+
+[node name="JoinRow" type="HBoxContainer" parent="LobbyUI/Panel/VBox"]
+layout_mode = 2
+
+[node name="IPInput" type="LineEdit" parent="LobbyUI/Panel/VBox/JoinRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Host IP (default 127.0.0.1)"
+
+[node name="JoinButton" type="Button" parent="LobbyUI/Panel/VBox/JoinRow"]
+layout_mode = 2
+text = "Join"
+
+[node name="StatusLabel" type="Label" parent="LobbyUI/Panel/VBox"]
+layout_mode = 2
+text = "Ready."
+horizontal_alignment = 1
+
+[connection signal="pressed" from="LobbyUI/Panel/VBox/SoloButton" to="." method="_on_solo_button_pressed"]
+[connection signal="pressed" from="LobbyUI/Panel/VBox/HostButton" to="." method="_on_host_button_pressed"]
+[connection signal="pressed" from="LobbyUI/Panel/VBox/JoinRow/JoinButton" to="." method="_on_join_button_pressed"]

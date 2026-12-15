@@ -1,0 +1,98 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/jk_player.gd" id="1_player"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.42
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
+radius = 0.4
+height = 1.75
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.22, 0.28, 0.36, 1)
+roughness = 0.65
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_hilt"]
+top_radius = 0.022
+bottom_radius = 0.024
+height = 0.26
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hilt"]
+albedo_color = Color(0.45, 0.48, 0.52, 1)
+metallic = 0.85
+roughness = 0.28
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_blade"]
+top_radius = 0.014
+bottom_radius = 0.018
+height = 1.05
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_blade"]
+albedo_color = Color(0.65, 1.0, 0.72, 1)
+emission_enabled = true
+emission = Color(0.18, 1.0, 0.35, 1)
+emission_energy_multiplier = 4.5
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_player"]
+properties/0/path = NodePath(".:position")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:rotation")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath("Head:rotation")
+properties/2/spawn = true
+properties/2/replication_mode = 1
+
+[node name="JKPlayer" type="CharacterBody3D"]
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("CapsuleMesh_body")
+surface_material_override/0 = SubResource("StandardMaterial3D_body")
+
+[node name="Head" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="Head"]
+spring_length = 0.0
+
+[node name="Camera3D" type="Camera3D" parent="Head/SpringArm3D"]
+fov = 84.0
+
+[node name="SaberPivot" type="Node3D" parent="Head"]
+transform = Transform3D(0.96, 0.25, -0.12, -0.22, 0.94, 0.26, 0.18, -0.22, 0.96, 0.36, -0.28, -0.52)
+
+[node name="Hilt" type="MeshInstance3D" parent="Head/SaberPivot"]
+mesh = SubResource("CylinderMesh_hilt")
+surface_material_override/0 = SubResource("StandardMaterial3D_hilt")
+
+[node name="Blade" type="MeshInstance3D" parent="Head/SaberPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+mesh = SubResource("CylinderMesh_blade")
+surface_material_override/0 = SubResource("StandardMaterial3D_blade")
+
+[node name="BladeLight" type="OmniLight3D" parent="Head/SaberPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+light_color = Color(0.25, 1.0, 0.42, 1)
+light_energy = 1.6
+omni_range = 7.5
+
+[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
+replication_config = SubResource("SceneReplicationConfig_player")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="InfoLabel" type="Label" parent="HUD"]
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 760.0
+offset_bottom = 72.0
+text = "FORCE MANA: 100 / 100"
