@@ -3,9 +3,9 @@
 > **AI & Human Rule #1:** Read this entire file before starting ANY task.
 > Update the **Active Work** table when you start, and update the **Checklist + Handoff Log** before you commit/push.
 
-**Engine:** Godot 4.3+ (GDScript, Compatibility Renderer — runs on integrated laptop GPUs)  
-**Current Phase:** Phase 0 Complete → Ready for Phase 1  
-**Build Health:** ✅ Starter project scaffolded (Host / Join / Solo Test + `test_cavern.tscn`)
+**Engine:** Godot 4.3+ (tested on 4.7.2, GDScript, Compatibility Renderer — runs smoothly on integrated Intel UHD laptops)  
+**Current Phase:** Phase 1 Nearly Complete → Ready for Phase 2/3 (Combat & Force Powers)  
+**Build Health:** ✅ 1:1 Canyon Oasis (`m10.jkl`) playable with refractive water, 3D swimming, organic sculpted rock, 360° mountain vista, Star Wars wall sconces, and Dual-Dial HUD!
 
 ---
 
@@ -48,10 +48,10 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ### Phase 1 — Authentic JK Feel, HUD & First Real Map
 - [x] Classic JK dual-dial HUD — OG-homage circular Health/Shields & Force Mana/Ammo dials (`scenes/ui/jk_hud.tscn`)
 - [x] Canyon Oasis — Industrial Chasm map with PBR Normal/Roughness maps, warm-vs-cool lighting, ACES bloom & chasm fog (`scenes/maps/canyon_chasm.tscn`)
-- [x] Lobby map selector (`scenes/main.tscn`)
-- [ ] Water swimming volume (`Area3D` buoyancy, underwater tint, water current push)
+- [x] Lobby map selector (`scenes/main.tscn`) — auto-discovers all `scenes/maps/*.tscn` files
+- [x] Water swimming volumes (`Area3D` per-pool 3D swimming, surface breach/Force-Jump, splash particles, underwater HUD tint, real screen-space refractive water shader with depth clarity & shoreline foam)
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
-- [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, PBR/water materials, and MP spawns)
+- [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
@@ -86,6 +86,18 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-15 — Classic Desert Oasis Overhaul: Refractive Water, Swimming, Organic Rock, Star Wars Sconces & Natural Shoreline (Antigravity / ShootyQ)
+* **Update note:** [`updates/2026-12-15_shootyq_oasis_lighting_and_shoreline.md`](updates/2026-12-15_shootyq_oasis_lighting_and_shoreline.md)
+* **Backup snapshot:** Branch `backup/pre-organic-rock` & tag `v0.2-pre-organic-backup`.
+* **Done:**
+  * Converted 1:1 **Canyon Oasis (`m10.jkl`)** from `JK1MP.GOB` (run `python tools\jkl_to_godot.py "...\JK1MP.GOB" --map m10.jkl --name canyon_oasis` locally).
+  * Upgraded `shaders/flowing_water.gdshader` to real screen-space optical refraction, depth-based Beer-Lambert clarity, sunlit underwater caustics, and soft animated lapping shoreline foam (Compatibility + Forward+ safe).
+  * Added full 3D swimming + surface breach/Force-Jump + splash particles (`scripts/player/jk_player.gd`) + underwater tint (`scripts/ui/jk_hud.gd`) + per-pool `Area3D` water volumes.
+  * Added 5 distinct seamless Oasis PBR texture sets (`assets/materials/oasis/`), multi-texture stratified `shaders/canyon_rock.gdshader`, automatic organic rock subdivision/corner-rounding/displacement (`scripts/maps/auto_collision_map.gd`), 360° mountain vista + palms (`scripts/maps/oasis_environment.gd`), iconic **Star Wars louvered wall sconces** (`scripts/maps/star_wars_lights.gd`), and natural river boulders, oasis reeds & textured wet-sand shoreline around the pool base!
+* **Next up for Bear / ShootyQ:**
+  * Run `git pull`, convert `m10.jkl` locally, and test Host/Join multiplayer on Canyon Oasis together!
+  * Start Phase 2/3: Lightsaber directional swings + Force Push + Bryar/E-11 Blaster.
 
 ### 2026-12-15 — 1:1 `.JKL` / `.GOB` → Godot 4 Converter for Bear (Antigravity / ShootyQ)
 * **Update note:** [`updates/2026-12-15_shootyq_jkl_to_godot_tool_for_bear.md`](updates/2026-12-15_shootyq_jkl_to_godot_tool_for_bear.md)

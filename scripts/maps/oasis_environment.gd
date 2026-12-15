@@ -274,3 +274,134 @@ static func _make_frond_mesh() -> ArrayMesh:
 
 	st.generate_normals()
 	return st.commit()
+
+
+static func dress_shoreline(
+	parent: Node3D,
+	min_xz: Vector2,
+	max_xz: Vector2,
+	surface_y: float,
+	rock_shader: Shader
+) -> void:
+	var shore_root := Node3D.new()
+	shore_root.name = "OasisShoreline"
+	parent.add_child(shore_root)
+
+	# Smooth wet mossy river-boulder material using our canyon rock shader
+	var boulder_mat: Material = _make_mountain_mat(
+		rock_shader,
+		Color(0.56, 0.48, 0.38),
+		Color(0.24, 0.20, 0.16),
+		Color(0.72, 0.64, 0.50),
+		0.35, 0.45, surface_y + 0.15
+	)
+
+	var reed_mat := StandardMaterial3D.new()
+	reed_mat.albedo_color = Color(0.24, 0.46, 0.18)
+	reed_mat.roughness = 0.75
+	reed_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var boulder_mesh := SphereMesh.new()
+	boulder_mesh.radius = 0.5
+	boulder_mesh.height = 0.72
+	boulder_mesh.radial_segments = 10
+	boulder_mesh.rings = 6
+
+	var reed_mesh := _make_reed_tuft_mesh()
+
+	# Walk around all 4 edges of the pool perimeter, placing natural clusters of smooth boulders & reeds
+	# (breaks up the 1997 straight rectangle into a natural oasis bank!)
+	var perimeter_pts: Array[Vector3] = []
+	var step := 2.4
+
+	var x := min_xz.x
+	while x <= max_xz.x:
+		perimeter_pts.append(Vector3(x, surface_y, min_xz.y))
+		perimeter_pts.append(Vector3(x, surface_y, max_xz.y))
+		x += step
+
+	var z := min_xz.y + step
+	while z < max_xz.y:
+		perimeter_pts.append(Vector3(min_xz.x, surface_y, z))
+		perimeter_pts.append(Vector3(max_xz.x, surface_y, z))
+		z += step
+
+	var cx := (min_xz.x + max_xz.x) * 0.5
+	var cz := (min_xz.y + max_xz.y) * 0.5
+
+	for idx in range(perimeter_pts.size()):
+		var pt := perimeter_pts[idx]
+		var seed_f := float(idx) * 2.37 + pt.x * 0.41 + pt.z * 0.63
+		var out_dir := Vector3(pt.x - cx, 0.0, pt.z - cz)
+		if out_dir.length_squared() > 0.001:
+			out_dir = out_dir.normalized()
+
+		# Deterministic natural clustering (some open sandy beach gaps, some rocky mossy clusters!)
+		var cluster_val := sin(seed_f * 1.3) * 0.5 + 0.5
+		if cluster_val > 0.34:
+			# Primary smooth shoreline river boulder nestled right at the water-land boundary
+			var b := MeshInstance3D.new()
+			b.mesh = boulder_mesh
+			b.material_override = boulder_mat
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var sx := 0.75 + fmod(absf(sin(seed_f * 3.1)) * 1.4, 1.35)
+			var sy := 0.28 + fmod(absf(cos(seed_f * 2.7)) * 0.5, 0.42)
+			var sz := 0.65 + fmod(absf(sin(seed_f * 4.3)) * 1.2, 1.15)
+			b.scale = Vector3(sx, sy, sz)
+			b.rotation = Vector3(sin(seed_f) * 0.14, seed_f, cos(seed_f) * 0.14)
+			var jitter_out := (sin(seed_f * 5.1) * 0.45)
+			b.position = pt + out_dir * (0.25 + jitter_out) + Vector3(0.0, -0.06, 0.0)
+			shore_root.add_child(b)
+
+			# Companion small smooth river pebble nearby on the damp sandy bank
+			if cluster_val > 0.58:
+				var p := MeshInstance3D.new()
+				p.mesh = boulder_mesh
+				p.material_override = boulder_mat
+				p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				p.scale = Vector3(sx * 0.48, sy * 0.45, sz * 0.52)
+				p.rotation = Vector3(0.0, seed_f * 1.9, 0.0)
+				p.position = pt + out_dir * (1.1 + fmod(absf(sin(seed_f * 2.9)), 1.2)) + Vector3(cos(seed_f) * 0.6, -0.08, sin(seed_f) * 0.6)
+				shore_root.add_child(p)
+
+		# Lush green oasis reeds & fern tufts growing right where the water meets the shore!
+		if cluster_val > 0.52:
+			var reed := MeshInstance3D.new()
+			reed.mesh = reed_mesh
+			reed.material_override = reed_mat
+			reed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var rsc := 0.65 + fmod(absf(cos(seed_f * 3.7)), 0.75)
+			reed.scale = Vector3(rsc, rsc, rsc)
+			reed.rotation.y = seed_f * 2.1
+			reed.position = pt + out_dir * (0.45 + fmod(absf(sin(seed_f * 1.7)), 0.85)) + Vector3(0.0, -0.05, 0.0)
+			shore_root.add_child(reed)
+
+
+static func _make_reed_tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blades := 7
+	for i in range(blades):
+		var ang := (float(i) / float(blades)) * TAU + sin(float(i) * 2.3) * 0.25
+		var h := 0.75 + fmod(float(i) * 0.23, 0.55)
+		var lean := 0.28 + fmod(float(i) * 0.17, 0.35)
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang)) * 0.065
+
+		var p0 := dir * 0.08
+		var p1 := dir * (0.08 + lean * 0.45) + Vector3(0.0, h * 0.55, 0.0)
+		var p2 := dir * (0.08 + lean) + Vector3(0.0, h, 0.0)
+
+		st.add_vertex(p0 - side)
+		st.add_vertex(p0 + side)
+		st.add_vertex(p1 + side * 0.65)
+		st.add_vertex(p0 - side)
+		st.add_vertex(p1 + side * 0.65)
+		st.add_vertex(p1 - side * 0.65)
+
+		st.add_vertex(p1 - side * 0.65)
+		st.add_vertex(p1 + side * 0.65)
+		st.add_vertex(p2)
+
+	st.generate_normals()
+	return st.commit()

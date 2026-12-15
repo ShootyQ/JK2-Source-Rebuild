@@ -171,7 +171,7 @@ func _ready() -> void:
 		add_child(water_inst)
 
 		if not water_tris.is_empty():
-			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y)
+			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader)
 
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, rim rocks & palms!
 	if rock_shader != null:
@@ -184,7 +184,7 @@ func _ready() -> void:
 	_polish_atmosphere()
 
 
-func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: float) -> void:
+func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: float, rock_shader: Shader) -> void:
 	# Cluster horizontal water triangles into separate pools by matching Y level & touching XZ bounds
 	var clusters: Array = []
 	for wt in water_tris:
@@ -285,6 +285,8 @@ func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: fl
 				body.exit_water()
 		)
 		add_child(area)
+		if rock_shader != null and size_x >= 3.0 and size_z >= 3.0:
+			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
 
 

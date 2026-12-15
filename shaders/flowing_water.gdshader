@@ -125,18 +125,20 @@ void fragment() {
 	float fresnel = pow(1.0 - ndotv, 3.6);
 	vec3 col = mix(refracted_water, sky_reflect_color, fresnel * 0.65);
 
-	// Animated shoreline contact foam where water meets canyon walls & ledges
-	float foam_wave = sin(water_depth * 14.0 - TIME * 3.2 + w * 4.0) * 0.5 + 0.5;
-	float edge_mask = 1.0 - smoothstep(0.0, edge_foam_width, water_depth);
-	float shore_foam = edge_mask * smoothstep(0.25, 0.85, foam_wave * 0.7 + edge_mask * 0.6);
+	// Animated lapping shoreline foam where water flows softly into the sandy bank & rocks
+	float lap_wave = sin(water_depth * 11.0 - TIME * 2.8 + w * 4.5) * 0.5 + 0.5;
+	float edge_mask = 1.0 - smoothstep(0.0, edge_foam_width * 1.45, water_depth);
+	float shore_foam = edge_mask * smoothstep(0.18, 0.82, lap_wave * 0.65 + edge_mask * 0.72);
 
 	// Delicate crest foam (stronger on vertical waterfalls)
 	float crest_foam = is_waterfall
 		? smoothstep(0.42, 0.88, w) * 0.85
 		: smoothstep(0.84, 0.98, w) * 0.35;
 
-	float total_foam = clamp(max(shore_foam * 0.82, crest_foam), 0.0, 1.0);
-	col = mix(col, foam_color, total_foam);
+	float total_foam = clamp(max(shore_foam * 0.85, crest_foam), 0.0, 1.0);
+	// Softly feather the very edge (0..12cm depth) into the refracted damp sand so it flows naturally!
+	float edge_feather = smoothstep(0.0, 0.16, water_depth);
+	col = mix(bg_col, mix(col, foam_color, total_foam), clamp(edge_feather + total_foam * 0.55, 0.0, 1.0));
 
 	if (is_waterfall) {
 		ALBEDO = mix(shallow_tint, foam_color, clamp(crest_foam + 0.35, 0.0, 0.92));
