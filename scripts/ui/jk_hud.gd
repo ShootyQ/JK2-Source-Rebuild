@@ -13,6 +13,8 @@ var ammo: int = 46
 var saber_active: bool = true
 var force_speed_active: bool = false
 var is_third_person: bool = false
+var is_in_water: bool = false
+var is_submerged: bool = false
 var map_title: String = "CANYON OASIS — INDUSTRIAL CHASM"
 
 @onready var draw_layer: Control = $DrawLayer
@@ -31,7 +33,9 @@ func update_stats(
 	p_saber_active: bool,
 	p_force_speed: bool,
 	p_third_person: bool,
-	p_map_title: String = ""
+	p_map_title: String = "",
+	p_in_water: bool = false,
+	p_submerged: bool = false
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -40,6 +44,8 @@ func update_stats(
 	saber_active = p_saber_active
 	force_speed_active = p_force_speed
 	is_third_person = p_third_person
+	is_in_water = p_in_water
+	is_submerged = p_submerged
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -52,6 +58,14 @@ func _on_draw_hud() -> void:
 	var cyan_dim := Color(0.14, 0.55, 0.78, 0.45)
 	var bezel_bg := Color(0.05, 0.08, 0.12, 0.80)
 	var bezel_rim := Color(0.32, 0.40, 0.48, 0.92)
+
+	# =========================================================================
+	# 0. UNDERWATER VEIL (drawn behind all HUD widgets when submerged)
+	# =========================================================================
+	if is_submerged:
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.28, 0.38, 0.36))
+		# Subtle darker edge border for underwater immersion
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.01, 0.14, 0.22, 0.45), false, 28.0)
 
 	# =========================================================================
 	# 1. CENTER CROSSHAIR (minimal 4-tick sci-fi reticle)
@@ -70,7 +84,6 @@ func _on_draw_hud() -> void:
 	# 2. TOP CENTER BRACKET & JEDI CREST
 	# =========================================================================
 	var top_cx := vp.x * 0.5
-	var top_y := 26.0
 	draw_layer.draw_line(Vector2(top_cx - 180, 12), Vector2(top_cx - 56, 32), cyan_dim, 2.0, true)
 	draw_layer.draw_line(Vector2(top_cx + 180, 12), Vector2(top_cx + 56, 32), cyan_dim, 2.0, true)
 	draw_layer.draw_arc(Vector2(top_cx, 28), 16.0, deg_to_rad(15), deg_to_rad(165), 24, cyan, 2.2, true)
@@ -82,10 +95,17 @@ func _on_draw_hud() -> void:
 	draw_layer.draw_string(font, Vector2(22, 26), "JK: DF2 REMASTER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, cyan)
 	draw_layer.draw_string(font, Vector2(22, 44), map_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.75, 0.88, 0.95, 0.78))
 
-	# Top-right subtle controls hint
+	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "F1: %s CAM  |  LMB: SABER  |  SHIFT: FORCE SPEED  |  SHIFT+SPACE: FORCE JUMP" % cam_tag
-	draw_layer.draw_string(font, Vector2(vp.x - 22, 26), hint, HORIZONTAL_ALIGNMENT_RIGHT, -1, 11, Color(0.68, 0.86, 0.96, 0.70))
+	var hint := "F1: %s CAM  |  LMB: SABER  |  SHIFT: SPEED  |  SHIFT+SPACE: JUMP" % cam_tag
+	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
+
+	# Bottom-center swimming badge when in water
+	if is_in_water:
+		var swim_txt := "SWIMMING  |  SPACE: UP / BREACH  |  C / CTRL: DIVE"
+		var sw := font.get_string_size(swim_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_layer.draw_string(font, Vector2((vp.x - sw) * 0.5, vp.y - 26.0), swim_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.38, 0.94, 1.0, 0.92))
 
 	# =========================================================================
 	# 3. BOTTOM-LEFT: OG JK CIRCULAR HEALTH & SHIELDS DIAL
