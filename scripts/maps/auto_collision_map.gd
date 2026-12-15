@@ -97,9 +97,9 @@ func _ready() -> void:
 		"res://assets/materials/chasm/blast_door_roughness.png",
 		Color(0.84, 0.86, 0.90), 0.72, 0.32, 0.75
 	)
-	var mat_light_cyan := _make_emissive(Color(0.70, 0.95, 1.0), Color(0.18, 0.86, 1.0), 2.3)
-	var mat_light_amber := _make_emissive(Color(1.0, 0.90, 0.70), Color(1.0, 0.64, 0.22), 2.3)
-	var mat_light_white := _make_emissive(Color(0.92, 0.96, 1.0), Color(0.76, 0.90, 1.0), 2.0)
+	var mat_light_cyan := _make_emissive(Color(0.32, 0.44, 0.52), Color(0.16, 0.46, 0.60), 0.42)
+	var mat_light_amber := _make_emissive(Color(0.68, 0.52, 0.34), Color(0.95, 0.62, 0.24), 0.85)
+	var mat_light_white := _make_emissive(Color(0.62, 0.68, 0.74), Color(0.68, 0.80, 0.90), 0.70)
 
 	var surf_count: int = solid_mesh.get_surface_count()
 	for i in range(surf_count):
