@@ -1,5 +1,7 @@
 extends Node3D
 
+const OasisEnv := preload("res://scripts/maps/oasis_environment.gd")
+
 # Loads any converted JK: DF2 .OBJ directly via FileAccess -> ArrayMesh (zero Godot .import issues!),
 # splits solid geometry from water geometry, generates 1:1 Trimesh collision for solids,
 # spawns swimmable Area3D water volumes, applies crisp PBR materials & emissive lights,
@@ -36,36 +38,34 @@ func _ready() -> void:
 				if sub is CollisionShape3D and sub.shape is ConcavePolygonShape3D:
 					sub.shape.backface_collision = true
 
-	# 2. Apply curated PBR materials (low-shimmer normal_scale for crisp Intel UHD / OpenGL 3.3 look)
-	var mat_cliff_a := _make_pbr(
-		"res://assets/materials/chasm/cliff_rock_albedo.jpg",
-		"res://assets/materials/chasm/cliff_rock_normal.png",
-		"res://assets/materials/chasm/cliff_rock_roughness.png",
-		Color(0.84, 0.66, 0.46), 0.04, 0.14, 0.72
+	# Find main oasis pool surface Y so wet rock & moss hug the exact waterline!
+	var main_water_y: float = -999.0
+	for wt in water_tris:
+		var wy: float = wt["y"]
+		if main_water_y < -900.0 or wy < main_water_y:
+			main_water_y = wy
+
+	# 2. Apply curated Classic Desert Oasis PBR & Stratified Mountain Rock materials
+	var rock_shader: Shader = load("res://shaders/canyon_rock.gdshader")
+	var mat_cliff_a := _make_canyon_rock(
+		rock_shader, Color(0.90, 0.65, 0.42), Color(0.48, 0.27, 0.17), Color(0.96, 0.82, 0.58),
+		0.11, 0.28, 0.58, 0.65, 0.65, main_water_y
 	)
-	var mat_cliff_b := _make_pbr(
-		"res://assets/materials/chasm/cliff_rock_albedo.jpg",
-		"res://assets/materials/chasm/cliff_rock_normal.png",
-		"res://assets/materials/chasm/cliff_rock_roughness.png",
-		Color(0.74, 0.50, 0.34), 0.04, 0.13, 0.72
+	var mat_cliff_b := _make_canyon_rock(
+		rock_shader, Color(0.78, 0.46, 0.30), Color(0.42, 0.20, 0.14), Color(0.92, 0.70, 0.48),
+		0.10, 0.24, 0.65, 0.55, 0.68, main_water_y
 	)
-	var mat_cliff_c := _make_pbr(
-		"res://assets/materials/chasm/cliff_rock_albedo.jpg",
-		"res://assets/materials/chasm/cliff_rock_normal.png",
-		"res://assets/materials/chasm/cliff_rock_roughness.png",
-		Color(0.56, 0.43, 0.32), 0.05, 0.15, 0.75
+	var mat_cliff_c := _make_canyon_rock(
+		rock_shader, Color(0.62, 0.46, 0.34), Color(0.32, 0.22, 0.16), Color(0.84, 0.68, 0.50),
+		0.12, 0.32, 0.52, 0.50, 0.65, main_water_y
 	)
-	var mat_floor_rock := _make_pbr(
-		"res://assets/materials/chasm/cliff_rock_albedo.jpg",
-		"res://assets/materials/chasm/cliff_rock_normal.png",
-		"res://assets/materials/chasm/cliff_rock_roughness.png",
-		Color(0.92, 0.80, 0.60), 0.03, 0.16, 0.42
+	var mat_floor_rock := _make_canyon_rock(
+		rock_shader, Color(0.94, 0.80, 0.58), Color(0.62, 0.46, 0.30), Color(0.98, 0.88, 0.68),
+		0.14, 0.18, 0.30, 0.85, 0.40, main_water_y
 	)
-	var mat_temple := _make_pbr(
-		"res://assets/materials/chasm/cliff_rock_albedo.jpg",
-		"res://assets/materials/chasm/cliff_rock_normal.png",
-		"res://assets/materials/chasm/cliff_rock_roughness.png",
-		Color(0.52, 0.48, 0.42), 0.18, 0.22, 0.60
+	var mat_temple := _make_canyon_rock(
+		rock_shader, Color(0.68, 0.58, 0.46), Color(0.38, 0.30, 0.22), Color(0.86, 0.78, 0.62),
+		0.18, 0.45, 0.32, 0.30, 0.55, main_water_y
 	)
 	var mat_metal := _make_pbr(
 		"res://assets/materials/chasm/ind_metal_albedo.jpg",
@@ -147,10 +147,14 @@ func _ready() -> void:
 		if not water_tris.is_empty():
 			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y)
 
-	# 4. Place clustered mood OmniLight3Ds near emissive light panels (capped for 60fps on Intel UHD)
+	# 4. Build 360-degree Classic Desert Oasis mountain vista, rim rocks & palms!
+	if rock_shader != null:
+		OasisEnv.build(self, map_aabb, main_water_y, rock_shader)
+
+	# 5. Place clustered mood OmniLight3Ds near emissive light panels (capped for 60fps on Intel UHD)
 	_spawn_mood_lights(light_pts)
 
-	# 5. Polish sky & fog so the canyon has a crisp blue sky zenith + warm desert horizon
+	# 6. Polish sky & fog for Classic Desert Oasis (deep cobalt zenith + warm golden horizon)
 	_polish_atmosphere()
 
 
@@ -287,15 +291,22 @@ func _polish_atmosphere() -> void:
 	if we == null or we.environment == null:
 		return
 	var env := we.environment
-	env.fog_density = 0.0009
-	env.fog_light_color = Color(0.76, 0.62, 0.46, 1.0)
-	env.ambient_light_energy = 0.55
-	env.glow_bloom = 0.28
+	env.fog_enabled = true
+	env.fog_density = 0.0012
+	env.fog_light_color = Color(0.84, 0.70, 0.54, 1.0)
+	env.fog_sky_affect = 0.25
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.85
+	env.ambient_light_color = Color(0.54, 0.70, 0.90, 1.0)
+	env.ambient_light_energy = 0.75
+	env.glow_bloom = 0.26
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sm := env.sky.sky_material as ProceduralSkyMaterial
-		sm.sky_top_color = Color(0.12, 0.34, 0.68, 1.0)
-		sm.sky_horizon_color = Color(0.86, 0.64, 0.44, 1.0)
-		sm.sky_curve = 0.18
+		sm.sky_top_color = Color(0.07, 0.32, 0.74, 1.0)
+		sm.sky_horizon_color = Color(0.92, 0.72, 0.48, 1.0)
+		sm.sky_curve = 0.075
+		sm.sun_angle_max = 18.0
+		sm.sun_curve = 0.14
 
 
 func _is_water_mat(mname: String) -> bool:
@@ -460,4 +471,41 @@ func _make_emissive(albedo: Color, emit_col: Color, energy: float) -> StandardMa
 	mat.emission = emit_col
 	mat.emission_energy_multiplier = energy
 	mat.roughness = 0.25
+	return mat
+
+
+func _make_canyon_rock(
+	shader: Shader,
+	base_tint: Color,
+	strata_dark: Color,
+	strata_light: Color,
+	tri_scale: float,
+	strata_scale: float,
+	strata_strength: float,
+	sand_slope_blend: float,
+	normal_strength: float,
+	water_y: float
+) -> Material:
+	if shader == null:
+		return _make_pbr(
+			"res://assets/materials/chasm/cliff_rock_albedo.jpg",
+			"res://assets/materials/chasm/cliff_rock_normal.png",
+			"res://assets/materials/chasm/cliff_rock_roughness.png",
+			base_tint, 0.04, tri_scale, normal_strength
+		)
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	if ResourceLoader.exists("res://assets/materials/chasm/cliff_rock_albedo.jpg"):
+		mat.set_shader_parameter("rock_albedo", load("res://assets/materials/chasm/cliff_rock_albedo.jpg"))
+	if ResourceLoader.exists("res://assets/materials/chasm/cliff_rock_normal.png"):
+		mat.set_shader_parameter("rock_normal", load("res://assets/materials/chasm/cliff_rock_normal.png"))
+	mat.set_shader_parameter("base_tint", base_tint)
+	mat.set_shader_parameter("strata_dark", strata_dark)
+	mat.set_shader_parameter("strata_light", strata_light)
+	mat.set_shader_parameter("tri_scale", tri_scale)
+	mat.set_shader_parameter("strata_scale", strata_scale)
+	mat.set_shader_parameter("strata_strength", strata_strength)
+	mat.set_shader_parameter("sand_slope_blend", sand_slope_blend)
+	mat.set_shader_parameter("normal_strength", normal_strength)
+	mat.set_shader_parameter("water_level_y", water_y)
 	return mat
