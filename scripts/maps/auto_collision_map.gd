@@ -3,7 +3,6 @@ extends Node3D
 const OasisEnv := preload("res://scripts/maps/oasis_environment.gd")
 const StarWarsLights := preload("res://scripts/maps/star_wars_lights.gd")
 const OasisVistaFeatures := preload("res://scripts/maps/oasis_vista_features.gd")
-const StarWarsPillars := preload("res://scripts/maps/star_wars_pillars.gd")
 
 # Loads any converted JK: DF2 .OBJ directly via FileAccess -> ArrayMesh (zero Godot .import issues!),
 # splits solid geometry from water geometry, generates 1:1 Trimesh collision for solids,
@@ -292,18 +291,9 @@ func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: fl
 				body.exit_water()
 		)
 		add_child(area)
-		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2:
-			if surface_y <= main_water_y + 1.5:
-				OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
-			else:
-				_spawn_pillars_after_physics(min_xz, max_xz, surface_y, rock_shader)
+		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
+			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
-
-
-func _spawn_pillars_after_physics(min_xz: Vector2, max_xz: Vector2, deck_y: float, rock_shader: Shader) -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	StarWarsPillars.spawn_catwalk_pillars(self, min_xz, max_xz, deck_y, rock_shader)
 
 
 func _spawn_mood_lights(light_pts: Array, wall_spots: Array) -> void:
