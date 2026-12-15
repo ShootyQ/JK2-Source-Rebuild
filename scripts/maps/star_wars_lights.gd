@@ -73,11 +73,11 @@ static func build_wall_sconce(pos: Vector3, wall_normal: Vector3, resources: Dic
 
 	# 6. Warm golden-amber OmniLight3D offset into the room so it washes light down the wall!
 	var omni := OmniLight3D.new()
-	omni.position = Vector3(0.0, 0.0, 0.65)
-	omni.light_color = Color(1.0, 0.78, 0.48)
-	omni.light_energy = 1.65
-	omni.omni_range = 14.0
-	omni.omni_attenuation = 1.25
+	omni.position = Vector3(0.0, 0.0, 0.75)
+	omni.light_color = Color(1.0, 0.78, 0.46)
+	omni.light_energy = 2.15
+	omni.omni_range = 16.0
+	omni.omni_attenuation = 1.15
 	omni.shadow_enabled = false
 	sconce.add_child(omni)
 

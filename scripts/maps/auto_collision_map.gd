@@ -312,11 +312,11 @@ func _spawn_mood_lights(light_pts: Array, wall_spots: Array) -> void:
 	var sw_res := StarWarsLights.create_shared_resources()
 	var sconce_count := 0
 	for ws in wall_spots:
-		if sconce_count >= 16 or placed.size() >= 20:
+		if sconce_count >= 24 or placed.size() >= 28:
 			break
 		var wpos: Vector3 = ws["pos"]
 		var wnorm: Vector3 = ws["normal"]
-		if _is_near_any(wpos, placed, 10.5):
+		if _is_near_any(wpos, placed, 8.5):
 			continue
 		placed.append(wpos)
 		sconce_count += 1
@@ -514,7 +514,22 @@ func _build_solid_mesh_organic(
 		if _is_organic_rock_mat(mat_name):
 			var list: Array = []
 			for t in tris:
-				list.append([verts[t[0]], verts[t[2]], verts[t[4]]])
+				var p0: Vector3 = verts[t[0]]
+				var p1: Vector3 = verts[t[2]]
+				var p2: Vector3 = verts[t[4]]
+				list.append([p0, p1, p2])
+				# Collect Star Wars sconce spots from ORIGINAL un-subdivided rock walls at corridor height!
+				var cv := (p2 - p0).cross(p1 - p0)
+				var area: float = cv.length() * 0.5
+				if area >= 1.5:
+					var fn := cv.normalized()
+					if absf(fn.y) < 0.25:
+						var min_y: float = minf(p0.y, minf(p1.y, p2.y))
+						var max_y: float = maxf(p0.y, maxf(p1.y, p2.y))
+						var cx: float = (p0.x + p1.x + p2.x) / 3.0
+						var cz: float = (p0.z + p1.z + p2.z) / 3.0
+						var sy: float = min_y + clampf((max_y - min_y) * 0.42, 1.8, 2.8)
+						wall_spots.append({"pos": Vector3(cx, sy, cz), "normal": fn})
 			organic_tris_by_mat[mat_name] = list
 			total_rock_tris += list.size()
 		else:
@@ -558,6 +573,7 @@ func _build_solid_mesh_organic(
 	var edge_counts: Dictionary = {}
 	var edge_verts: Dictionary = {}
 	var indexed_by_mat: Dictionary = {}
+	var max_rock_y: float = -1e9
 
 	for mat_name in organic_tris_by_mat.keys():
 		var src: Array = organic_tris_by_mat[mat_name]
@@ -569,12 +585,15 @@ func _build_solid_mesh_organic(
 			if not pos_by_key.has(k0):
 				pos_by_key[k0] = tri[0]
 				adj[k0] = {}
+				max_rock_y = maxf(max_rock_y, tri[0].y)
 			if not pos_by_key.has(k1):
 				pos_by_key[k1] = tri[1]
 				adj[k1] = {}
+				max_rock_y = maxf(max_rock_y, tri[1].y)
 			if not pos_by_key.has(k2):
 				pos_by_key[k2] = tri[2]
 				adj[k2] = {}
+				max_rock_y = maxf(max_rock_y, tri[2].y)
 			adj[k0][k1] = true
 			adj[k0][k2] = true
 			adj[k1][k0] = true
@@ -588,11 +607,16 @@ func _build_solid_mesh_organic(
 			idx_list.append([k0, k1, k2])
 		indexed_by_mat[mat_name] = idx_list
 
+	var top_rim_keys: Dictionary = {}
 	for ek in edge_counts.keys():
 		if int(edge_counts[ek]) < 2:
 			var ev: Array = edge_verts[ek]
-			pinned[ev[0]] = true
-			pinned[ev[1]] = true
+			for bkey in ev:
+				var bp: Vector3 = pos_by_key[bkey]
+				# Top sky-border canyon rim edge: mark for natural upward sandstone ridge undulation!
+				if not pinned.has(bkey) and bp.y >= max_rock_y - 1.8:
+					top_rim_keys[bkey] = true
+				pinned[bkey] = true
 
 	# 4. Laplacian corner rounding (2 passes) to soften 90-degree rock edges & sharp wedges!
 	for _smooth_i in range(2):
@@ -616,9 +640,14 @@ func _build_solid_mesh_organic(
 	# 5. Compute smooth vertex normals, then apply organic 3D craggy rock displacement
 	var smooth_n := _compute_smooth_normals(indexed_by_mat, pos_by_key)
 	for k in pos_by_key.keys():
+		var p: Vector3 = pos_by_key[k]
+		if top_rim_keys.has(k):
+			# Undulate top canyon rim organically upward so it looks like a natural eroded ridge, not a flat box!
+			var ridge_lift: float = (sin(p.x * 0.22 + cos(p.z * 0.19)) * 0.5 + 0.5) * 2.4 + (sin(p.z * 0.55 - p.x * 0.41) * 0.5 + 0.5) * 0.9
+			pos_by_key[k] = Vector3(p.x, p.y + ridge_lift, p.z)
+			continue
 		if pinned.has(k):
 			continue
-		var p: Vector3 = pos_by_key[k]
 		var n: Vector3 = smooth_n.get(k, Vector3.UP)
 		if n.length_squared() < 0.0001:
 			continue

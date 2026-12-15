@@ -1,12 +1,11 @@
 extends Node3D
 class_name OasisEnvironmentBuilder
 
-# Builds a Classic Desert Oasis scenic vista around any converted Canyon Oasis arena:
-# - 360° inner canyon mountain walls & stepped desert mesas
-# - Outer distant jagged mountain peaks fading into golden haze
-# - Sculpted rim rock outcrops breaking up the 1997 flat roofline
-# - Lush stylized desert oasis palm trees & shoreline fern/reed tufts
-# Purely visual (zero collision) and lightweight for Intel UHD / OpenGL 3.3!
+# Builds a Classic Desert Oasis scenic vista strictly OUTSIDE the playable arena's full diagonal bounds
+# so zero background geometry ever clips inside rooms or corners!
+# - Layered terraced sandstone canyon walls rising seamlessly behind the playable rim
+# - Sweeping outer desert mountain peaks fading into golden haze
+# - Lush desert oasis palm groves perched on the outer mountain ledges
 
 
 static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_shader: Shader) -> void:
@@ -15,23 +14,24 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 	parent.add_child(root)
 
 	var center := map_aabb.get_center()
-	var base_y: float = map_aabb.position.y - 12.0
+	var base_y: float = map_aabb.position.y - 14.0
 	var rim_y: float = map_aabb.position.y + map_aabb.size.y
-	var map_r: float = maxf(map_aabb.size.x, map_aabb.size.z) * 0.5
+	# Use the FULL diagonal half-extent so NOTHING can ever clip into any corner of the arena!
+	var diag_r: float = Vector2(map_aabb.size.x, map_aabb.size.z).length() * 0.5
 
-	# 1. Inner Towering Canyon Mountains & Mesas (right behind the playable rim!)
+	# 1. Inner Terraced Canyon Rim & Sandstone Cliffs (rises smoothly right behind the playable rim!)
 	var mat_inner := _make_mountain_mat(
 		rock_shader,
-		Color(0.68, 0.42, 0.26),
+		Color(0.70, 0.44, 0.28),
 		Color(0.32, 0.16, 0.10),
-		Color(0.80, 0.56, 0.36),
+		Color(0.84, 0.60, 0.38),
 		0.055, 0.16, water_level_y
 	)
 	var inner_ring := _build_mountain_ring(
 		Vector3(center.x, base_y, center.z),
-		map_r * 1.06, map_r * 2.15,
-		(rim_y - base_y) + 18.0, (rim_y - base_y) + 74.0,
-		60, 17, mat_inner, true
+		diag_r * 1.08, diag_r * 2.20,
+		(rim_y - base_y) + 14.0, (rim_y - base_y) + 72.0,
+		72, 17, mat_inner, true
 	)
 	inner_ring.name = "InnerCanyonMountains"
 	root.add_child(inner_ring)
@@ -39,32 +39,22 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 	# 2. Outer Distant Desert Mountain Range (sweeping sunlit silhouettes!)
 	var mat_outer := _make_mountain_mat(
 		rock_shader,
-		Color(0.62, 0.36, 0.24),
+		Color(0.64, 0.38, 0.25),
 		Color(0.30, 0.15, 0.12),
-		Color(0.76, 0.50, 0.34),
+		Color(0.78, 0.52, 0.35),
 		0.035, 0.10, -999.0
 	)
 	var outer_ring := _build_mountain_ring(
 		Vector3(center.x, base_y - 10.0, center.z),
-		map_r * 2.10, map_r * 4.40,
-		(rim_y - base_y) + 52.0, (rim_y - base_y) + 155.0,
-		68, 43, mat_outer, false
+		diag_r * 2.15, diag_r * 4.50,
+		(rim_y - base_y) + 52.0, (rim_y - base_y) + 160.0,
+		72, 43, mat_outer, false
 	)
 	outer_ring.name = "OuterDesertPeaks"
 	root.add_child(outer_ring)
 
-	# 3. Sculpted Rim Rock Outcrops & Boulders (breaks up the flat 1997 wall tops!)
-	var mat_outcrop := _make_mountain_mat(
-		rock_shader,
-		Color(0.70, 0.46, 0.28),
-		Color(0.36, 0.20, 0.12),
-		Color(0.82, 0.60, 0.40),
-		0.10, 0.24, water_level_y
-	)
-	_spawn_rim_outcrops(root, center, map_aabb, rim_y, mat_outcrop)
-
-	# 4. Lush Oasis Palm Trees perched along the sunlit canyon rim
-	_spawn_oasis_palms(root, center, map_aabb, rim_y)
+	# 3. Lush Oasis Palm Groves rooted safely outside the diagonal rim, peeking naturally over the top!
+	_spawn_oasis_palms(root, center, diag_r, rim_y)
 
 
 static func _make_mountain_mat(
@@ -108,12 +98,10 @@ static func _ridge_height(angle: float, seed_val: int, min_h: float, max_h: floa
 	var n4 := sin(angle * 21.0 + s * 3.9) * 0.15 + 0.5
 	var h := clampf(n1 * 0.46 + n2 * 0.28 + n3 * 0.17 + n4 * 0.09, 0.0, 1.0)
 	if mesa_style:
-		# Terraced desert mesa plateaus with dramatic canyon notches
 		h = clampf(pow(h, 0.85), 0.0, 1.0)
-		if h > 0.55 and h < 0.78:
-			h = lerpf(h, 0.68, 0.55)
+		if h > 0.52 and h < 0.78:
+			h = lerpf(h, 0.66, 0.55)
 	else:
-		# Sharper dramatic desert mountain peaks
 		h = pow(h, 1.15)
 	return lerpf(min_h, max_h, h)
 
@@ -132,8 +120,8 @@ static func _build_mountain_ring(
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# 4 radial profile bands: inner skirt -> steep lower cliff -> jagged peak ridge -> outer back-slope
-	var rings := 4
+	# 5 radial bands for smooth terraced desert canyon cliffs
+	var rings := 5
 	var grid: Array = []
 	for ring_i in range(rings):
 		var row: Array[Vector3] = []
@@ -141,19 +129,24 @@ static func _build_mountain_ring(
 		for i in range(segs + 1):
 			var ang := (float(i) / float(segs)) * TAU
 			var peak_h := _ridge_height(ang, seed_val, min_h, max_h, mesa_style)
-			var r_jitter := sin(ang * 11.0 + float(seed_val)) * (r_outer - r_inner) * 0.08
-			var rad: float = lerpf(r_inner, r_outer, t_rad) + r_jitter * (1.0 - absf(t_rad - 0.5) * 1.4)
+			var r_jitter := sin(ang * 11.0 + float(seed_val)) * (r_outer - r_inner) * 0.05
+			var rad: float = lerpf(r_inner, r_outer, t_rad)
+			if ring_i > 0 and ring_i < rings - 1:
+				rad += r_jitter
 			var y: float = 0.0
 			if ring_i == 0:
 				y = 0.0
 			elif ring_i == 1:
-				y = peak_h * (0.62 + 0.12 * sin(ang * 9.0 + float(seed_val)))
-				rad = lerpf(r_inner, r_outer, 0.26) + r_jitter * 0.5
+				y = peak_h * (0.48 + 0.10 * sin(ang * 9.0 + float(seed_val)))
+				rad = lerpf(r_inner, r_outer, 0.18) + r_jitter * 0.3
 			elif ring_i == 2:
+				y = peak_h * (0.76 + 0.08 * cos(ang * 13.0 + float(seed_val)))
+				rad = lerpf(r_inner, r_outer, 0.36) + r_jitter * 0.6
+			elif ring_i == 3:
 				y = peak_h
-				rad = lerpf(r_inner, r_outer, 0.56) + r_jitter
+				rad = lerpf(r_inner, r_outer, 0.62) + r_jitter
 			else:
-				y = peak_h * 0.25
+				y = peak_h * 0.22
 			row.append(Vector3(cos(ang) * rad, y, sin(ang) * rad))
 		grid.append(row)
 
@@ -181,65 +174,7 @@ static func _build_mountain_ring(
 	return mi
 
 
-static func _spawn_rim_outcrops(parent: Node3D, center: Vector3, map_aabb: AABB, rim_y: float, mat: Material) -> void:
-	# Place sculpted outcrops cleanly OUTSIDE the playable rim (seated deep into the mountain skirt so none ever float!)
-	var map_r := maxf(map_aabb.size.x, map_aabb.size.z) * 0.5
-	var rock_mesh := _make_jagged_rock_mesh()
-
-	for i in range(20):
-		var ang := (float(i) / 20.0) * TAU + 0.17
-		var dist := map_r * (1.22 + fmod(float(i) * 0.13, 0.18))
-		var rx := dist * cos(ang)
-		var rz := dist * sin(ang)
-		var rock := MeshInstance3D.new()
-		rock.mesh = rock_mesh
-		rock.material_override = mat
-		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var sx := 9.0 + fmod(float(i) * 3.7, 9.0)
-		var sy := 14.0 + fmod(float(i) * 5.3, 18.0)
-		var sz := 8.5 + fmod(float(i) * 2.9, 8.0)
-		rock.scale = Vector3(sx, sy, sz)
-		rock.rotation = Vector3(sin(float(i)) * 0.08, ang + float(i) * 0.7, cos(float(i)) * 0.08)
-		# Seat deeply below rim_y so base is anchored in the mountain slope, never floating!
-		rock.position = Vector3(center.x + rx, rim_y - sy * 0.45, center.z + rz)
-		parent.add_child(rock)
-
-
-static func _make_jagged_rock_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 7
-	var base_pts: Array[Vector3] = []
-	var mid_pts: Array[Vector3] = []
-	var top_pt := Vector3(0.08, 1.0, -0.05)
-
-	for i in range(sides):
-		var a := (float(i) / float(sides)) * TAU
-		var r1 := 0.95 + 0.25 * sin(float(i) * 2.3)
-		var r2 := 0.62 + 0.22 * cos(float(i) * 3.1)
-		var h2 := 0.55 + 0.18 * sin(float(i) * 1.9)
-		base_pts.append(Vector3(cos(a) * r1, -0.8, sin(a) * r1))
-		mid_pts.append(Vector3(cos(a + 0.18) * r2, h2, sin(a + 0.18) * r2))
-
-	for i in range(sides):
-		var nxt := (i + 1) % sides
-		# Lower wall
-		st.add_vertex(base_pts[i])
-		st.add_vertex(mid_pts[i])
-		st.add_vertex(base_pts[nxt])
-		st.add_vertex(base_pts[nxt])
-		st.add_vertex(mid_pts[i])
-		st.add_vertex(mid_pts[nxt])
-		# Upper spire cap
-		st.add_vertex(mid_pts[i])
-		st.add_vertex(top_pt)
-		st.add_vertex(mid_pts[nxt])
-
-	st.generate_normals()
-	return st.commit()
-
-
-static func _spawn_oasis_palms(parent: Node3D, center: Vector3, map_aabb: AABB, rim_y: float) -> void:
+static func _spawn_oasis_palms(parent: Node3D, center: Vector3, diag_r: float, rim_y: float) -> void:
 	var trunk_mat := StandardMaterial3D.new()
 	trunk_mat.albedo_color = Color(0.42, 0.30, 0.19)
 	trunk_mat.roughness = 0.94
@@ -249,18 +184,16 @@ static func _spawn_oasis_palms(parent: Node3D, center: Vector3, map_aabb: AABB, 
 	frond_mat.roughness = 0.78
 	frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var map_r := maxf(map_aabb.size.x, map_aabb.size.z) * 0.5
-
-	# Place 10 desert palms rooted outside the canyon rim with fronds peeking over the ridge
-	for i in range(10):
-		var ang := (float(i) / 10.0) * TAU + 0.35
-		var dist := map_r * (1.12 + fmod(float(i) * 0.11, 0.12))
+	# Place 14 desert palms in small natural clusters outside the full diagonal rim
+	for i in range(14):
+		var ang := (float(i) / 14.0) * TAU + 0.25 + sin(float(i) * 3.1) * 0.12
+		var dist := diag_r * (1.06 + fmod(float(i) * 0.09, 0.14))
 		var px := center.x + cos(ang) * dist
 		var pz := center.z + sin(ang) * dist
-		var h := 8.0 + fmod(float(i) * 2.1, 4.5)
+		var h := 9.0 + fmod(float(i) * 2.3, 5.5)
 
 		var palm := _build_palm_tree(h, trunk_mat, frond_mat)
-		palm.position = Vector3(px, rim_y - 2.2, pz)
+		palm.position = Vector3(px, rim_y - 2.5, pz)
 		palm.look_at_from_position(palm.position, Vector3(center.x, rim_y, center.z), Vector3.UP)
 		parent.add_child(palm)
 
@@ -270,7 +203,6 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 	var segs := 6
 	var cur_pos := Vector3.ZERO
 
-	# Curved segmented trunk
 	for s in range(segs):
 		var t := float(s) / float(segs)
 		var seg_h := height / float(segs)
@@ -284,14 +216,13 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 		mi.mesh = cyl
 		mi.material_override = trunk_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var lean := (t * t) * 1.4
+		var lean := (t * t) * 1.5
 		var next_pos := Vector3(0.0, (t + 1.0 / float(segs)) * height, -lean)
 		mi.position = (cur_pos + next_pos) * 0.5
 		mi.rotation.x = -t * 0.38
 		tree.add_child(mi)
 		cur_pos = next_pos
 
-	# Crown of 8 arching palm fronds
 	var frond_mesh := _make_frond_mesh()
 	for f in range(8):
 		var fang := (float(f) / 8.0) * TAU
@@ -301,7 +232,7 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 		frond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		frond.position = cur_pos + Vector3(0.0, -0.1, 0.0)
 		frond.rotation = Vector3(0.18 + fmod(float(f) * 0.13, 0.25), fang, 0.0)
-		var fscale := 0.85 + fmod(float(f) * 0.19, 0.35)
+		var fscale := 0.90 + fmod(float(f) * 0.19, 0.35)
 		frond.scale = Vector3(fscale, fscale, fscale)
 		tree.add_child(frond)
 
@@ -311,7 +242,6 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 static func _make_frond_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# 4 arched diamond segments forming a graceful drooping palm leaf
 	var pts: Array[Vector3] = [
 		Vector3(0.0, 0.0, 0.0),
 		Vector3(0.0, 0.42, 1.05),
@@ -329,14 +259,12 @@ static func _make_frond_mesh() -> ArrayMesh:
 		var ar := a + Vector3(wa, -wa * 0.22, 0.0)
 		var bl := b + Vector3(-wb, -wb * 0.22, 0.0)
 		var br := b + Vector3(wb, -wb * 0.22, 0.0)
-		# Left blade
 		st.add_vertex(a)
 		st.add_vertex(al)
 		st.add_vertex(b)
 		st.add_vertex(b)
 		st.add_vertex(al)
 		st.add_vertex(bl)
-		# Right blade
 		st.add_vertex(a)
 		st.add_vertex(b)
 		st.add_vertex(ar)

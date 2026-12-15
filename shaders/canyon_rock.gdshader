@@ -120,7 +120,7 @@ void fragment() {
 
 	ALBEDO = col;
 	// Subtle warm sandstone canyon bounce so deep shadow walls always show rock texture instead of pure black
-	EMISSION = col * 0.13;
+	EMISSION = col * 0.18;
 	METALLIC = 0.0;
 	SPECULAR = mix(0.08, 0.42, wet_mask);
 	ROUGHNESS = mix(0.95, 0.24, wet_mask * 0.82);
