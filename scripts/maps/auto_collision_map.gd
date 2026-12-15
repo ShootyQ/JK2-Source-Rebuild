@@ -16,9 +16,8 @@ func _ready() -> void:
 	var parsed: Dictionary = _load_obj_split(obj_path)
 	var solid_mesh: ArrayMesh = parsed.get("solid_mesh", null)
 	var water_mesh: ArrayMesh = parsed.get("water_mesh", null)
-	var horiz_water_min: Vector3 = parsed.get("water_min", Vector3.ZERO)
-	var horiz_water_max: Vector3 = parsed.get("water_max", Vector3.ZERO)
-	var has_horiz_water: bool = parsed.get("has_horiz_water", false)
+	var water_tris: Array = parsed.get("water_tris", [])
+	var solid_tris: Array = parsed.get("solid_tris", [])
 	var light_pts: Array = parsed.get("light_pts", [])
 
 	if solid_mesh == null or solid_mesh.get_surface_count() == 0:
@@ -132,7 +131,7 @@ func _ready() -> void:
 		else:
 			map_mesh.set_surface_override_material(i, mat_cliff_a)
 
-	# 3. Create animated transparent WaterMesh + swimmable Area3D WaterVolume!
+	# 3. Create animated transparent WaterMesh + exact per-island swimmable Area3D WaterVolumes!
 	if water_mesh != null and water_mesh.get_surface_count() > 0:
 		var water_inst := MeshInstance3D.new()
 		water_inst.name = "WaterMesh"
@@ -145,8 +144,8 @@ func _ready() -> void:
 			water_inst.set_surface_override_material(wi, mat_water)
 		add_child(water_inst)
 
-		if has_horiz_water:
-			_spawn_water_volume(horiz_water_min, horiz_water_max, map_aabb.position.y)
+		if not water_tris.is_empty():
+			_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y)
 
 	# 4. Place clustered mood OmniLight3Ds near emissive light panels (capped for 60fps on Intel UHD)
 	_spawn_mood_lights(light_pts)
@@ -155,35 +154,108 @@ func _ready() -> void:
 	_polish_atmosphere()
 
 
-func _spawn_water_volume(w_min: Vector3, w_max: Vector3, map_bottom_y: float) -> void:
-	var surface_y: float = w_max.y
-	var bottom_y: float = minf(map_bottom_y - 3.0, surface_y - 12.0)
-	var height: float = maxf(2.0, surface_y - bottom_y)
-	var size_x: float = maxf(2.0, w_max.x - w_min.x)
-	var size_z: float = maxf(2.0, w_max.z - w_min.z)
+func _spawn_water_volumes(water_tris: Array, solid_tris: Array, map_bottom_y: float) -> void:
+	# Cluster horizontal water triangles into separate pools by matching Y level & touching XZ bounds
+	var clusters: Array = []
+	for wt in water_tris:
+		var wy: float = wt["y"]
+		var wmin: Vector2 = wt["min_xz"]
+		var wmax: Vector2 = wt["max_xz"]
+		var merged := false
+		for c in clusters:
+			if absf(c["y"] - wy) <= 0.45:
+				var pad := 1.5
+				var overlaps_x: bool = (wmin.x <= c["max_xz"].x + pad) and (wmax.x >= c["min_xz"].x - pad)
+				var overlaps_z: bool = (wmin.y <= c["max_xz"].y + pad) and (wmax.y >= c["min_xz"].y - pad)
+				if overlaps_x and overlaps_z:
+					c["min_xz"] = Vector2(minf(c["min_xz"].x, wmin.x), minf(c["min_xz"].y, wmin.y))
+					c["max_xz"] = Vector2(maxf(c["max_xz"].x, wmax.x), maxf(c["max_xz"].y, wmax.y))
+					c["y"] = (c["y"] * c["count"] + wy) / float(c["count"] + 1)
+					c["count"] += 1
+					merged = true
+					break
+		if not merged:
+			clusters.append({
+				"y": wy,
+				"min_xz": wmin,
+				"max_xz": wmax,
+				"count": 1,
+			})
 
-	var area := Area3D.new()
-	area.name = "WaterVolume"
-	area.monitoring = true
-	area.monitorable = false
+	# Second pass: merge any clusters at the same Y whose expanded bounds now touch
+	var changed := true
+	while changed:
+		changed = false
+		var i := 0
+		while i < clusters.size():
+			var j := i + 1
+			while j < clusters.size():
+				var a: Dictionary = clusters[i]
+				var b: Dictionary = clusters[j]
+				if absf(a["y"] - b["y"]) <= 0.45:
+					var pad := 1.5
+					var ox: bool = (b["min_xz"].x <= a["max_xz"].x + pad) and (b["max_xz"].x >= a["min_xz"].x - pad)
+					var oz: bool = (b["min_xz"].y <= a["max_xz"].y + pad) and (b["max_xz"].y >= a["min_xz"].y - pad)
+					if ox and oz:
+						a["min_xz"] = Vector2(minf(a["min_xz"].x, b["min_xz"].x), minf(a["min_xz"].y, b["min_xz"].y))
+						a["max_xz"] = Vector2(maxf(a["max_xz"].x, b["max_xz"].x), maxf(a["max_xz"].y, b["max_xz"].y))
+						a["count"] += b["count"]
+						clusters.remove_at(j)
+						changed = true
+						continue
+				j += 1
+			i += 1
 
-	var shape_node := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(size_x, height, size_z)
-	shape_node.shape = box
-	area.add_child(shape_node)
-	area.position = Vector3((w_min.x + w_max.x) * 0.5, bottom_y + height * 0.5, (w_min.z + w_max.z) * 0.5)
+	for idx in range(clusters.size()):
+		var c: Dictionary = clusters[idx]
+		var surface_y: float = c["y"]
+		var min_xz: Vector2 = c["min_xz"]
+		var max_xz: Vector2 = c["max_xz"]
+		var size_x: float = maxf(1.0, max_xz.x - min_xz.x)
+		var size_z: float = maxf(1.0, max_xz.y - min_xz.y)
 
-	area.body_entered.connect(func(body: Node3D) -> void:
-		if body.has_method("enter_water"):
-			body.enter_water(surface_y)
-	)
-	area.body_exited.connect(func(body: Node3D) -> void:
-		if body.has_method("exit_water"):
-			body.exit_water()
-	)
-	add_child(area)
-	print("Spawned swimmable WaterVolume at surface Y=%.2f (size=%.1fx%.1fx%.1f)" % [surface_y, size_x, height, size_z])
+		# Estimate riverbed floor directly below this water island's center
+		var cx: float = (min_xz.x + max_xz.x) * 0.5
+		var cz: float = (min_xz.y + max_xz.y) * 0.5
+		var best_floor_y: float = map_bottom_y - 1.0
+		var found_floor := false
+		for st in solid_tris:
+			var sy: float = st["y"]
+			if sy >= surface_y - 0.15:
+				continue
+			var smin: Vector2 = st["min_xz"]
+			var smax: Vector2 = st["max_xz"]
+			if cx >= smin.x - 1.0 and cx <= smax.x + 1.0 and cz >= smin.y - 1.0 and cz <= smax.y + 1.0:
+				if not found_floor or sy > best_floor_y:
+					best_floor_y = sy
+					found_floor = true
+
+		var bottom_y: float = (best_floor_y - 0.6) if found_floor else (surface_y - 6.0)
+		bottom_y = minf(bottom_y, surface_y - 1.5)
+		var height: float = maxf(1.5, surface_y - bottom_y)
+
+		var area := Area3D.new()
+		area.name = "WaterVolume_%d" % idx
+		area.monitoring = true
+		area.monitorable = false
+
+		var shape_node := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(size_x, height, size_z)
+		shape_node.shape = box
+		area.add_child(shape_node)
+		area.position = Vector3(cx, bottom_y + height * 0.5, cz)
+
+		area.body_entered.connect(func(body: Node3D) -> void:
+			if body.has_method("enter_water"):
+				body.enter_water(surface_y)
+		)
+		area.body_exited.connect(func(body: Node3D) -> void:
+			if body.has_method("exit_water"):
+				body.exit_water()
+		)
+		add_child(area)
+		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
 
 
 func _spawn_mood_lights(light_pts: Array) -> void:
@@ -276,16 +348,16 @@ func _load_obj_split(path: String) -> Dictionary:
 						arr.append([f_verts[0], f_uvs[0], f_verts[k], f_uvs[k], f_verts[k + 1], f_uvs[k + 1]])
 
 	var light_pts: Array = []
-	var solid_mesh := _build_mesh_from_groups(solid_groups, verts, uvs, light_pts)
-	var water_bounds := {"has": false, "min": Vector3(1e9, 1e9, 1e9), "max": Vector3(-1e9, -1e9, -1e9)}
-	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_bounds)
+	var solid_tris: Array = []
+	var solid_mesh := _build_mesh_from_groups(solid_groups, verts, uvs, light_pts, solid_tris)
+	var water_tris: Array = []
+	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris)
 
 	return {
 		"solid_mesh": solid_mesh,
 		"water_mesh": water_mesh,
-		"has_horiz_water": water_bounds["has"],
-		"water_min": water_bounds["min"],
-		"water_max": water_bounds["max"],
+		"water_tris": water_tris,
+		"solid_tris": solid_tris,
 		"light_pts": light_pts,
 	}
 
@@ -295,7 +367,7 @@ func _build_mesh_from_groups(
 	verts: Array[Vector3],
 	uvs: Array[Vector2],
 	light_pts: Array,
-	water_bounds: Dictionary = {}
+	horiz_tris: Array
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for mat_name_var in groups.keys():
@@ -317,13 +389,17 @@ func _build_mesh_from_groups(
 				var center := (p0 + p1 + p2) / 3.0 + n * 0.6
 				light_pts.append({"pos": center, "amber": is_amber})
 
-			if not water_bounds.is_empty() and absf(n.y) > 0.65:
-				water_bounds["has"] = true
-				for p in [p0, p1, p2]:
-					var mn: Vector3 = water_bounds["min"]
-					var mx: Vector3 = water_bounds["max"]
-					water_bounds["min"] = Vector3(minf(mn.x, p.x), minf(mn.y, p.y), minf(mn.z, p.z))
-					water_bounds["max"] = Vector3(maxf(mx.x, p.x), maxf(mx.y, p.y), maxf(mx.z, p.z))
+			if absf(n.y) > 0.65:
+				var min_x: float = minf(p0.x, minf(p1.x, p2.x))
+				var max_x: float = maxf(p0.x, maxf(p1.x, p2.x))
+				var min_z: float = minf(p0.z, minf(p1.z, p2.z))
+				var max_z: float = maxf(p0.z, maxf(p1.z, p2.z))
+				var avg_y: float = (p0.y + p1.y + p2.y) / 3.0
+				horiz_tris.append({
+					"y": avg_y,
+					"min_xz": Vector2(min_x, min_z),
+					"max_xz": Vector2(max_x, max_z),
+				})
 
 			st.set_normal(n)
 			if t[1] >= 0 and t[1] < uvs.size():

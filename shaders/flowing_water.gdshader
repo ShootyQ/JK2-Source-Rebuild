@@ -5,16 +5,16 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 // Uses world-space coordinates so adjacent JK sectors join seamlessly with zero UV seams,
 // and automatically switches to fast-flowing foamy waterfall mode on vertical surfaces!
 
-uniform vec4 shallow_color : source_color = vec4(0.11, 0.52, 0.58, 0.72);
-uniform vec4 deep_color : source_color = vec4(0.02, 0.16, 0.26, 0.90);
-uniform vec4 sky_reflect_color : source_color = vec4(0.62, 0.80, 0.92, 1.0);
-uniform vec4 foam_color : source_color = vec4(0.86, 0.95, 0.98, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.05, 0.34, 0.40, 0.64);
+uniform vec4 deep_color : source_color = vec4(0.01, 0.10, 0.18, 0.86);
+uniform vec4 sky_reflect_color : source_color = vec4(0.42, 0.62, 0.76, 1.0);
+uniform vec4 foam_color : source_color = vec4(0.76, 0.88, 0.94, 1.0);
 uniform vec2 flow_direction = vec2(0.35, 0.94);
-uniform float flow_speed : hint_range(0.0, 4.0) = 0.65;
-uniform float wave_scale : hint_range(0.05, 4.0) = 0.42;
-uniform float wave_height : hint_range(0.0, 0.25) = 0.055;
-uniform float foam_threshold : hint_range(0.3, 0.95) = 0.76;
-uniform float roughness_val : hint_range(0.02, 0.5) = 0.05;
+uniform float flow_speed : hint_range(0.0, 4.0) = 0.55;
+uniform float wave_scale : hint_range(0.05, 4.0) = 0.78;
+uniform float wave_height : hint_range(0.0, 0.25) = 0.04;
+uniform float foam_threshold : hint_range(0.3, 0.95) = 0.84;
+uniform float roughness_val : hint_range(0.02, 0.5) = 0.04;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
