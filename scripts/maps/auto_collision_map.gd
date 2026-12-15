@@ -56,9 +56,10 @@ func _ready() -> void:
 	var mat_water := ShaderMaterial.new()
 	mat_water.shader = load("res://shaders/flowing_water.gdshader")
 
-	var surf_count := map_mesh.mesh.get_surface_count()
+	var amesh := map_mesh.mesh as ArrayMesh
+	var surf_count: int = map_mesh.mesh.get_surface_count()
 	for i in range(surf_count):
-		var mname := map_mesh.mesh.surface_get_name(i).to_lower()
+		var mname: String = (amesh.surface_get_name(i) if amesh else "").to_lower()
 		if _has_any(mname, ["wat", "wtr", "riv", "fll", "pool", "liq", "fall"]):
 			map_mesh.set_surface_override_material(i, mat_water)
 		elif _has_any(mname, ["dor", "door", "btn", "sw_"]):
