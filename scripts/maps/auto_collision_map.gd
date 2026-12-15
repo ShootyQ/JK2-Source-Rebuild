@@ -306,7 +306,21 @@ func _spawn_water_volumes(
 			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
 			if vista_feat != null and not has_meta("waterfall_spawned"):
 				set_meta("waterfall_spawned", true)
-				_spawn_waterfall_after_physics(vista_feat, min_xz, max_xz, surface_y, rim_y, rock_shader)
+				# A concave pool's bounding-box center can be on dry land.
+				var center := Vector3(cx, surface_y, cz)
+				var outlet := center
+				var best_distance := INF
+				for water in water_tris:
+					if absf(water["y"] - surface_y) > 0.45:
+						continue
+					var point: Vector3 = water["centroid"]
+					if not Rect2(min_xz, max_xz - min_xz).has_point(Vector2(point.x, point.z)):
+						continue
+					var distance := point.distance_squared_to(center)
+					if distance < best_distance:
+						best_distance = distance
+						outlet = point
+				_spawn_waterfall_after_physics(vista_feat, min_xz, max_xz, surface_y, rim_y, rock_shader, outlet)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
 
 
@@ -316,12 +330,13 @@ func _spawn_waterfall_after_physics(
 	max_xz: Vector2,
 	water_y: float,
 	rim_y: float,
-	rock_shader: Shader
+	rock_shader: Shader,
+	outlet: Vector3
 ) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	if vista_feat != null and vista_feat.has_method("spawn_natural_waterfall_for_pool"):
-		vista_feat.spawn_natural_waterfall_for_pool(min_xz, max_xz, water_y, rim_y, rock_shader)
+		vista_feat.spawn_natural_waterfall_for_pool(min_xz, max_xz, water_y, rim_y, rock_shader, outlet)
 
 
 func _spawn_mood_lights(light_pts: Array, wall_spots: Array) -> void:
@@ -805,6 +820,7 @@ func _build_mesh_from_groups(
 				var avg_y: float = (p0.y + p1.y + p2.y) / 3.0
 				horiz_tris.append({
 					"y": avg_y,
+					"centroid": (p0 + p1 + p2) / 3.0,
 					"min_xz": Vector2(min_x, min_z),
 					"max_xz": Vector2(max_x, max_z),
 				})

@@ -44,7 +44,8 @@ func spawn_natural_waterfall_for_pool(
 	pool_max_xz: Vector2,
 	water_y: float,
 	rim_y: float,
-	rock_shader: Shader
+	rock_shader: Shader,
+	outlet: Vector3
 ) -> void:
 	# Raycast outward from the lower oasis pool at mid & upper cliff heights to locate the EXACT
 	# uninterrupted tall canyon cliff wall directly behind this pool (zero chance of hitting a gorge!)
@@ -109,7 +110,7 @@ func spawn_natural_waterfall_for_pool(
 	if not found:
 		return
 
-	_build_organic_waterfall_and_basin(best_hit_pos, best_hit_norm, rim_y, water_y, rock_shader)
+	_build_organic_waterfall_and_basin(best_hit_pos, best_hit_norm, rim_y, water_y, rock_shader, outlet)
 
 
 func _process(delta: float) -> void:
@@ -130,36 +131,50 @@ func _build_organic_waterfall_and_basin(
 	wall_norm: Vector3,
 	rim_y: float,
 	water_y: float,
-	rock_shader: Shader
+	rock_shader: Shader,
+	outlet: Vector3
 ) -> void:
 	var wf_root := Node3D.new()
 	wf_root.name = "NaturalCliffWaterfall"
 	add_child(wf_root)
 
 	var top_y: float = rim_y - 0.6
-	var bot_y: float = water_y - 0.08
-	var drop_h: float = maxf(8.0, top_y - bot_y)
 	var right := Vector3.UP.cross(wall_norm).normalized()
 	if right.length_squared() < 0.01:
 		right = Vector3.RIGHT
 	var wall_basis := Basis(right, Vector3.UP, wall_norm)
 
-	# 1. Curved, organically widening waterfall ribbon (narrower spill at top -> wider foaming cascade at bottom!)
-	var wf_shader: Shader = load("res://shaders/flowing_water.gdshader")
-	var wf_mat := ShaderMaterial.new()
-	if wf_shader != null:
-		wf_mat.shader = wf_shader
-		wf_mat.set_shader_parameter("flow_speed", 1.15)
-		wf_mat.set_shader_parameter("wave_scale", 0.72)
+	var plunge_center := cliff_base + wall_norm * 2.6
+	var current := outlet - plunge_center
+	current.y = 0.0
+	var downstream := current.normalized() if current.length() > 0.5 else wall_norm
+	var run := maxf(current.length(), 3.5)
+	var surface := _make_outflow(plunge_center, downstream, run)
+	var landing_y := _surface_height(plunge_center)
+	var bot_y := water_y - 0.18
+	var drop_h := top_y - bot_y
+	var water := MeshInstance3D.new()
+	water.name = "PlungeAndOutflow"
+	water.mesh = surface
+	var current_mat := ShaderMaterial.new()
+	current_mat.shader = preload("res://shaders/oasis_current.gdshader")
+	current_mat.set_shader_parameter("run_length", run)
+	current_mat.render_priority = 1
+	water.material_override = current_mat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wf_root.add_child(water)
 
-	var ribbon := _make_curved_waterfall_mesh(drop_h, 2.2, 4.4, 1.85)
-	var sheet := MeshInstance3D.new()
-	sheet.mesh = ribbon
-	sheet.material_override = wf_mat
-	sheet.basis = wall_basis
-	sheet.position = Vector3(cliff_base.x, bot_y, cliff_base.z) + wall_norm * 0.25
-	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wf_root.add_child(sheet)
+	var fall := MeshInstance3D.new()
+	fall.name = "Cascade"
+	fall.mesh = _make_cascade(drop_h)
+	fall.basis = wall_basis
+	fall.position = Vector3(cliff_base.x, bot_y, cliff_base.z)
+	var fall_mat := ShaderMaterial.new()
+	fall_mat.shader = preload("res://shaders/oasis_cascade.gdshader")
+	fall_mat.render_priority = 2
+	fall.material_override = fall_mat
+	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wf_root.add_child(fall)
 
 	# 2. Natural sculpted sandstone spill rocks & mossy boulder flanks (ZERO boxy rectangles!)
 	var rock_mat := _make_sandstone_mat(rock_shader, Color(0.60, 0.44, 0.30), water_y + drop_h)
@@ -185,37 +200,21 @@ func _build_organic_waterfall_and_basin(
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wf_root.add_child(b)
 
-	# 3. Widened Organic Plunge Pool right where the waterfall lands (merges naturally into the bottom stream!)
-	var plunge_center := Vector3(cliff_base.x, water_y + 0.025, cliff_base.z) + wall_norm * 2.6
-	var pool_mat := ShaderMaterial.new()
-	if wf_shader != null:
-		pool_mat.shader = wf_shader
-		pool_mat.set_shader_parameter("flow_speed", 0.55)
-		pool_mat.set_shader_parameter("wave_scale", 0.85)
-
-	var pool_disc := _make_organic_pool_disc(4.6, 3.8)
-	var pool_inst := MeshInstance3D.new()
-	pool_inst.name = "WaterfallPlungePool"
-	pool_inst.mesh = pool_disc
-	pool_inst.material_override = pool_mat
-	pool_inst.basis = wall_basis
-	pool_inst.position = plunge_center
-	pool_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wf_root.add_child(pool_inst)
-
+	plunge_center.y = landing_y
+	var bank_right := Vector3.UP.cross(downstream)
 	# Curved mossy river-rock & sloped sandy bank rimming the widened plunge pool!
 	var rim_mat := _make_sandstone_mat(rock_shader, Color(0.76, 0.60, 0.42), water_y)
 	for k in range(14):
 		var a := (float(k) / 14.0) * TAU
 		# Leave the front edge open where it flows into the main oasis stream
-		if cos(a) > 0.65:
+		if cos(a) > 0.45:
 			continue
 		var rx := sin(a) * (4.4 + sin(a * 3.0) * 0.45)
 		var rz := cos(a) * (3.6 + cos(a * 2.0) * 0.35)
 		var rb := MeshInstance3D.new()
 		rb.mesh = rock_mesh
 		rb.material_override = rim_mat
-		rb.position = plunge_center + right * rx + wall_norm * rz + Vector3(0.0, -0.05, 0.0)
+		rb.position = plunge_center + bank_right * rx + downstream * rz + Vector3(0.0, -0.05, 0.0)
 		var rsc := 0.55 + fmod(float(k) * 0.37, 0.85)
 		rb.scale = Vector3(rsc * 1.35, rsc * 0.34, rsc * 1.1)
 		rb.rotation.y = a + float(k)
@@ -236,20 +235,56 @@ func _build_organic_waterfall_and_basin(
 	mist.initial_velocity_min = 0.7
 	mist.initial_velocity_max = 1.7
 	mist.scale_amount_min = 0.75
-	mist.scale_amount_max = 1.9
-	var mist_mesh := SphereMesh.new()
-	mist_mesh.radius = 0.55
-	mist_mesh.height = 1.1
-	mist_mesh.radial_segments = 6
-	mist_mesh.rings = 4
+	mist.scale_amount_max = 1.55
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color(1, 1, 1, 0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.18, 1.0])
+	mist.color_ramp = fade
+	var cloud := GradientTexture2D.new()
+	cloud.fill = GradientTexture2D.FILL_RADIAL
+	cloud.fill_from = Vector2(0.5, 0.5)
+	cloud.fill_to = Vector2(1.0, 0.5)
+	cloud.gradient = Gradient.new()
+	cloud.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	var mist_mesh := QuadMesh.new()
+	mist_mesh.size = Vector2(2.4, 1.8)
 	var mist_mat := StandardMaterial3D.new()
-	mist_mat.albedo_color = Color(0.90, 0.96, 0.99, 0.22)
+	mist_mat.albedo_texture = cloud
+	mist_mat.vertex_color_use_as_albedo = true
+	mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.albedo_color = Color(0.84, 0.94, 0.98, 0.11)
 	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mist_mat.roughness = 0.95
+	mist_mat.render_priority = 3
 	mist_mesh.material = mist_mat
 	mist.mesh = mist_mesh
-	mist.position = plunge_center + Vector3(0.0, 0.4, 0.0) - wall_norm * 0.7
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mist.position = plunge_center + Vector3.UP * 0.25
 	wf_root.add_child(mist)
+
+	var splash := CPUParticles3D.new()
+	splash.name = "ImpactSpray"
+	splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	splash.emission_box_extents = Vector3(1.65, 0.05, 0.35)
+	splash.basis = wall_basis
+	splash.position = plunge_center
+	splash.direction = Vector3(0, 1, 0.35)
+	splash.spread = 52.0
+	splash.amount = 170
+	splash.lifetime = 0.85
+	splash.preprocess = splash.lifetime
+	splash.initial_velocity_min = 2.0
+	splash.initial_velocity_max = 5.0
+	splash.gravity = Vector3.DOWN * 10.0
+	splash.color_ramp = fade
+	splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.055, 0.085)
+	var drop_mat := mist_mat.duplicate() as StandardMaterial3D
+	drop_mat.albedo_color = Color(0.9, 0.98, 1.0, 0.85)
+	drop.material = drop_mat
+	splash.mesh = drop
+	wf_root.add_child(splash)
 
 	# 5. 3D Spatial Waterfall Roar (plays automatically once OG sounds are extracted!)
 	var w_wav := JKAudio.load_wav("ambient_water.wav", true)
@@ -266,52 +301,69 @@ func _build_organic_waterfall_and_basin(
 	print("Built natural cliff waterfall & widened plunge basin at %s (drop=%.1fm)" % [str(cliff_base), drop_h])
 
 
-func _make_curved_waterfall_mesh(drop_h: float, top_w: float, bot_w: float, arch_out: float) -> ArrayMesh:
+func _index_grid(st: SurfaceTool, start: int, rows: int, cols: int) -> void:
+	for row in range(rows):
+		for col in range(cols):
+			var i := start + row * (cols + 1) + col
+			var next := i + cols + 1
+			for index in [i, next, i + 1, i + 1, next, next + 1]:
+				st.add_index(index)
+
+
+func _make_cascade(height: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rows := 14
-	var cols := 8
-	var grid: Array = []
-	for r in range(rows + 1):
-		var t: float = float(r) / float(rows)  # 0 = top rim, 1 = plunge bottom
-		var y: float = lerpf(drop_h, 0.0, t)
-		var half_w: float = lerpf(top_w, bot_w, pow(t, 0.85)) * 0.5
-		# Parabolic gravity arc outward from the cliff + slight mid-ledge bounce!
-		var z_arc: float = pow(t, 0.58) * arch_out + sin(t * PI * 2.0) * 0.12
-		var row_pts: Array[Vector3] = []
-		for c in range(cols + 1):
-			var u: float = (float(c) / float(cols)) * 2.0 - 1.0
-			var x: float = u * half_w + sin(t * 5.0 + u * 2.0) * 0.14
-			var z_bulge: float = z_arc + (1.0 - u * u) * 0.25
-			row_pts.append(Vector3(x, y, z_bulge))
-		grid.append(row_pts)
-
-	for r in range(rows):
-		var ra: Array[Vector3] = grid[r]
-		var rb: Array[Vector3] = grid[r + 1]
-		for c in range(cols):
-			st.add_vertex(ra[c]); st.add_vertex(rb[c]); st.add_vertex(ra[c + 1])
-			st.add_vertex(ra[c + 1]); st.add_vertex(rb[c]); st.add_vertex(rb[c + 1])
-
-	st.generate_normals()
+	const ROWS := 64
+	const COLS := 10
+	# Offset, half-width and forward throw of each overlapping jet.
+	var jets := [Vector3(0, 0.88, 2.4), Vector3(-0.58, 0.48, 2.85),
+		Vector3(0.48, 0.56, 2.65), Vector3(-0.94, 0.17, 2.1), Vector3(0.91, 0.22, 3.05)]
+	for j in range(jets.size()):
+		var jet: Vector3 = jets[j]
+		for row in range(ROWS + 1):
+			# Equal time steps, accelerating under gravity.
+			var t := float(row) / ROWS
+			var spread := 1.0 + t * t * (0.85 + 0.15 * sin(j * 4.0))
+			for col in range(COLS + 1):
+				var u := float(col) / COLS
+				var side := u * 2.0 - 1.0
+				var x := (jet.x + jet.y * side) * spread + t * 0.12 * sin(8.0 * t + j)
+				var z := lerpf(-0.3, jet.z, t) + 0.23 * (1.0 - side * side) + 0.07 * sin(9.0 * u + j)
+				st.set_uv(Vector2(u, t))
+				st.set_uv2(Vector2(j, jet.y))
+				st.add_vertex(Vector3(x, height * (1.0 - t * t), z))
+		_index_grid(st, j * (ROWS + 1) * (COLS + 1), ROWS, COLS)
 	return st.commit()
 
 
-func _make_organic_pool_disc(rx: float, rz: float) -> ArrayMesh:
+func _surface_height(pos: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 1.5, pos))
+	return (pos.y if hit.is_empty() else hit.position.y) + 0.045
+
+
+func _make_outflow(origin: Vector3, direction: Vector3, run: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 24
-	var center := Vector3.ZERO
-	var ring: Array[Vector3] = []
-	for i in range(segs):
-		var a := (float(i) / float(segs)) * TAU
-		var wobble := 1.0 + sin(a * 3.0) * 0.12 + cos(a * 5.0) * 0.06
-		ring.append(Vector3(sin(a) * rx * wobble, 0.0, cos(a) * rz * wobble))
-	for i in range(segs):
-		var nxt := (i + 1) % segs
-		st.set_normal(Vector3.UP); st.add_vertex(center)
-		st.set_normal(Vector3.UP); st.add_vertex(ring[i])
-		st.set_normal(Vector3.UP); st.add_vertex(ring[nxt])
+	var across := Vector3.UP.cross(direction)
+	const COLS := 12
+	var rows := ceili((run + 3.0) * 2.0)
+	for row in range(rows + 1):
+		var distance := lerpf(-3.0, run, float(row) / rows)
+		var progress := clampf(distance / run, 0.0, 1.0)
+		var bend := sin(progress * TAU) * minf(0.65, run * 0.06)
+		var basin := sqrt(maxf(0.0, 1.0 - pow(distance / 3.8, 2.0)))
+		var width := maxf(4.25 * basin, 1.35 + 0.24 * sin(distance * 1.6) + progress * progress)
+		for col in range(COLS + 1):
+			var side := float(col) / COLS * 2.0 - 1.0
+			var offset := side * width + bend + 0.18 * sin(distance * 2.1 + side * 2.0)
+			var pos := origin + direction * distance + across * offset
+			# Follow shallow sandbars between the cliff and the imported water.
+			pos.y = _surface_height(pos)
+			st.set_uv(Vector2(side, distance))
+			st.set_uv2(Vector2(offset, distance))
+			st.add_vertex(pos)
+	_index_grid(st, 0, rows, COLS)
 	return st.commit()
 
 
