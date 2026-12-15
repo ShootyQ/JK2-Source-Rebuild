@@ -14,47 +14,83 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 	parent.add_child(root)
 
 	var center := map_aabb.get_center()
-	var base_y: float = map_aabb.position.y - 14.0
+	var base_y: float = map_aabb.position.y - 16.0
 	var rim_y: float = map_aabb.position.y + map_aabb.size.y
 	# Use the FULL diagonal half-extent so NOTHING can ever clip into any corner of the arena!
 	var diag_r: float = Vector2(map_aabb.size.x, map_aabb.size.z).length() * 0.5
+	var mtn_shader: Shader = load("res://shaders/distant_mountain.gdshader")
 
-	# 1. Inner Terraced Canyon Rim & Sandstone Cliffs (rises smoothly right behind the playable rim!)
-	var mat_inner := _make_mountain_mat(
-		rock_shader,
-		Color(0.70, 0.44, 0.28),
-		Color(0.32, 0.16, 0.10),
-		Color(0.84, 0.60, 0.38),
-		0.055, 0.16, water_level_y
+	# 1. Inner Monument-Valley Terraced Sandstone Mesas & Cliffs (sharp, dramatic, warm Navajo red-ochre!)
+	var mat_inner := _make_distant_mtn_mat(
+		mtn_shader, rock_shader,
+		Color(0.68, 0.36, 0.22),
+		Color(0.36, 0.16, 0.11),
+		Color(0.86, 0.60, 0.38),
+		Color(0.76, 0.54, 0.34),
+		Color(0.80, 0.68, 0.58),
+		70.0, 260.0, 0.45
 	)
 	var inner_ring := _build_mountain_ring(
 		Vector3(center.x, base_y, center.z),
-		diag_r * 1.08, diag_r * 2.20,
-		(rim_y - base_y) + 14.0, (rim_y - base_y) + 72.0,
-		72, 17, mat_inner, true
+		diag_r * 1.12, diag_r * 2.35,
+		(rim_y - base_y) + 12.0, (rim_y - base_y) + 78.0,
+		128, 17, mat_inner, true
 	)
-	inner_ring.name = "InnerCanyonMountains"
+	inner_ring.name = "InnerCanyonMesas"
 	root.add_child(inner_ring)
 
-	# 2. Outer Distant Desert Mountain Range (sweeping sunlit silhouettes!)
-	var mat_outer := _make_mountain_mat(
-		rock_shader,
-		Color(0.64, 0.38, 0.25),
-		Color(0.30, 0.15, 0.12),
-		Color(0.78, 0.52, 0.35),
-		0.035, 0.10, -999.0
+	# 2. Outer Distant Desert Mountain Range (sweeping ridged peaks fading into dusty golden-blue haze!)
+	var mat_outer := _make_distant_mtn_mat(
+		mtn_shader, rock_shader,
+		Color(0.56, 0.34, 0.24),
+		Color(0.30, 0.17, 0.14),
+		Color(0.74, 0.52, 0.38),
+		Color(0.68, 0.50, 0.38),
+		Color(0.76, 0.68, 0.64),
+		95.0, 320.0, 0.78
 	)
 	var outer_ring := _build_mountain_ring(
-		Vector3(center.x, base_y - 10.0, center.z),
-		diag_r * 2.15, diag_r * 4.50,
-		(rim_y - base_y) + 52.0, (rim_y - base_y) + 160.0,
-		72, 43, mat_outer, false
+		Vector3(center.x, base_y - 12.0, center.z),
+		diag_r * 2.40, diag_r * 5.20,
+		(rim_y - base_y) + 55.0, (rim_y - base_y) + 185.0,
+		140, 43, mat_outer, false
 	)
 	outer_ring.name = "OuterDesertPeaks"
 	root.add_child(outer_ring)
 
 	# 3. Lush Oasis Palm Groves rooted safely outside the diagonal rim, peeking naturally over the top!
 	_spawn_oasis_palms(root, center, diag_r, rim_y)
+
+
+static func _make_distant_mtn_mat(
+	mtn_shader: Shader,
+	fallback_shader: Shader,
+	cliff_col: Color,
+	band_a: Color,
+	band_b: Color,
+	talus_col: Color,
+	haze_col: Color,
+	h_start: float,
+	h_end: float,
+	h_strength: float
+) -> Material:
+	if mtn_shader == null:
+		return _make_mountain_mat(fallback_shader, cliff_col, band_a, band_b, 0.04, 0.12, -999.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = mtn_shader
+	if ResourceLoader.exists("res://assets/materials/oasis/canyon_cliff_albedo.jpg"):
+		mat.set_shader_parameter("rock_albedo", load("res://assets/materials/oasis/canyon_cliff_albedo.jpg"))
+	if ResourceLoader.exists("res://assets/materials/oasis/canyon_sand_albedo.jpg"):
+		mat.set_shader_parameter("sand_albedo", load("res://assets/materials/oasis/canyon_sand_albedo.jpg"))
+	mat.set_shader_parameter("cliff_color", cliff_col)
+	mat.set_shader_parameter("strata_band_a", band_a)
+	mat.set_shader_parameter("strata_band_b", band_b)
+	mat.set_shader_parameter("talus_color", talus_col)
+	mat.set_shader_parameter("haze_color", haze_col)
+	mat.set_shader_parameter("haze_start", h_start)
+	mat.set_shader_parameter("haze_end", h_end)
+	mat.set_shader_parameter("haze_strength", h_strength)
+	return mat
 
 
 static func _make_mountain_mat(
@@ -90,20 +126,46 @@ static func _make_mountain_mat(
 	return mat
 
 
-static func _ridge_height(angle: float, seed_val: int, min_h: float, max_h: float, mesa_style: bool) -> float:
+static func _ridged_height(angle: float, radial_t: float, seed_val: int, min_h: float, max_h: float, mesa_style: bool) -> float:
+	# Multi-octave ridged multifractal heightfield for realistic sharp desert mountain crests & mesas!
 	var s := float(seed_val)
-	var n1 := sin(angle * 3.0 + s * 1.3) * 0.45 + 0.5
-	var n2 := sin(angle * 7.0 - s * 2.1) * 0.30 + 0.5
-	var n3 := cos(angle * 13.0 + s * 0.7) * 0.25 + 0.5
-	var n4 := sin(angle * 21.0 + s * 3.9) * 0.15 + 0.5
-	var h := clampf(n1 * 0.46 + n2 * 0.28 + n3 * 0.17 + n4 * 0.09, 0.0, 1.0)
+	var r1 := 1.0 - absf(sin(angle * 3.0 + s * 1.3 + radial_t * 1.4))
+	var r2 := 1.0 - absf(sin(angle * 7.0 - s * 2.1 - radial_t * 2.2))
+	var r3 := 1.0 - absf(cos(angle * 13.0 + s * 0.7 + radial_t * 3.1))
+	var r4 := 1.0 - absf(sin(angle * 23.0 + s * 3.9 - radial_t * 4.5))
+	var r5 := 1.0 - absf(cos(angle * 37.0 - s * 1.7 + radial_t * 6.0))
+
+	# Sharpen ridges (pow > 1 creates crisp eroded mountain spines and deep canyon saddles!)
+	var h := pow(r1, 1.45) * 0.44 + pow(r2, 1.55) * 0.26 + pow(r3, 1.65) * 0.16 + pow(r4, 1.8) * 0.09 + pow(r5, 2.0) * 0.05
+	h = clampf(h, 0.0, 1.0)
+
 	if mesa_style:
-		h = clampf(pow(h, 0.85), 0.0, 1.0)
-		if h > 0.52 and h < 0.78:
-			h = lerpf(h, 0.66, 0.55)
+		# Classic Monument Valley flat-topped stepped mesa plateaus with sheer sandstone cliffs!
+		if h > 0.68:
+			h = 0.68 + (h - 0.68) * 0.22
+		elif h > 0.36 and h < 0.52:
+			h = lerpf(h, 0.44, 0.55)
 	else:
-		h = pow(h, 1.15)
-	return lerpf(min_h, max_h, h)
+		# Dramatic sharp jagged desert range peaks
+		h = pow(h, 1.12)
+
+	# Radial mountain cross-section envelope: gradual talus skirt -> sheer cliff/peak -> outer back-slope
+	var env := 0.0
+	if radial_t < 0.15:
+		env = radial_t / 0.15 * 0.42
+	elif radial_t < 0.42:
+		var u := (radial_t - 0.15) / 0.27
+		env = lerpf(0.42, 0.92, pow(u, 0.72) if mesa_style else u)
+	elif radial_t < 0.66:
+		var u := (radial_t - 0.42) / 0.24
+		env = lerpf(0.92, 1.0, sin(u * PI * 0.5)) if mesa_style else lerpf(0.92, 1.0, u)
+	else:
+		var u := (radial_t - 0.66) / 0.34
+		env = lerpf(1.0, 0.18, u * u)
+
+	# Fine vertical erosion gullies carved into the flanks
+	var gully := sin(angle * 48.0 + s * 2.7) * 0.035 * (1.0 - absf(radial_t - 0.5) * 1.6)
+	return lerpf(min_h, max_h, clampf(h + gully, 0.0, 1.0)) * env
 
 
 static func _build_mountain_ring(
@@ -120,33 +182,19 @@ static func _build_mountain_ring(
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# 5 radial bands for smooth terraced desert canyon cliffs
-	var rings := 5
+	# 9 radial bands x 128-140 angular segments = crisp, natural eroded desert mountains & mesas!
+	var rings := 9
 	var grid: Array = []
 	for ring_i in range(rings):
 		var row: Array[Vector3] = []
 		var t_rad := float(ring_i) / float(rings - 1)
 		for i in range(segs + 1):
 			var ang := (float(i) / float(segs)) * TAU
-			var peak_h := _ridge_height(ang, seed_val, min_h, max_h, mesa_style)
-			var r_jitter := sin(ang * 11.0 + float(seed_val)) * (r_outer - r_inner) * 0.05
+			var r_warp := sin(ang * 9.0 + float(seed_val)) * (r_outer - r_inner) * 0.045
 			var rad: float = lerpf(r_inner, r_outer, t_rad)
 			if ring_i > 0 and ring_i < rings - 1:
-				rad += r_jitter
-			var y: float = 0.0
-			if ring_i == 0:
-				y = 0.0
-			elif ring_i == 1:
-				y = peak_h * (0.48 + 0.10 * sin(ang * 9.0 + float(seed_val)))
-				rad = lerpf(r_inner, r_outer, 0.18) + r_jitter * 0.3
-			elif ring_i == 2:
-				y = peak_h * (0.76 + 0.08 * cos(ang * 13.0 + float(seed_val)))
-				rad = lerpf(r_inner, r_outer, 0.36) + r_jitter * 0.6
-			elif ring_i == 3:
-				y = peak_h
-				rad = lerpf(r_inner, r_outer, 0.62) + r_jitter
-			else:
-				y = peak_h * 0.22
+				rad += r_warp
+			var y: float = 0.0 if ring_i == 0 else _ridged_height(ang, t_rad, seed_val, min_h, max_h, mesa_style)
 			row.append(Vector3(cos(ang) * rad, y, sin(ang) * rad))
 		grid.append(row)
 

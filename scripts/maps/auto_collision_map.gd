@@ -395,7 +395,15 @@ func _polish_atmosphere() -> void:
 	env.glow_hdr_threshold = 1.35
 	env.glow_intensity = 0.65
 	env.glow_bloom = 0.16
-	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
+	var sky_shader: Shader = load("res://shaders/desert_sky.gdshader")
+	if sky_shader != null:
+		var sky_res := Sky.new()
+		var sky_mat := ShaderMaterial.new()
+		sky_mat.shader = sky_shader
+		sky_res.sky_material = sky_mat
+		env.sky = sky_res
+		env.background_mode = Environment.BG_SKY
+	elif env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sm := env.sky.sky_material as ProceduralSkyMaterial
 		sm.sky_top_color = Color(0.08, 0.34, 0.74, 1.0)
 		sm.sky_horizon_color = Color(0.84, 0.66, 0.48, 1.0)

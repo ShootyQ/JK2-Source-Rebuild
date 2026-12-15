@@ -46,41 +46,23 @@ func setup(
 		return float(a.get("height", 0.0)) > float(b.get("height", 0.0))
 	)
 
-	var used_spots: Array[Vector3] = []
-
-	# 1. CLIFFSIDE DESERT WATERFALL (place on the single tallest inward-facing bowl wall!)
+	# 1. GRAND UNIFIED ANCIENT JEDI CLIFF SANCTUARY + CENTERPIECE WATERFALL!
+	# (Instead of 3 random disconnected arches, builds ONE cohesive temple colonnade & waterfall
+	#  carved directly into the main curved canyon bowl wall!)
 	if not bowl_spots.is_empty():
-		var wf_spot: Dictionary = bowl_spots[0]
-		var wf_pos: Vector3 = wf_spot["pos"]
-		var wf_norm: Vector3 = wf_spot["normal"].normalized()
-		used_spots.append(wf_pos)
-		_build_cliff_waterfall(wf_pos, wf_norm, rim_y, main_water_y, rock_shader)
+		var hero_spot: Dictionary = bowl_spots[0]
+		var hero_pos: Vector3 = hero_spot["pos"]
+		var hero_norm: Vector3 = hero_spot["normal"].normalized()
+		_build_cliff_waterfall(hero_pos, hero_norm, rim_y, main_water_y, rock_shader)
+		_build_unified_jedi_sanctuary(hero_pos, hero_norm, rim_y, main_water_y, rock_shader)
 
-	# 2. CARVED ANCIENT JEDI TEMPLE ARCH RELIEFS (flanking the waterfall along the curved bowl wall!)
-	var temple_count := 0
-	for ws in bowl_spots:
-		if temple_count >= 3:
-			break
-		var tp: Vector3 = ws["pos"]
-		var tn: Vector3 = ws["normal"].normalized()
-		var too_close := false
-		for prev in used_spots:
-			if Vector2(prev.x - tp.x, prev.z - tp.z).length() < 13.5:
-				too_close = true
-				break
-		if too_close:
-			continue
-		used_spots.append(tp)
-		temple_count += 1
-		_build_jedi_temple_relief(tp, tn, rim_y, rock_shader)
-
-	# 3. STAR WARS RIDGE OUTPOST TOWER (Moisture Vaporator + Comms Dish silhouetted on the mountain rim!)
+	# 2. STAR WARS RIDGE OUTPOST TOWER (Moisture Vaporator + Comms Dish silhouetted on the mountain rim!)
 	_build_ridge_vaporator_tower(center, diag_r, rim_y)
 
-	# 4. CRUISING DISTANT STAR WARS SHIPS (Corellian Freighter + Twin-Wing Escort Shuttle!)
+	# 3. CRUISING DISTANT STAR WARS SHIPS (Corellian Freighter + Twin-Wing Escort Shuttle!)
 	_spawn_sky_ships(diag_r)
 
-	# 5. Subtle looping desert canyon wind ambient (if extracted via tools/extract_jk_sounds.py)
+	# 4. Subtle looping desert canyon wind ambient (if extracted via tools/extract_jk_sounds.py)
 	var wind_wav := JKAudio.load_wav("ambient_wind.wav", true)
 	if wind_wav != null:
 		var wind_player := AudioStreamPlayer.new()
@@ -212,98 +194,117 @@ func _build_cliff_waterfall(
 		wf_root.add_child(ap3d)
 
 
-func _build_jedi_temple_relief(
+func _build_unified_jedi_sanctuary(
 	wall_pos: Vector3,
 	wall_norm: Vector3,
 	rim_y: float,
+	water_y: float,
 	rock_shader: Shader
 ) -> void:
-	# Monumental weathered sandstone Ancient Jedi Temple recessed arch embedded into the canyon bowl wall!
-	var bay := Node3D.new()
-	bay.name = "JediTempleRelief"
+	# ONE grand, cohesive Ancient Jedi Cliff Sanctuary colonnade flanking the waterfall!
+	# Continuous upper sandstone cornice + lower terrace plinth + 6 tall fluted pilasters + warm braziers.
+	var sanc := Node3D.new()
+	sanc.name = "JediCliffSanctuary"
 	var right := Vector3.UP.cross(wall_norm).normalized()
 	if right.length_squared() < 0.01:
 		right = Vector3.RIGHT
-	bay.basis = Basis(right, Vector3.UP, wall_norm)
-	var bay_y: float = minf(wall_pos.y + 3.2, rim_y - 4.8)
-	bay.position = Vector3(wall_pos.x, bay_y, wall_pos.z) + wall_norm * 0.28
-	add_child(bay)
+	sanc.basis = Basis(right, Vector3.UP, wall_norm)
+	var sanc_y: float = maxf(water_y + 4.8, minf(wall_pos.y + 2.2, rim_y - 5.2))
+	sanc.position = Vector3(wall_pos.x, sanc_y, wall_pos.z) + wall_norm * 0.22
+	add_child(sanc)
 
-	var stone_mat := _make_sandstone_mat(rock_shader, Color(0.74, 0.56, 0.38), -999.0)
-	var dark_stone := _make_sandstone_mat(rock_shader, Color(0.46, 0.34, 0.24), -999.0)
+	var stone_mat := _make_sandstone_mat(rock_shader, Color(0.76, 0.56, 0.38), -999.0)
+	var dark_stone := _make_sandstone_mat(rock_shader, Color(0.48, 0.34, 0.24), -999.0)
 
-	# Twin fluted sandstone columns + plinths
+	var ember_mat := StandardMaterial3D.new()
+	ember_mat.albedo_color = Color(1.0, 0.84, 0.52)
+	ember_mat.emission_enabled = true
+	ember_mat.emission = Color(1.0, 0.68, 0.24)
+	ember_mat.emission_energy_multiplier = 1.6
+
+	# Continuous carved upper cornice & lower terrace plinth spanning left & right wings of the waterfall
+	var wing_beam := BoxMesh.new()
+	wing_beam.size = Vector3(9.6, 0.95, 1.35)
+	var wing_plinth := BoxMesh.new()
+	wing_plinth.size = Vector3(9.8, 0.85, 1.45)
+
 	var col_mesh := CylinderMesh.new()
-	col_mesh.top_radius = 0.42
-	col_mesh.bottom_radius = 0.52
-	col_mesh.height = 6.2
+	col_mesh.top_radius = 0.44
+	col_mesh.bottom_radius = 0.56
+	col_mesh.height = 6.8
 	col_mesh.radial_segments = 8
 
-	var plinth_mesh := BoxMesh.new()
-	plinth_mesh.size = Vector3(1.35, 0.75, 1.25)
+	var brazier_bowl := CylinderMesh.new()
+	brazier_bowl.top_radius = 0.48
+	brazier_bowl.bottom_radius = 0.24
+	brazier_bowl.height = 0.42
+	brazier_bowl.radial_segments = 8
 
-	for sx in [-2.4, 2.4]:
-		var col := MeshInstance3D.new()
-		col.mesh = col_mesh
-		col.material_override = stone_mat
-		col.position = Vector3(sx, 0.0, 0.35)
-		col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bay.add_child(col)
+	for side_sign in [-1.0, 1.0]:
+		var wing_cx: float = side_sign * 7.6
 
-		var base_p := MeshInstance3D.new()
-		base_p.mesh = plinth_mesh
-		base_p.material_override = dark_stone
-		base_p.position = Vector3(sx, -3.2, 0.38)
-		base_p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bay.add_child(base_p)
+		# Upper continuous stepped cornice beam
+		var beam := MeshInstance3D.new()
+		beam.mesh = wing_beam
+		beam.material_override = stone_mat
+		beam.position = Vector3(wing_cx, 3.6, 0.42)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sanc.add_child(beam)
 
-	# Stepped carved sandstone lintel & cornice crowning the arch
-	var lintel := MeshInstance3D.new()
-	var l_mesh := BoxMesh.new()
-	l_mesh.size = Vector3(6.8, 0.95, 1.35)
-	lintel.mesh = l_mesh
-	lintel.material_override = stone_mat
-	lintel.position = Vector3(0.0, 3.35, 0.42)
-	lintel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bay.add_child(lintel)
+		# Lower continuous terrace ledge
+		var plinth := MeshInstance3D.new()
+		plinth.mesh = wing_plinth
+		plinth.material_override = dark_stone
+		plinth.position = Vector3(wing_cx, -3.5, 0.46)
+		plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sanc.add_child(plinth)
 
-	var crown := MeshInstance3D.new()
-	var c_mesh := BoxMesh.new()
-	c_mesh.size = Vector3(7.6, 0.48, 1.65)
-	crown.mesh = c_mesh
-	crown.material_override = dark_stone
-	crown.position = Vector3(0.0, 4.02, 0.52)
-	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bay.add_child(crown)
+		# 3 monumental fluted columns per wing (6 total, framing the waterfall symmetrically!)
+		for k in range(3):
+			var px: float = side_sign * (3.6 + float(k) * 3.8)
+			var col := MeshInstance3D.new()
+			col.mesh = col_mesh
+			col.material_override = stone_mat
+			col.position = Vector3(px, 0.05, 0.38)
+			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sanc.add_child(col)
 
-	# Recessed carved Jedi obelisk / saber-crest medallion in the center of the arch!
-	var crest_bar := MeshInstance3D.new()
-	var cb_mesh := BoxMesh.new()
-	cb_mesh.size = Vector3(0.32, 4.2, 0.28)
-	crest_bar.mesh = cb_mesh
-	crest_bar.material_override = dark_stone
-	crest_bar.position = Vector3(0.0, 0.0, 0.12)
-	crest_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bay.add_child(crest_bar)
+		# Warm glowing sandstone temple brazier + golden uplight washing each wing!
+		var bx: float = side_sign * 7.4
+		var bowl := MeshInstance3D.new()
+		bowl.mesh = brazier_bowl
+		bowl.material_override = dark_stone
+		bowl.position = Vector3(bx, -2.85, 0.85)
+		bowl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sanc.add_child(bowl)
 
-	var crest_wings := MeshInstance3D.new()
-	var cw_mesh := BoxMesh.new()
-	cw_mesh.size = Vector3(2.2, 0.26, 0.24)
-	crest_wings.mesh = cw_mesh
-	crest_wings.material_override = dark_stone
-	crest_wings.position = Vector3(0.0, 0.85, 0.14)
-	crest_wings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bay.add_child(crest_wings)
+		var flame := MeshInstance3D.new()
+		var fm := SphereMesh.new()
+		fm.radius = 0.26
+		fm.height = 0.36
+		flame.mesh = fm
+		flame.material_override = ember_mat
+		flame.position = Vector3(bx, -2.55, 0.85)
+		sanc.add_child(flame)
 
-	# Warm golden-amber uplight washing upward across the carved sandstone pillars & bowl wall!
-	var uplight := OmniLight3D.new()
-	uplight.position = Vector3(0.0, -2.5, 1.65)
-	uplight.light_color = Color(1.0, 0.72, 0.36)
-	uplight.light_energy = 2.4
-	uplight.omni_range = 17.0
-	uplight.omni_attenuation = 1.15
-	uplight.shadow_enabled = false
-	bay.add_child(uplight)
+		var uplight := OmniLight3D.new()
+		uplight.position = Vector3(bx, -1.8, 2.0)
+		uplight.light_color = Color(1.0, 0.72, 0.36)
+		uplight.light_energy = 2.6
+		uplight.omni_range = 19.0
+		uplight.omni_attenuation = 1.1
+		uplight.shadow_enabled = false
+		sanc.add_child(uplight)
+
+	# Grand bridge lintel spanning right over the top of the waterfall chute (like an ancient Jedi aqueduct!)
+	var aqua := MeshInstance3D.new()
+	var aq_mesh := BoxMesh.new()
+	aq_mesh.size = Vector3(6.2, 1.15, 1.55)
+	aqua.mesh = aq_mesh
+	aqua.material_override = stone_mat
+	aqua.position = Vector3(0.0, 3.75, 0.52)
+	aqua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sanc.add_child(aqua)
 
 
 func _build_ridge_vaporator_tower(center: Vector3, diag_r: float, rim_y: float) -> void:
