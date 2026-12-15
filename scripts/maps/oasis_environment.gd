@@ -182,25 +182,26 @@ static func _build_mountain_ring(
 
 
 static func _spawn_rim_outcrops(parent: Node3D, center: Vector3, map_aabb: AABB, rim_y: float, mat: Material) -> void:
-	var half_x := map_aabb.size.x * 0.5
-	var half_z := map_aabb.size.z * 0.5
+	# Place sculpted outcrops cleanly OUTSIDE the playable rim (seated deep into the mountain skirt so none ever float!)
+	var map_r := maxf(map_aabb.size.x, map_aabb.size.z) * 0.5
 	var rock_mesh := _make_jagged_rock_mesh()
 
-	for i in range(24):
-		var ang := (float(i) / 24.0) * TAU + 0.13
-		var jitter := sin(float(i) * 4.7) * 0.14
-		var rx := (half_x * (1.02 + absf(jitter))) * cos(ang)
-		var rz := (half_z * (1.02 + absf(jitter))) * sin(ang)
+	for i in range(20):
+		var ang := (float(i) / 20.0) * TAU + 0.17
+		var dist := map_r * (1.22 + fmod(float(i) * 0.13, 0.18))
+		var rx := dist * cos(ang)
+		var rz := dist * sin(ang)
 		var rock := MeshInstance3D.new()
 		rock.mesh = rock_mesh
 		rock.material_override = mat
 		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var sx := 6.0 + fmod(float(i) * 3.7, 8.0)
-		var sy := 5.0 + fmod(float(i) * 5.3, 13.0)
-		var sz := 5.5 + fmod(float(i) * 2.9, 7.0)
+		var sx := 9.0 + fmod(float(i) * 3.7, 9.0)
+		var sy := 14.0 + fmod(float(i) * 5.3, 18.0)
+		var sz := 8.5 + fmod(float(i) * 2.9, 8.0)
 		rock.scale = Vector3(sx, sy, sz)
-		rock.rotation = Vector3(sin(float(i)) * 0.12, ang + float(i) * 0.7, cos(float(i)) * 0.1)
-		rock.position = Vector3(center.x + rx, rim_y - sy * 0.25, center.z + rz)
+		rock.rotation = Vector3(sin(float(i)) * 0.08, ang + float(i) * 0.7, cos(float(i)) * 0.08)
+		# Seat deeply below rim_y so base is anchored in the mountain slope, never floating!
+		rock.position = Vector3(center.x + rx, rim_y - sy * 0.45, center.z + rz)
 		parent.add_child(rock)
 
 
@@ -214,10 +215,10 @@ static func _make_jagged_rock_mesh() -> ArrayMesh:
 
 	for i in range(sides):
 		var a := (float(i) / float(sides)) * TAU
-		var r1 := 0.85 + 0.25 * sin(float(i) * 2.3)
-		var r2 := 0.58 + 0.22 * cos(float(i) * 3.1)
+		var r1 := 0.95 + 0.25 * sin(float(i) * 2.3)
+		var r2 := 0.62 + 0.22 * cos(float(i) * 3.1)
 		var h2 := 0.55 + 0.18 * sin(float(i) * 1.9)
-		base_pts.append(Vector3(cos(a) * r1, -0.4, sin(a) * r1))
+		base_pts.append(Vector3(cos(a) * r1, -0.8, sin(a) * r1))
 		mid_pts.append(Vector3(cos(a + 0.18) * r2, h2, sin(a + 0.18) * r2))
 
 	for i in range(sides):
@@ -240,28 +241,26 @@ static func _make_jagged_rock_mesh() -> ArrayMesh:
 
 static func _spawn_oasis_palms(parent: Node3D, center: Vector3, map_aabb: AABB, rim_y: float) -> void:
 	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.46, 0.34, 0.22)
-	trunk_mat.roughness = 0.92
+	trunk_mat.albedo_color = Color(0.42, 0.30, 0.19)
+	trunk_mat.roughness = 0.94
 
 	var frond_mat := StandardMaterial3D.new()
-	frond_mat.albedo_color = Color(0.24, 0.46, 0.18)
-	frond_mat.roughness = 0.72
+	frond_mat.albedo_color = Color(0.22, 0.44, 0.16)
+	frond_mat.roughness = 0.78
 	frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var half_x := map_aabb.size.x * 0.48
-	var half_z := map_aabb.size.z * 0.48
+	var map_r := maxf(map_aabb.size.x, map_aabb.size.z) * 0.5
 
-	# Place 10 desert palms around the sunlit canyon rim (purely scenic, leaning slightly over the oasis!)
+	# Place 10 desert palms rooted outside the canyon rim with fronds peeking over the ridge
 	for i in range(10):
 		var ang := (float(i) / 10.0) * TAU + 0.35
-		var dist_mult := 1.03 + fmod(float(i) * 0.17, 0.14)
-		var px := center.x + cos(ang) * half_x * dist_mult
-		var pz := center.z + sin(ang) * half_z * dist_mult
-		var h := 6.5 + fmod(float(i) * 2.1, 4.5)
+		var dist := map_r * (1.12 + fmod(float(i) * 0.11, 0.12))
+		var px := center.x + cos(ang) * dist
+		var pz := center.z + sin(ang) * dist
+		var h := 8.0 + fmod(float(i) * 2.1, 4.5)
 
 		var palm := _build_palm_tree(h, trunk_mat, frond_mat)
-		palm.position = Vector3(px, rim_y - 0.8, pz)
-		# Lean gracefully inward toward the oasis pool!
+		palm.position = Vector3(px, rim_y - 2.2, pz)
 		palm.look_at_from_position(palm.position, Vector3(center.x, rim_y, center.z), Vector3.UP)
 		parent.add_child(palm)
 
