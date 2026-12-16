@@ -12,6 +12,7 @@ var max_mana: float = 100.0
 var ammo: int = 150
 var grenades: int = 5
 var is_ads: bool = false
+var scope_alpha: float = 0.0
 var weapon_label: String = "LIGHTSABER"
 var saber_active: bool = true
 var force_speed_active: bool = false
@@ -42,7 +43,8 @@ func update_stats(
 	p_ammo: int = 150,
 	p_weapon_label: String = "LIGHTSABER",
 	p_grenades: int = 5,
-	p_is_ads: bool = false
+	p_is_ads: bool = false,
+	p_scope_alpha: float = 0.0
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -57,6 +59,7 @@ func update_stats(
 	weapon_label = p_weapon_label
 	grenades = p_grenades
 	is_ads = p_is_ads
+	scope_alpha = p_scope_alpha
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -79,20 +82,62 @@ func _on_draw_hud() -> void:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.01, 0.14, 0.22, 0.45), false, 28.0)
 
 	# =========================================================================
-	# 1. CENTER CROSSHAIR (tightens to a crisp precision dot when Aiming Down Sights!)
+	# 0b. IMPERIAL E-11 2X OPTICAL SCOPE OVERLAY (when scoped with E-11 Rifle!)
 	# =========================================================================
 	var c := vp * 0.5
-	if is_ads:
-		draw_layer.draw_circle(c, 2.2, Color(1.0, 0.32, 0.22, 0.95))
-	else:
-		var gap := 6.0
-		var tick := 8.0
-		var xcol := Color(0.75, 0.95, 1.0, 0.72)
-		draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.5, true)
-		draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.5, true)
-		draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.5, true)
-		draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
-		draw_layer.draw_circle(c, 1.5, cyan)
+	if scope_alpha > 0.01:
+		var sa := scope_alpha
+		var sr := minf(vp.x, vp.y) * 0.41
+		# Subtle tactical cyan-amber optic glass tint inside the lens
+		draw_layer.draw_circle(c, sr, Color(0.06, 0.16, 0.20, 0.14 * sa))
+		# Dark circular scope tube mask around the lens (drawn as thick outer ring + side panels)
+		var outer_w := maxf(vp.x, vp.y) * 0.85
+		draw_layer.draw_arc(c, sr + outer_w * 0.5, 0.0, TAU, 96, Color(0.01, 0.015, 0.02, 0.95 * sa), outer_w, true)
+		# Crisp metallic scope tube bezel rings
+		draw_layer.draw_arc(c, sr, 0.0, TAU, 96, Color(0.14, 0.18, 0.22, 0.98 * sa), 10.0, true)
+		draw_layer.draw_arc(c, sr - 6.0, 0.0, TAU, 96, Color(0.28, 0.76, 0.94, 0.42 * sa), 1.8, true)
+		# Subtle curved glass highlight at upper-left of lens
+		draw_layer.draw_arc(c, sr - 14.0, deg_to_rad(205.0), deg_to_rad(265.0), 28, Color(0.82, 0.96, 1.0, 0.22 * sa), 3.0, true)
+
+		# Imperial rangefinder hairlines + mil-dot ticks
+		var line_col := Color(0.25, 0.82, 0.96, 0.62 * sa)
+		var hot_col := Color(1.0, 0.26, 0.16, 0.95 * sa)
+		draw_layer.draw_line(c + Vector2(-sr + 10.0, 0.0), c + Vector2(-14.0, 0.0), line_col, 1.4, true)
+		draw_layer.draw_line(c + Vector2(14.0, 0.0), c + Vector2(sr - 10.0, 0.0), line_col, 1.4, true)
+		draw_layer.draw_line(c + Vector2(0.0, -sr + 10.0), c + Vector2(0.0, -14.0), line_col, 1.4, true)
+		draw_layer.draw_line(c + Vector2(0.0, 14.0), c + Vector2(0.0, sr - 10.0), line_col, 1.4, true)
+		for step in [1, 2, 3]:
+			var off := float(step) * (sr * 0.22)
+			var tw := 7.0 if step == 1 else 5.0
+			draw_layer.draw_line(c + Vector2(-off, -tw), c + Vector2(-off, tw), line_col, 1.2, true)
+			draw_layer.draw_line(c + Vector2(off, -tw), c + Vector2(off, tw), line_col, 1.2, true)
+			draw_layer.draw_line(c + Vector2(-tw, off), c + Vector2(tw, off), line_col, 1.2, true)
+		# Imperial glowing red-orange center targeting bracket + pinpoint dot
+		draw_layer.draw_arc(c, 12.0, deg_to_rad(20.0), deg_to_rad(70.0), 10, hot_col, 1.8, true)
+		draw_layer.draw_arc(c, 12.0, deg_to_rad(110.0), deg_to_rad(160.0), 10, hot_col, 1.8, true)
+		draw_layer.draw_arc(c, 12.0, deg_to_rad(200.0), deg_to_rad(250.0), 10, hot_col, 1.8, true)
+		draw_layer.draw_arc(c, 12.0, deg_to_rad(290.0), deg_to_rad(340.0), 10, hot_col, 1.8, true)
+		draw_layer.draw_circle(c, 2.4, hot_col)
+		# 2.0X OPTIC badge inside lower lens
+		var opt_txt := "E-11 OPTIC  //  2.0X"
+		var ow := font.get_string_size(opt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_layer.draw_string(font, c + Vector2(-ow * 0.5, sr - 28.0), opt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.38, 0.90, 1.0, 0.85 * sa))
+
+	# =========================================================================
+	# 1. CENTER CROSSHAIR (tightens to a crisp precision dot when Aiming Down Sights!)
+	# =========================================================================
+	if scope_alpha <= 0.1:
+		if is_ads:
+			draw_layer.draw_circle(c, 2.2, Color(1.0, 0.32, 0.22, 0.95))
+		else:
+			var gap := 6.0
+			var tick := 8.0
+			var xcol := Color(0.75, 0.95, 1.0, 0.72)
+			draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.5, true)
+			draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.5, true)
+			draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.5, true)
+			draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
+			draw_layer.draw_circle(c, 1.5, cyan)
 
 	# =========================================================================
 	# 2. TOP CENTER BRACKET & JEDI CREST

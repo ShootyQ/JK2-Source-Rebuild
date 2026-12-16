@@ -190,7 +190,7 @@ func _setup_first_person_blasters() -> void:
 	_fp_blaster_base[2] = b_root.transform
 	_fp_blaster_ads[2] = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.105, -0.33))
 
-	# Slot 3: Stormtrooper E-11 Rifle (hip-fire bottom-right + centered ADS sight line!)
+	# Slot 3: Stormtrooper E-11 Rifle (hip-fire bottom-right + centered 2x scope eye alignment!)
 	var rifle := BlasterVisual.build_blaster("rifle")
 	var r_root: Node3D = rifle["root"]
 	r_root.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(1.5), deg_to_rad(2.5), 0.0)), Vector3(0.26, -0.22, -0.48))
@@ -198,7 +198,7 @@ func _setup_first_person_blasters() -> void:
 	head.add_child(r_root)
 	_fp_blasters[3] = rifle
 	_fp_blaster_base[3] = r_root.transform
-	_fp_blaster_ads[3] = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.118, -0.35))
+	_fp_blaster_ads[3] = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.088, -0.24))
 
 
 func _setup_character_model() -> void:
@@ -662,9 +662,9 @@ func _physics_process(delta: float) -> void:
 		elif not is_submerged and _underwater_player.playing:
 			_underwater_player.stop()
 
-	var ads_fov := 56.0 if current_weapon == 3 else 64.0
+	var ads_fov := 42.0 if current_weapon == 3 else 62.0
 	var target_fov := ads_fov if is_ads else (96.0 if speed_boost else (78.0 if is_submerged else 84.0))
-	camera.fov = lerpf(camera.fov, target_fov, delta * 10.0)
+	camera.fov = lerpf(camera.fov, target_fov, delta * 11.0)
 
 	move_and_slide()
 	_update_third_person_idle_orbit(delta, input_dir)
@@ -819,6 +819,9 @@ func _update_fp_saber_swing(delta: float) -> void:
 			saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
 	elif _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 		var b_root: Node3D = _fp_blasters[current_weapon]["root"]
+		# On E-11 Rifle (slot 3), seamlessly hide solid scope cap once zoomed into the 2x optic!
+		var scope_engaged := (current_weapon == 3) and (_ads_blend > 0.72) and not show_body
+		b_root.visible = (not show_body) and (not scope_engaged)
 		var hip_xf: Transform3D = _fp_blaster_base[current_weapon]
 		var ads_xf: Transform3D = _fp_blaster_ads.get(current_weapon, hip_xf)
 		var base_xf := hip_xf.interpolate_with(ads_xf, _ads_blend)
@@ -1035,9 +1038,10 @@ func _sync_anim(anim_name: String, speed: float) -> void:
 func _update_hud(speed_boost: bool) -> void:
 	if jk_hud and jk_hud.has_method("update_stats"):
 		var weapon_label := "LIGHTSABER" if current_weapon == 1 else ("BRYAR PISTOL" if current_weapon == 2 else "E-11 RIFLE")
+		var scope_alpha := clampf((_ads_blend - 0.65) / 0.35, 0.0, 1.0) if (current_weapon == 3 and not is_third_person) else 0.0
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
-			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads
+			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads, scope_alpha
 		)
 
