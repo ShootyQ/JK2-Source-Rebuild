@@ -22,6 +22,8 @@ uniform float strata_scale : hint_range(0.05, 2.0) = 0.28;
 uniform float strata_strength : hint_range(0.0, 1.0) = 0.48;
 uniform float sand_slope_blend : hint_range(0.0, 1.0) = 0.72;
 uniform float normal_strength : hint_range(0.0, 1.5) = 0.65;
+uniform bool shore_bank = false;
+uniform bool shore_stone = false;
 uniform bool paved_ledges = false;
 uniform float water_level_y = -999.0;
 uniform float wetness_height : hint_range(0.2, 4.0) = 1.6;
@@ -155,6 +157,31 @@ void fragment() {
 	float shore_wet = 1.0 - smoothstep(-0.08, 0.18 + wave_lap, above_water);
 	float damp_band = (1.0 - smoothstep(0.05, 0.85, above_water)) * smoothstep(-0.2, 0.02, above_water);
 
+	// A flat shelf can extend metres inland at the same height as the water.
+	// Banks carry distance in UV.x. On rounded rocks follow the vertical contour.
+	vec3 bounce = vec3(0.0);
+	float film = 0.0;
+	if (shore_bank || shore_stone) {
+		float reach = shore_bank ? UV.x : above_water * 3.2;
+		vec2 p = v_world_pos.xz;
+		float grain = value_noise(p * 7.0) - 0.5;
+		float wash = reach - wave_lap * 1.6 + grain * 0.11 + (micro_n - 0.5) * 0.26;
+		shore_wet = 1.0 - smoothstep(0.06, 0.48, wash);
+		damp_band = smoothstep(-0.10, 0.22, wash) * (1.0 - smoothstep(0.34, 1.08, wash));
+		film = shore_wet * smoothstep(-0.16, 0.02, above_water);
+
+		// Soft moving ribbons of pool light reflected onto nearby stone.
+		vec2 q = p * 4.3 + vec2(2.7, -4.1) * above_water;
+		float a = sin(q.x + sin(q.y + TIME * 0.82) - TIME * 0.67);
+		float b = cos(q.y + cos(q.x - TIME * 0.6) + TIME * 0.72);
+		float ribbon = 1.0 - smoothstep(0.0, 0.38, abs(a + b));
+		float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		float near_pool = (1.0 - smoothstep(0.08, 0.80, reach)) * smoothstep(-0.18, 0.0, above_water);
+		float fade = 1.0 - smoothstep(9.0, 26.0, length(VERTEX));
+		bounce = vec3(0.09, 0.24, 0.25) * near_pool * (0.16 + 0.52 * ribbon * fade);
+		bounce += vec3(0.23, 0.38, 0.44) * film * grazing;
+	}
+
 	float paving = 0.0;
 	float polish = 0.0;
 	vec2 tilt = vec2(0.0);
@@ -194,9 +221,9 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	EMISSION = col * 0.05;
+	EMISSION = col * 0.05 + bounce;
 	METALLIC = 0.0;
 	// Worn slab faces catch grazing light while sandy joints remain matte.
-	SPECULAR = mix(0.05, 0.22, shore_wet) + 0.16 * paving * polish;
-	ROUGHNESS = mix(0.95, 0.52, shore_wet * 0.8) - 0.27 * paving * polish;
+	SPECULAR = mix(0.05, 0.22, shore_wet) + 0.16 * paving * polish + 0.13 * film;
+	ROUGHNESS = mix(0.95, 0.52, shore_wet * 0.8) - 0.27 * paving * polish - 0.24 * film;
 }

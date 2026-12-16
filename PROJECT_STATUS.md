@@ -53,6 +53,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Shared current detail for imported water and Test Cavern, with rounded and uneven banks along the lower oasis and cavern stream
 - [x] Phase 1 cinematic water with distance filtering, depth tint, simulated reflections and shoreline foam
 - [x] Phase 2 sandstone walkways with worn edges and light-responsive relief on raised ledges
+- [x] Phase 3 shoreline shading with wet edges, simulated reflected light and river pebbles
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
 - [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
@@ -90,6 +91,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-16 — Water meets stone (Codex)
+* [Phase 3 changes and test steps](updates/2026-12-16_codex_wet_shore.md)
+* Wet sand follows the curved bank and river stones catch moving pool light.
+* Check the lower pool at walking height on the local Canyon Oasis conversion.
 
 ### 2026-12-16 — Sandstone walkways (Codex)
 * [Phase 2 changes and test steps](updates/2026-12-16_codex_sandstone.md)

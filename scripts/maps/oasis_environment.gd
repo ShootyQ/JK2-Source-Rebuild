@@ -337,13 +337,14 @@ static func dress_shoreline(
 
 	# 1. Irregular, gently SLOPED sandy beach bank that dips smoothly UNDER the transparent water!
 	# Completely hides the straight 1997 rectangular cutout and gives the water an organic curved shoreline!
-	var bank_mat: Material = _make_mountain_mat(
+	var bank_mat := _make_mountain_mat(
 		rock_shader,
 		Color(0.84, 0.70, 0.50),
 		Color(0.46, 0.34, 0.22),
 		Color(0.92, 0.80, 0.60),
 		0.36, 0.24, surface_y
 	)
+	bank_mat.set_shader_parameter("shore_bank", true)
 	var bank_mesh := build_sloped_bank(min_xz, max_xz, surface_y)
 	var bank_inst := MeshInstance3D.new()
 	bank_inst.name = "SlopedSandyBank"
@@ -353,13 +354,14 @@ static func dress_shoreline(
 	shore_root.add_child(bank_inst)
 
 	# 2. Warm weathered desert sandstone river-boulders & low flush flagstones
-	var boulder_mat: Material = _make_mountain_mat(
+	var boulder_mat := _make_mountain_mat(
 		rock_shader,
 		Color(0.74, 0.54, 0.36),
 		Color(0.34, 0.20, 0.12),
 		Color(0.86, 0.70, 0.48),
-		0.45, 0.55, surface_y + 0.08
+		0.45, 0.55, surface_y
 	)
+	boulder_mat.set_shader_parameter("shore_stone", true)
 	var flagstone_mat: Material = _make_mountain_mat(
 		rock_shader,
 		Color(0.80, 0.66, 0.48),
@@ -391,6 +393,9 @@ static func dress_shoreline(
 	var cz := (min_xz.y + max_xz.y) * 0.5
 	var sx_len := max_xz.x - min_xz.x
 	var sz_len := max_xz.y - min_xz.y
+	var pebbles: Array[Transform3D] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(min_xz)
 	var edge_pts := _sample_pool_perimeter(min_xz, max_xz, 1.45)
 
 	for idx in range(edge_pts.size()):
@@ -399,6 +404,16 @@ static func dress_shoreline(
 		var out_dir: Vector3 = pt_info["out"]
 		var seed_f := float(idx) * 2.13 + pt.x * 0.53 + pt.z * 0.71
 		var cluster_val := sin(seed_f * 1.15) * 0.5 + 0.5
+
+		# Scatter small groups in gaps between the big boulders.
+		if cluster_val < 0.40:
+			var along := out_dir.cross(Vector3.UP)
+			for j in range(rng.randi_range(4, 9)):
+				var radius := rng.randf_range(0.04, 0.14)
+				var pos := pt + along * rng.randf_range(-0.5, 0.5) + out_dir * rng.randf_range(0.05, 0.46)
+				pos.y = surface_y + 0.032
+				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+				pebbles.append(Transform3D(basis.scaled_local(Vector3(1.2, 0.54, 0.85) * radius), pos))
 
 		# Low river stones nestled along the curving wet bank (kept low <= 0.24m so you walk right over them!)
 		if cluster_val > 0.30:
@@ -439,6 +454,20 @@ static func dress_shoreline(
 			plant.rotation.y = seed_f * 2.1
 			plant.position = Vector3(pt.x, surface_y - 0.01, pt.z) + out_dir * 0.38
 			shore_root.add_child(plant)
+
+	if not pebbles.is_empty():
+		var gravel := MultiMesh.new()
+		gravel.transform_format = MultiMesh.TRANSFORM_3D
+		gravel.mesh = rock_mesh_a
+		gravel.instance_count = pebbles.size()
+		for i in pebbles.size():
+			gravel.set_instance_transform(i, pebbles[i])
+		var scatter := MultiMeshInstance3D.new()
+		scatter.name = "RiverPebbles"
+		scatter.multimesh = gravel
+		scatter.material_override = boulder_mat
+		scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shore_root.add_child(scatter)
 
 	# 3. Gentle floating sunlit golden oasis dust motes / fireflies hovering over the water & basin!
 	var motes := CPUParticles3D.new()
@@ -523,10 +552,17 @@ static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float
 		var overlap := 1.42 + 0.24 * sin(p.x * 1.31 + p.z * 1.1)
 		var edge: Vector3 = p + outward * sample["inset"]
 		var rim := edge + outward * overlap
+		# Signed distance in metres from the curved waterline, positive inland.
+		var inset: float = sample["inset"]
+		st.set_uv(Vector2(inset + overlap + 0.5, 0.0))
 		st.add_vertex(rim + outward * 0.5 + Vector3.UP * (height - 0.12))
+		st.set_uv(Vector2(inset + overlap, 0.0))
 		st.add_vertex(rim + Vector3.UP * height)
+		st.set_uv(Vector2(inset, 0.0))
 		st.add_vertex(edge + Vector3.UP * height)
+		st.set_uv(Vector2(0.0, 0.0))
 		st.add_vertex(p + Vector3.UP * 0.035)
+		st.set_uv(Vector2(-toe, 0.0))
 		st.add_vertex(p - outward * toe - Vector3.UP * 0.85)
 
 	for i in range(samples.size()):
