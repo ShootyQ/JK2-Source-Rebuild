@@ -9,7 +9,8 @@ var shields: float = 100.0
 var max_shields: float = 100.0
 var mana: float = 100.0
 var max_mana: float = 100.0
-var ammo: int = 46
+var ammo: int = 150
+var weapon_label: String = "LIGHTSABER"
 var saber_active: bool = true
 var force_speed_active: bool = false
 var is_third_person: bool = false
@@ -35,7 +36,9 @@ func update_stats(
 	p_third_person: bool,
 	p_map_title: String = "",
 	p_in_water: bool = false,
-	p_submerged: bool = false
+	p_submerged: bool = false,
+	p_ammo: int = 150,
+	p_weapon_label: String = "LIGHTSABER"
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -46,6 +49,8 @@ func update_stats(
 	is_third_person = p_third_person
 	is_in_water = p_in_water
 	is_submerged = p_submerged
+	ammo = p_ammo
+	weapon_label = p_weapon_label
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -97,7 +102,7 @@ func _on_draw_hud() -> void:
 
 	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "F1/V: %s CAM  |  LMB: SLASH  |  RMB/Q: SABER  |  SHIFT: SPEED" % cam_tag
+	var hint := "1: SABER  2: BRYAR  3: E-11  |  F1/V: %s  |  LMB: FIRE" % cam_tag
 	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
 
@@ -177,9 +182,10 @@ func _on_draw_hud() -> void:
 	draw_layer.draw_string(font, br + Vector2(-24, 4), ammo_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ammo_col)
 	draw_layer.draw_string(font, br + Vector2(-22, 23), "F:%03d" % int(mana), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, mana_col)
 
-	# Sleek left-extending Force status bar
+	# Sleek left-extending Weapon + Force status bar
 	var rx := br.x - r_dial - 122.0
 	var ry := br.y + 12.0
+	draw_layer.draw_string(font, Vector2(rx, ry - 18), weapon_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ammo_col)
 	var force_label := "FORCE SPEED" if force_speed_active else "FORCE READY"
 	draw_layer.draw_string(font, Vector2(rx, ry - 4), force_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mana_col)
 	draw_layer.draw_rect(Rect2(rx, ry + 4, 108, 8), Color(0.06, 0.10, 0.15, 0.75))

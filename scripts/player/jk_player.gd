@@ -2,6 +2,8 @@ extends CharacterBody3D
 
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
+const BlasterVisual := preload("res://scripts/weapons/blaster_visual.gd")
+const BlasterBolt := preload("res://scripts/weapons/blaster_bolt.gd")
 const SHARED_ANIM_SOURCE_PATH := "res://assets/models/characters/carlson_model.glb"
 
 const CHARACTER_PROFILES := {
@@ -47,6 +49,9 @@ const CHARACTER_PROFILES := {
 var health: float = 100.0
 var shields: float = 100.0
 var force_mana: float = 100.0
+var ammo: int = 150
+# Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
+var current_weapon: int = 1
 # Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
 var is_third_person: bool = true
 var saber_active: bool = true
@@ -57,7 +62,7 @@ var _water_surface_y: float = -9999.0
 var is_in_water: bool = false
 var is_submerged: bool = false
 
-# Character model & animation state
+# Character model, weapons & animation state
 var _char_rig: Node3D
 var _anim_player: AnimationPlayer
 var _skeleton: Skeleton3D
@@ -69,10 +74,16 @@ var _tp_saber_root: Node3D
 var _tp_blade_pivot: Node3D
 var _tp_aura: MeshInstance3D
 var _tp_light: OmniLight3D
+var _fp_blasters: Dictionary = {} # 2 -> dict, 3 -> dict
+var _tp_blasters: Dictionary = {} # 2 -> dict, 3 -> dict
+var _fp_blaster_base: Dictionary = {} # 2 -> Transform3D, 3 -> Transform3D
 var _blade_extend: float = 1.0
 var _current_anim: String = ""
 var _attack_timer: float = 0.0
 var _swing_combo: int = 0
+var _fire_cooldown: float = 0.0
+var _recoil_kick: float = 0.0
+var _flash_timer: float = 0.0
 var _fp_saber_base_transform: Transform3D
 var _sway_offset: Vector2 = Vector2.ZERO
 var _bob_time: float = 0.0
@@ -107,6 +118,7 @@ func _ready() -> void:
 	spring_arm.add_excluded_object(get_rid())
 	_setup_audio()
 	_setup_first_person_saber()
+	_setup_first_person_blasters()
 	_setup_character_model()
 	if is_multiplayer_authority():
 		camera.current = true
@@ -151,6 +163,26 @@ func _setup_first_person_saber() -> void:
 	_fp_blade_pivot = parts["blade_pivot"]
 	_fp_aura = parts["aura"]
 	_fp_light = parts["light"]
+
+
+func _setup_first_person_blasters() -> void:
+	# Slot 2: Bryar Pistol (sleek bottom-right FPS pistol framing)
+	var bryar := BlasterVisual.build_blaster("bryar")
+	var b_root: Node3D = bryar["root"]
+	b_root.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(2.0), deg_to_rad(2.0), 0.0)), Vector3(0.24, -0.20, -0.44))
+	b_root.visible = false
+	head.add_child(b_root)
+	_fp_blasters[2] = bryar
+	_fp_blaster_base[2] = b_root.transform
+
+	# Slot 3: Stormtrooper E-11 Rifle (classic carbine FPS framing)
+	var rifle := BlasterVisual.build_blaster("rifle")
+	var r_root: Node3D = rifle["root"]
+	r_root.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(1.5), deg_to_rad(2.5), 0.0)), Vector3(0.26, -0.22, -0.48))
+	r_root.visible = false
+	head.add_child(r_root)
+	_fp_blasters[3] = rifle
+	_fp_blaster_base[3] = r_root.transform
 
 
 func _setup_character_model() -> void:
@@ -313,6 +345,17 @@ func _attach_third_person_saber() -> void:
 	_tp_aura = parts["aura"]
 	_tp_light = parts["light"]
 
+	# Also attach 3rd-person Bryar Pistol & E-11 Rifle to RightHand for multiplayer & 3rd-person
+	for slot in [2, 3]:
+		var wid := "bryar" if slot == 2 else "rifle"
+		var b_parts := BlasterVisual.build_blaster(wid)
+		var b_root: Node3D = b_parts["root"]
+		b_root.position = Vector3(0.0, 0.11, -0.04)
+		b_root.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		b_root.visible = false
+		attach.add_child(b_root)
+		_tp_blasters[slot] = b_parts
+
 
 func _resolve_anim_name(anim_name: String) -> String:
 	if _anim_player == null:
@@ -458,18 +501,37 @@ func _unhandled_input(event: InputEvent) -> void:
 		is_third_person = not is_third_person
 		_apply_camera_mode()
 
-	# Left-Click: swing saber (or ignite if retracted)
-	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if not saber_active:
-			saber_active = true
-			_sync_saber.rpc(saber_active)
-		elif _attack_timer <= 0.0:
-			_swing_combo = (_swing_combo + 1) % 2
-			_sync_saber_swing.rpc(_swing_combo)
+	# 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_1:
+			_select_weapon(1)
+		elif kc == KEY_2:
+			_select_weapon(2)
+		elif kc == KEY_3:
+			_select_weapon(3)
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mb := (event as InputEventMouseButton).button_index
+		if mb == MOUSE_BUTTON_WHEEL_UP:
+			_select_weapon(3 if current_weapon == 1 else current_weapon - 1)
+		elif mb == MOUSE_BUTTON_WHEEL_DOWN:
+			_select_weapon(1 if current_weapon == 3 else current_weapon + 1)
 
-	# Right-Click or Q: toggle lightsaber ignition on/off
+	# Left-Click: swing saber (slot 1) or fire blaster (slots 2 & 3)
+	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if current_weapon == 1:
+			if not saber_active:
+				saber_active = true
+				_sync_saber.rpc(saber_active)
+			elif _attack_timer <= 0.0:
+				_swing_combo = (_swing_combo + 1) % 2
+				_sync_saber_swing.rpc(_swing_combo)
+		else:
+			_try_fire_blaster()
+
+	# Right-Click or Q: toggle lightsaber ignition on/off (when holding saber)
 	var toggle_saber := false
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1:
 		if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
 			toggle_saber = true
 		elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_Q:
@@ -639,13 +701,26 @@ func _update_character_animation(delta: float, speed_boost: bool) -> void:
 
 
 func _update_fp_saber_swing(delta: float) -> void:
-	# 1. Smooth plasma blade ignition / retraction + live hum flicker (both 1st & 3rd person)
-	var target_ext := 1.0 if saber_active else 0.0
+	# 0. Blaster fire cooldown, full-auto E-11 hold-to-fire, recoil & muzzle flash decay
+	if _fire_cooldown > 0.0:
+		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	_recoil_kick = move_toward(_recoil_kick, 0.0, delta * 7.5)
+	if _flash_timer > 0.0:
+		_flash_timer = maxf(0.0, _flash_timer - delta)
+		if _flash_timer <= 0.0:
+			_set_all_muzzle_flashes(false)
+	if is_multiplayer_authority() and current_weapon == 3 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if Input.is_action_pressed("primary_attack") and _fire_cooldown <= 0.0:
+			_try_fire_blaster()
+
+	# 1. Smooth plasma blade ignition / retraction + live hum flicker (only when holding Saber!)
+	var holding_saber := (current_weapon == 1)
+	var target_ext := 1.0 if (holding_saber and saber_active) else 0.0
 	_blade_extend = move_toward(_blade_extend, target_ext, delta * 6.5)
 	_flicker_time += delta
 	var flicker := 1.0 + sin(_flicker_time * 47.0) * 0.04 + sin(_flicker_time * 83.0) * 0.025
 	var show_body := is_third_person or not is_multiplayer_authority()
-	var blade_vis := _blade_extend > 0.01
+	var blade_vis := _blade_extend > 0.01 and holding_saber
 
 	if _fp_blade_pivot != null:
 		_fp_blade_pivot.visible = blade_vis and not show_body
@@ -665,10 +740,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 		_tp_light.visible = blade_vis and show_body
 		_tp_light.light_energy = 1.10 * _blade_extend * flicker
 
-	if saber_pivot == null:
-		return
-
-	# 2. First-person weapon sway, idle breathing, walk/run figure-8 bob, and diagonal slash arcs
+	# 2. Shared 1st-person weapon sway, idle breathing, walk/run figure-8 bob, and strafe tilt
 	_sway_offset = _sway_offset.lerp(Vector2.ZERO, clampf(delta * 9.0, 0.0, 1.0))
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
@@ -679,42 +751,146 @@ func _update_fp_saber_swing(delta: float) -> void:
 		var bob_freq := clampf(horiz_speed * 1.15, 6.0, 15.0)
 		_bob_time += delta * bob_freq
 		var bob_amp := clampf(horiz_speed / 12.0, 0.25, 1.0)
-		bob_offset.x = cos(_bob_time * 0.5) * 0.018 * bob_amp
-		bob_offset.y = absf(sin(_bob_time * 0.5)) * -0.022 * bob_amp
-		sway_rot.z = cos(_bob_time * 0.5) * deg_to_rad(2.2) * bob_amp
+		bob_offset.x = cos(_bob_time * 0.5) * 0.014 * bob_amp
+		bob_offset.y = absf(sin(_bob_time * 0.5)) * -0.018 * bob_amp
+		sway_rot.z = cos(_bob_time * 0.5) * deg_to_rad(1.8) * bob_amp
 	else:
-		# Subtle Jedi idle breathing / water float
 		_bob_time += delta * 1.8
-		bob_offset.y = sin(_bob_time) * 0.006
-		bob_offset.x = cos(_bob_time * 0.5) * 0.004
+		bob_offset.y = sin(_bob_time) * 0.0045
+		bob_offset.x = cos(_bob_time * 0.5) * 0.003
 
-	# Slight strafe tilt for responsive FPS feel
 	var local_vel := transform.basis.inverse() * velocity
-	sway_rot.z += clampf(-local_vel.x * 0.009, -0.08, 0.08)
-	sway_rot.y += _sway_offset.x * 2.2
-	sway_rot.x += _sway_offset.y * 1.8
+	sway_rot.z += clampf(-local_vel.x * 0.008, -0.07, 0.07)
+	sway_rot.y += _sway_offset.x * 1.8
+	sway_rot.x += _sway_offset.y * 1.5
 
-	var rest := _fp_saber_base_transform
-	rest.origin += Vector3(_sway_offset.x + bob_offset.x, _sway_offset.y + bob_offset.y, 0.0)
-	rest.basis = rest.basis * Basis.from_euler(sway_rot)
+	# Animate active 1st-person weapon (Saber vs. Bryar/E-11 Blaster with recoil kickback!)
+	if current_weapon == 1 and saber_pivot != null:
+		var rest := _fp_saber_base_transform
+		rest.origin += Vector3(_sway_offset.x + bob_offset.x, _sway_offset.y + bob_offset.y, 0.0)
+		rest.basis = rest.basis * Basis.from_euler(sway_rot)
 
-	if _attack_timer > 0.0:
-		var t := clampf(1.0 - (_attack_timer / 0.55), 0.0, 1.0)
-		# Real elbow-anchored swing: elbow stays permanently off-screen bottom-right while
-		# the hand & lightsaber blade whip cleanly across the crosshair!
-		var swing_arc := sin(pow(t, 0.72) * PI)
-		var elbow := Vector3(0.58, -0.38, -0.24)
-		var slash_rot: Basis
-		if _swing_combo == 0:
-			# Right-to-left diagonal Jedi slash across the viewport
-			slash_rot = Basis(Vector3(0.25, 1.0, 0.30).normalized(), deg_to_rad(68.0 * swing_arc))
+		if _attack_timer > 0.0:
+			var t := clampf(1.0 - (_attack_timer / 0.55), 0.0, 1.0)
+			var swing_arc := sin(pow(t, 0.72) * PI)
+			var elbow := Vector3(0.58, -0.38, -0.24)
+			var slash_rot: Basis
+			if _swing_combo == 0:
+				slash_rot = Basis(Vector3(0.25, 1.0, 0.30).normalized(), deg_to_rad(68.0 * swing_arc))
+			else:
+				slash_rot = Basis(Vector3(-0.35, 1.0, -0.25).normalized(), deg_to_rad(56.0 * swing_arc))
+			var target := Transform3D(slash_rot * rest.basis, elbow + slash_rot * (rest.origin - elbow))
+			saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 24.0, 0.0, 1.0))
 		else:
-			# Left-to-right upward backhand slash
-			slash_rot = Basis(Vector3(-0.35, 1.0, -0.25).normalized(), deg_to_rad(56.0 * swing_arc))
-		var target := Transform3D(slash_rot * rest.basis, elbow + slash_rot * (rest.origin - elbow))
-		saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 24.0, 0.0, 1.0))
-	else:
-		saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
+			saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
+	elif _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
+		var b_root: Node3D = _fp_blasters[current_weapon]["root"]
+		var base_xf: Transform3D = _fp_blaster_base[current_weapon]
+		var target_xf := base_xf
+		target_xf.origin += Vector3(
+			_sway_offset.x * 0.7 + bob_offset.x,
+			_sway_offset.y * 0.7 + bob_offset.y + _recoil_kick * 0.012,
+			_recoil_kick * 0.065
+		)
+		var kick_rot := Vector3(deg_to_rad(_recoil_kick * 9.5), 0.0, 0.0)
+		target_xf.basis = target_xf.basis * Basis.from_euler(sway_rot + kick_rot)
+		b_root.transform = b_root.transform.interpolate_with(target_xf, clampf(delta * 18.0, 0.0, 1.0))
+
+
+func _select_weapon(slot: int) -> void:
+	if slot < 1 or slot > 3 or slot == current_weapon:
+		return
+	# Classic Jedi Outcast / Academy feel: Saber -> 3rd-person, Guns -> 1st-person!
+	is_third_person = (slot == 1)
+	_sync_weapon.rpc(slot)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _sync_weapon(slot: int) -> void:
+	current_weapon = clampi(slot, 1, 3)
+	_apply_camera_mode()
+	_apply_saber_state(false)
+
+
+func _try_fire_blaster() -> void:
+	if _fire_cooldown > 0.0 or ammo <= 0:
+		return
+	var is_rifle := (current_weapon == 3)
+	var cost := 2 if is_rifle else 1
+	if ammo < cost:
+		return
+	ammo = maxi(0, ammo - cost)
+	_fire_cooldown = 0.13 if is_rifle else 0.26
+	_recoil_kick = 0.85 if is_rifle else 1.15
+	_idle_timer = 0.0
+
+	# Raycast from center crosshair so blaster bolts converge dead-on your reticle!
+	var cam_origin := camera.global_position
+	var cam_fwd := -camera.global_transform.basis.z
+	var aim_target := cam_origin + cam_fwd * 180.0
+	var space := get_world_3d().direct_space_state
+	if space != null:
+		var query := PhysicsRayQueryParameters3D.create(cam_origin, aim_target)
+		query.exclude = [get_rid()]
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			aim_target = hit["position"]
+
+	# Spawn bolt from active muzzle (1st-person or 3rd-person)
+	var muzzle_pos := cam_origin + cam_fwd * 0.6
+	var dict: Dictionary = _tp_blasters.get(current_weapon, {}) if is_third_person else _fp_blasters.get(current_weapon, {})
+	if dict.has("muzzle"):
+		muzzle_pos = (dict["muzzle"] as Node3D).global_position
+
+	var dir := (aim_target - muzzle_pos).normalized()
+	if is_rifle:
+		# Subtle authentic Stormtrooper E-11 spread
+		dir = (dir + Vector3(randf_range(-0.016, 0.016), randf_range(-0.016, 0.016), randf_range(-0.016, 0.016))).normalized()
+
+	var bolt_col := Color(1.0, 0.14, 0.08) if is_rifle else Color(1.0, 0.28, 0.10)
+	var dmg := 16.0 if is_rifle else 24.0
+	_sync_fire_bolt.rpc(muzzle_pos, dir, 72.0, bolt_col, dmg, current_weapon)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dmg: float, weapon_slot: int) -> void:
+	var bolt := BlasterBolt.new()
+	get_tree().current_scene.add_child(bolt)
+	bolt.setup(origin, dir, speed, col, dmg, get_rid())
+
+	# Brief muzzle flash on the firing blaster
+	var show_body := is_third_person or not is_multiplayer_authority()
+	var dict: Dictionary = _tp_blasters.get(weapon_slot, {}) if show_body else _fp_blasters.get(weapon_slot, {})
+	if dict.has("flash"):
+		(dict["flash"] as Node3D).visible = true
+	if dict.has("light"):
+		(dict["light"] as Node3D).visible = true
+	_flash_timer = 0.055
+
+	if is_multiplayer_authority():
+		var wav := "rifle_fire.wav" if weapon_slot == 3 else "bryar_fire.wav"
+		_play_sfx(wav, -3.5, randf_range(0.95, 1.06))
+
+
+func _set_all_muzzle_flashes(vis: bool) -> void:
+	for d in _fp_blasters.values():
+		if d.has("flash"):
+			(d["flash"] as Node3D).visible = vis
+		if d.has("light"):
+			(d["light"] as Node3D).visible = vis
+	for d in _tp_blasters.values():
+		if d.has("flash"):
+			(d["flash"] as Node3D).visible = vis
+		if d.has("light"):
+			(d["light"] as Node3D).visible = vis
+
+
+func take_damage(amount: float) -> void:
+	if shields > 0.0:
+		var absorb := minf(shields, amount * 0.75)
+		shields = maxf(0.0, shields - absorb)
+		amount -= absorb
+	health = maxf(0.0, health - amount)
 
 
 func _apply_camera_mode() -> void:
@@ -723,28 +899,34 @@ func _apply_camera_mode() -> void:
 		spring_arm.spring_length = 3.4 if is_third_person else 0.0
 		spring_arm.position = Vector3(0.35, 0.25, 0.0) if is_third_person else Vector3.ZERO
 
-	# Hide local Carlson model in 1st person so it never clips inside the camera (OpenGL Compatibility safe)
+	# Hide local character model in 1st person so it never clips inside the camera (OpenGL Compatibility safe)
 	if _char_rig != null:
 		_char_rig.visible = show_body
 
 	if body_mesh != null and _char_rig == null:
 		body_mesh.visible = show_body
 
-	# Show 1st-person viewmodel saber only in 1st person; 3rd-person hand saber only in 3rd person / remote
+	# Show only the active weapon in 1st-person or 3rd-person
 	if saber_pivot != null:
-		saber_pivot.visible = not show_body
+		saber_pivot.visible = (current_weapon == 1) and not show_body
 	if _tp_saber_root != null:
-		_tp_saber_root.visible = show_body
+		_tp_saber_root.visible = (current_weapon == 1) and show_body
+	for slot in [2, 3]:
+		if _fp_blasters.has(slot):
+			(_fp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and not show_body
+		if _tp_blasters.has(slot):
+			(_tp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and show_body
 	_apply_saber_state(false)
 
 
 func _apply_saber_state(play_sound: bool = true) -> void:
 	var show_body := is_third_person or not is_multiplayer_authority()
+	var holding_saber := (current_weapon == 1)
 	if saber_blade != null:
 		saber_blade.visible = false
 	if saber_light != null:
 		saber_light.visible = false
-	var blade_vis := _blade_extend > 0.01 or saber_active
+	var blade_vis := holding_saber and (_blade_extend > 0.01 or saber_active)
 	if _fp_blade_pivot != null:
 		_fp_blade_pivot.visible = blade_vis and not show_body
 	if _fp_light != null:
@@ -754,12 +936,12 @@ func _apply_saber_state(play_sound: bool = true) -> void:
 	if _tp_light != null:
 		_tp_light.visible = blade_vis and show_body
 	if is_multiplayer_authority():
-		if play_sound:
+		if play_sound and holding_saber:
 			_play_sfx("saber_on.wav" if saber_active else "saber_off.wav", -3.0, 1.0)
 		if _saber_hum_player != null and _saber_hum_player.stream != null:
-			if saber_active and not _saber_hum_player.playing:
+			if holding_saber and saber_active and not _saber_hum_player.playing:
 				_saber_hum_player.play()
-			elif not saber_active and _saber_hum_player.playing:
+			elif (not holding_saber or not saber_active) and _saber_hum_player.playing:
 				_saber_hum_player.stop()
 
 
@@ -786,9 +968,10 @@ func _sync_anim(anim_name: String, speed: float) -> void:
 
 func _update_hud(speed_boost: bool) -> void:
 	if jk_hud and jk_hud.has_method("update_stats"):
+		var weapon_label := "LIGHTSABER" if current_weapon == 1 else ("BRYAR PISTOL" if current_weapon == 2 else "E-11 RIFLE")
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
-			saber_active, speed_boost, is_third_person,
-			"", is_in_water, is_submerged
+			current_weapon == 1 and saber_active, speed_boost, is_third_person,
+			"", is_in_water, is_submerged, ammo, weapon_label
 		)
 

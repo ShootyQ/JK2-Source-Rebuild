@@ -1,0 +1,78 @@
+extends RefCounted
+
+const BRYAR_PATH := "res://assets/models/weapons/bryar.glb"
+const RIFLE_PATH := "res://assets/models/weapons/stormtrooper.glb"
+
+
+static func build_blaster(weapon_id: String) -> Dictionary:
+	var is_rifle := (weapon_id == "rifle")
+	var model_path := RIFLE_PATH if is_rifle else BRYAR_PATH
+	var muzzle_pos := Vector3(0.0, 0.032, -0.28) if is_rifle else Vector3(0.0, 0.036, -0.21)
+
+	var root := Node3D.new()
+	root.name = "Blaster_%s" % weapon_id
+
+	# Both bryar.glb & stormtrooper.glb have barrel pointing along -X;
+	# rotating -90 deg around Y points the barrel straight forward along Godot's -Z!
+	var model_pivot := Node3D.new()
+	model_pivot.name = "ModelPivot"
+	model_pivot.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	root.add_child(model_pivot)
+
+	if ResourceLoader.exists(model_path):
+		var packed := load(model_path) as PackedScene
+		if packed != null:
+			var inst := packed.instantiate()
+			_disable_shadows_recursive(inst)
+			model_pivot.add_child(inst)
+
+	# Muzzle marker right at barrel tip
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = muzzle_pos
+	root.add_child(muzzle)
+
+	# Muzzle flash glow + dynamic light (briefly lit on each shot!)
+	var flash := MeshInstance3D.new()
+	flash.name = "MuzzleFlash"
+	var fmesh := SphereMesh.new()
+	fmesh.radius = 0.065 if is_rifle else 0.052
+	fmesh.height = fmesh.radius * 2.0
+	fmesh.radial_segments = 10
+	fmesh.rings = 6
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	fmat.albedo_color = Color(1.0, 0.32, 0.16, 0.90)
+	flash.mesh = fmesh
+	flash.material_override = fmat
+	flash.position = muzzle_pos + Vector3(0.0, 0.0, -0.02)
+	flash.visible = false
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flash)
+
+	var light := OmniLight3D.new()
+	light.name = "MuzzleLight"
+	light.position = muzzle_pos + Vector3(0.0, 0.0, -0.05)
+	light.light_color = Color(1.0, 0.25, 0.12, 1.0)
+	light.light_energy = 2.6
+	light.omni_range = 5.5
+	light.shadow_enabled = false
+	light.visible = false
+	root.add_child(light)
+
+	return {
+		"root": root,
+		"muzzle": muzzle,
+		"flash": flash,
+		"light": light,
+	}
+
+
+static func _disable_shadows_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_disable_shadows_recursive(child)
