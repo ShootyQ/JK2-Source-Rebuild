@@ -119,10 +119,12 @@ var _fp_det_light: OmniLight3D
 var _fp_det_base_xf: Transform3D
 var _grenade_charging: bool = false
 var _grenade_charge: float = 0.0
+var _grenade_cook_time: float = 0.0
 var _grenade_impact_mode: bool = false
 var _grenade_raise: float = 0.0
 var _grenade_throw_anim: float = 0.0
 var _grenade_beep_t: float = 0.0
+var _camera_shake: float = 0.0
 
 # Fall / landing audio & subtle camera impact dip
 var _was_on_floor: bool = true
@@ -903,18 +905,29 @@ func _update_fp_saber_swing(delta: float) -> void:
 				_swap_progress = 0.0
 				_swap_state = 0
 
-	# 0b. Blaster fire cooldown, grenade cooldown & OG Hold-G charge-throw state, ADS blend, recoil & muzzle flash decay
+	# 0b. Blaster fire cooldown, grenade cooldown & OG Hold-G charge/over-cook state, camera shake, ADS & recoil
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	if _grenade_cooldown > 0.0:
 		_grenade_cooldown = maxf(0.0, _grenade_cooldown - delta)
+	if _camera_shake > 0.001 and camera != null:
+		camera.h_offset = randf_range(-1.0, 1.0) * _camera_shake * 0.24
+		camera.v_offset = randf_range(-1.0, 1.0) * _camera_shake * 0.24
+		_camera_shake = move_toward(_camera_shake, 0.0, delta * 1.45)
+	elif camera != null:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
 	if _grenade_charging:
+		_grenade_cook_time += delta
 		_grenade_charge = clampf(_grenade_charge + delta * 0.92, 0.0, 1.0)
 		_grenade_raise = move_toward(_grenade_raise, 1.0, delta * 9.5)
 		_grenade_beep_t -= delta
 		if _grenade_beep_t <= 0.0:
-			_grenade_beep_t = lerpf(0.36, 0.14, _grenade_charge)
-			_play_sfx("td_beep.wav", -7.0, lerpf(0.95, 1.38, _grenade_charge))
+			var urgent := _grenade_cook_time > 1.85
+			_grenade_beep_t = 0.11 if urgent else lerpf(0.36, 0.18, _grenade_charge)
+			_play_sfx("td_beep.wav", -4.5 if urgent else -7.0, 1.48 if urgent else lerpf(0.95, 1.32, _grenade_charge))
+		if _grenade_cook_time >= 3.0:
+			_overcook_grenade()
 	elif _grenade_throw_anim > 0.0:
 		_grenade_throw_anim = maxf(0.0, _grenade_throw_anim - delta * 4.2)
 		if _grenade_throw_anim <= 0.0:
@@ -1093,6 +1106,7 @@ func _start_grenade_charge() -> void:
 	is_ads = false
 	_grenade_charging = true
 	_grenade_charge = 0.0
+	_grenade_cook_time = 0.0
 	_grenade_impact_mode = false
 	_grenade_beep_t = 0.30
 	_idle_timer = 0.0
@@ -1101,10 +1115,27 @@ func _start_grenade_charge() -> void:
 	_play_sfx("td_arm.wav", -3.0, 1.0)
 
 
+func _overcook_grenade() -> void:
+	_grenade_charging = false
+	_grenade_charge = 0.0
+	_grenade_cook_time = 0.0
+	_grenade_raise = 0.0
+	_grenade_throw_anim = 0.0
+	if grenades <= 0:
+		return
+	grenades -= 1
+	_grenade_cooldown = 0.90
+	var cam_fwd := -camera.global_transform.basis.z
+	var blast_pos := camera.global_position + cam_fwd * 0.55 + Vector3(0.0, -0.10, 0.0)
+	_sync_throw_grenade.rpc(blast_pos, Vector3.ZERO, false, 0.0)
+
+
 func _release_grenade() -> void:
 	if not _grenade_charging:
 		return
 	_grenade_charging = false
+	var cooked := _grenade_cook_time
+	_grenade_cook_time = 0.0
 	if grenades <= 0:
 		_grenade_charge = 0.0
 		return
@@ -1121,17 +1152,23 @@ func _release_grenade() -> void:
 	var up_arc := lerpf(3.4, 5.8, _grenade_charge)
 	var throw_vel := cam_fwd * throw_spd + Vector3(0.0, up_arc, 0.0) + velocity * 0.30
 	var is_impact := _grenade_impact_mode
+	var rem_fuse := -1.0 if is_impact else clampf(3.0 - cooked, 0.35, 2.65)
 	_grenade_charge = 0.0
-	_sync_throw_grenade.rpc(start_pos, throw_vel, is_impact)
+	_sync_throw_grenade.rpc(start_pos, throw_vel, is_impact, rem_fuse)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bool = false) -> void:
+func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bool = false, fuse_override: float = -1.0) -> void:
 	var det := ThermalDetonator.new()
 	get_tree().current_scene.add_child(det)
-	det.setup(start_pos, throw_vel, get_rid(), impact_mode)
-	if is_multiplayer_authority():
+	det.setup(start_pos, throw_vel, get_rid(), impact_mode, fuse_override)
+	if is_multiplayer_authority() and fuse_override != 0.0:
 		_play_sfx("td_throw.wav", -4.0, randf_range(0.95, 1.08))
+
+
+func add_camera_shake(amount: float) -> void:
+	if is_multiplayer_authority():
+		_camera_shake = clampf(maxf(_camera_shake, amount), 0.0, 1.0)
 
 
 func _try_fire_blaster() -> void:

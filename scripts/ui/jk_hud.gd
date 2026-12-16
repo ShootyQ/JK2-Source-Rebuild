@@ -148,17 +148,22 @@ func _on_draw_hud() -> void:
 			draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
 			draw_layer.draw_circle(c, 1.5, cyan)
 
-	# Thermal Detonator OG throw-power charge bar (hold G to charge, RMB for Impact mode!)
+	# Thermal Detonator OG throw-power charge bar (hold G to charge, RMB for Impact mode; over-cooking blows up!)
 	if grenade_charging:
-		var bw := 160.0
+		var bw := 168.0
 		var bh := 9.0
 		var bx0 := c.x - bw * 0.5
 		var by0 := c.y + 38.0
-		var fill_col := Color(1.0, 0.60, 0.12, 0.96) if grenade_impact_mode else Color(1.0, lerpf(0.62, 0.18, grenade_charge), 0.10, 0.96)
-		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.04, 0.06, 0.09, 0.82))
+		var overcooking := grenade_charge > 0.99
+		var fill_col := Color(1.0, 0.60, 0.12, 0.96) if grenade_impact_mode else Color(1.0, lerpf(0.62, 0.14, grenade_charge), 0.08, 0.96)
+		if overcooking and int(Time.get_ticks_msec() / 90) % 2 == 0:
+			fill_col = Color(1.0, 0.12, 0.06, 1.0)
+		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.04, 0.06, 0.09, 0.84))
 		draw_layer.draw_rect(Rect2(bx0, by0, bw * clampf(grenade_charge, 0.05, 1.0), bh), fill_col)
 		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.95, 0.45, 0.18, 0.72), false, 1.2)
 		var mode_str := "THERMAL DETONATOR  //  IMPACT  [RMB: TIMED]" if grenade_impact_mode else "THERMAL DETONATOR  //  TIMED  [RMB: IMPACT]"
+		if overcooking:
+			mode_str = "!!  DETONATOR OVERCOOKING — THROW NOW!  !!"
 		var mw := font.get_string_size(mode_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		draw_layer.draw_string(font, Vector2(c.x - mw * 0.5, by0 + 22.0), mode_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, fill_col)
 
