@@ -87,9 +87,11 @@ func _ready() -> void:
 
 func _setup_character_model() -> void:
 	if not ResourceLoader.exists(CHARACTER_MODEL_PATH):
+		print("Carlson: model not found at ", CHARACTER_MODEL_PATH)
 		return
 	var packed := load(CHARACTER_MODEL_PATH) as PackedScene
 	if packed == null:
+		print("Carlson: failed to load PackedScene")
 		return
 
 	_char_rig = Node3D.new()
@@ -109,6 +111,7 @@ func _setup_character_model() -> void:
 	_configure_animations()
 	_attach_third_person_saber()
 	_play_anim("Idle_6", 1.0, 0.0)
+	print("Carlson: ready (meshes=%d, anims=%d)" % [_char_meshes.size(), _anim_player.get_animation_list().size() if _anim_player else 0])
 
 
 func _collect_character_nodes(node: Node) -> void:
@@ -135,12 +138,8 @@ func _configure_animations() -> void:
 		"Run_and_Shoot", "Jump_Over_Obstacle_2", "Walk_Left_with_Gun"
 	]
 
-	if not _anim_player.has_animation_library(""):
-		return
-	var orig_lib := _anim_player.get_animation_library("")
-	var lib := orig_lib.duplicate(true) as AnimationLibrary
-	for anim_name in lib.get_animation_list():
-		var anim := lib.get_animation(anim_name)
+	for anim_name in _anim_player.get_animation_list():
+		var anim := _anim_player.get_animation(anim_name)
 		if anim == null:
 			continue
 		if anim_name in loop_names:
@@ -157,12 +156,15 @@ func _configure_animations() -> void:
 				if "Hips" in tpath:
 					var kcount := anim.track_get_key_count(t)
 					if kcount > 0:
-						var base_pos := anim.track_get_key_value(t, 0) as Vector3
+						var v0: Variant = anim.track_get_key_value(t, 0)
+						if not (v0 is Vector3):
+							continue
+						var base_pos: Vector3 = v0
 						for k in range(kcount):
-							var p := anim.track_get_key_value(t, k) as Vector3
-							anim.track_set_key_value(t, k, Vector3(base_pos.x, p.y, base_pos.z))
-	_anim_player.remove_animation_library("")
-	_anim_player.add_animation_library("", lib)
+							var vk: Variant = anim.track_get_key_value(t, k)
+							if vk is Vector3:
+								var p: Vector3 = vk
+								anim.track_set_key_value(t, k, Vector3(base_pos.x, p.y, base_pos.z))
 
 
 func _attach_third_person_saber() -> void:
@@ -524,9 +526,9 @@ func _apply_camera_mode() -> void:
 		spring_arm.spring_length = 3.4 if is_third_person else 0.0
 		spring_arm.position = Vector3(0.35, 0.25, 0.0) if is_third_person else Vector3.ZERO
 
-	# In 1st person, local Carlson model casts shadows only so it never clips inside the camera
-	for m in _char_meshes:
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if show_body else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	# Hide local Carlson model in 1st person so it never clips inside the camera (OpenGL Compatibility safe)
+	if _char_rig != null:
+		_char_rig.visible = show_body
 
 	if body_mesh != null and _char_rig == null:
 		body_mesh.visible = show_body
