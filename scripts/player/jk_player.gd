@@ -6,6 +6,7 @@ const BlasterVisual := preload("res://scripts/weapons/blaster_visual.gd")
 const BlasterBolt := preload("res://scripts/weapons/blaster_bolt.gd")
 const ThermalDetonator := preload("res://scripts/weapons/thermal_detonator.gd")
 const SHARED_ANIM_SOURCE_PATH := "res://assets/models/characters/carlson_model.glb"
+const DETONATOR_GLB_PATH := "res://assets/models/weapons/thermal_D_playerhand.glb"
 
 # Heavier weapons reduce movement speed (future heavy guns plug right in here!)
 const WEAPON_SPEED_MULT := {
@@ -111,6 +112,18 @@ var _swap_state: int = 0
 var _swap_progress: float = 0.0
 var _pending_weapon: int = 1
 
+# Thermal Detonator in-hand model & OG Hold-G charge-throw state
+var _fp_detonator: Node3D
+var _fp_det_led_mat: StandardMaterial3D
+var _fp_det_light: OmniLight3D
+var _fp_det_base_xf: Transform3D
+var _grenade_charging: bool = false
+var _grenade_charge: float = 0.0
+var _grenade_impact_mode: bool = false
+var _grenade_raise: float = 0.0
+var _grenade_throw_anim: float = 0.0
+var _grenade_beep_t: float = 0.0
+
 # Fall / landing audio & subtle camera impact dip
 var _was_on_floor: bool = true
 var _max_fall_speed: float = 0.0
@@ -213,6 +226,62 @@ func _setup_first_person_blasters() -> void:
 	_fp_blasters[3] = rifle
 	_fp_blaster_base[3] = r_root.transform
 	_fp_blaster_ads[3] = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.088, -0.24))
+
+	# Hot-button Thermal Detonator (Hold G to prime & charge throw, RMB while charging for Impact mode!)
+	_fp_detonator = Node3D.new()
+	_fp_detonator.name = "FirstPersonThermalDetonator"
+	_fp_det_base_xf = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-12.0), deg_to_rad(-22.0), deg_to_rad(8.0))), Vector3(0.22, -0.18, -0.38))
+	_fp_detonator.transform = _fp_det_base_xf
+	_fp_detonator.visible = false
+	head.add_child(_fp_detonator)
+
+	var det_loaded := false
+	if ResourceLoader.exists(DETONATOR_GLB_PATH):
+		var det_packed := load(DETONATOR_GLB_PATH) as PackedScene
+		if det_packed != null:
+			var det_inst := det_packed.instantiate()
+			det_inst.scale = Vector3.ONE * 1.30
+			_disable_shadows_recursive(det_inst)
+			_fp_detonator.add_child(det_inst)
+			det_loaded = true
+	if not det_loaded:
+		var fb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.06
+		sm.height = 0.12
+		fb.mesh = sm
+		fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fp_detonator.add_child(fb)
+
+	var det_led := MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 0.014
+	lm.height = 0.028
+	_fp_det_led_mat = StandardMaterial3D.new()
+	_fp_det_led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fp_det_led_mat.albedo_color = Color(1.0, 0.18, 0.08, 1.0)
+	_fp_det_led_mat.emission_enabled = true
+	_fp_det_led_mat.emission = Color(1.0, 0.18, 0.08, 1.0)
+	_fp_det_led_mat.emission_energy_multiplier = 4.0
+	det_led.mesh = lm
+	det_led.material_override = _fp_det_led_mat
+	det_led.position = Vector3(0.0, 0.062, 0.0)
+	det_led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fp_detonator.add_child(det_led)
+
+	_fp_det_light = OmniLight3D.new()
+	_fp_det_light.light_color = Color(1.0, 0.22, 0.08, 1.0)
+	_fp_det_light.light_energy = 1.1
+	_fp_det_light.omni_range = 2.0
+	_fp_det_light.shadow_enabled = false
+	_fp_detonator.add_child(_fp_det_light)
+
+
+func _disable_shadows_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_disable_shadows_recursive(child)
 
 
 func _setup_character_model() -> void:
@@ -554,27 +623,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_camera_mode()
 
 	# 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
-	# G = Hot-button Thermal Detonator quick-throw (no need to switch weapons!)
-	if event is InputEventKey and event.pressed and not event.echo:
+	# Hold G = Prime & charge OG Thermal Detonator (release to throw; tap RMB while holding for Impact mode!)
+	if event is InputEventKey and not event.echo:
 		var kc := (event as InputEventKey).keycode
-		if kc == KEY_1:
-			_select_weapon(1)
-		elif kc == KEY_2:
-			_select_weapon(2)
-		elif kc == KEY_3:
-			_select_weapon(3)
-		elif kc == KEY_G and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_try_throw_grenade()
+		if event.pressed:
+			if kc == KEY_1 and not _grenade_charging:
+				_select_weapon(1)
+			elif kc == KEY_2 and not _grenade_charging:
+				_select_weapon(2)
+			elif kc == KEY_3 and not _grenade_charging:
+				_select_weapon(3)
+			elif kc == KEY_G and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				_start_grenade_charge()
+		else:
+			if kc == KEY_G and _grenade_charging:
+				_release_grenade()
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mb := (event as InputEventMouseButton).button_index
+		if mb == MOUSE_BUTTON_RIGHT and _grenade_charging:
+			_grenade_impact_mode = not _grenade_impact_mode
+			_play_sfx("td_beep.wav", -4.0, 1.38 if _grenade_impact_mode else 0.92)
+			return
 		var base_slot := _pending_weapon if _swap_state != 0 else current_weapon
-		if mb == MOUSE_BUTTON_WHEEL_UP:
-			_select_weapon(3 if base_slot == 1 else base_slot - 1)
-		elif mb == MOUSE_BUTTON_WHEEL_DOWN:
-			_select_weapon(1 if base_slot == 3 else base_slot + 1)
+		if not _grenade_charging:
+			if mb == MOUSE_BUTTON_WHEEL_UP:
+				_select_weapon(3 if base_slot == 1 else base_slot - 1)
+			elif mb == MOUSE_BUTTON_WHEEL_DOWN:
+				_select_weapon(1 if base_slot == 3 else base_slot + 1)
 
-	# Left-Click: swing saber (slot 1) or fire blaster (slots 2 & 3) — locked while swapping weapons!
-	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _swap_state == 0:
+	# Left-Click: swing saber (slot 1) or fire blaster (slots 2 & 3) — locked while swapping or priming detonator!
+	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _swap_state == 0 and not _grenade_charging:
 		if current_weapon == 1:
 			if not saber_active:
 				saber_active = true
@@ -587,7 +665,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# Right-Click or Q: toggle lightsaber ignition on/off (when holding saber; RMB is ADS on guns!)
 	var toggle_saber := false
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1 and _swap_state == 0:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1 and _swap_state == 0 and not _grenade_charging:
 		if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
 			toggle_saber = true
 		elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_Q:
@@ -662,7 +740,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				velocity.y = jump_velocity
 
-		is_ads = (current_weapon > 1) and (_swap_state == 0) and not is_third_person and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
 		if is_ads:
 			weight_mult *= 0.65
@@ -824,18 +902,32 @@ func _update_fp_saber_swing(delta: float) -> void:
 				_swap_progress = 0.0
 				_swap_state = 0
 
-	# 0b. Blaster fire cooldown, grenade cooldown, ADS blend, full-auto E-11, recoil & muzzle flash decay
+	# 0b. Blaster fire cooldown, grenade cooldown & OG Hold-G charge-throw state, ADS blend, recoil & muzzle flash decay
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	if _grenade_cooldown > 0.0:
 		_grenade_cooldown = maxf(0.0, _grenade_cooldown - delta)
+	if _grenade_charging:
+		_grenade_charge = clampf(_grenade_charge + delta * 0.92, 0.0, 1.0)
+		_grenade_raise = move_toward(_grenade_raise, 1.0, delta * 9.5)
+		_grenade_beep_t -= delta
+		if _grenade_beep_t <= 0.0:
+			_grenade_beep_t = lerpf(0.36, 0.14, _grenade_charge)
+			_play_sfx("td_beep.wav", -7.0, lerpf(0.95, 1.38, _grenade_charge))
+	elif _grenade_throw_anim > 0.0:
+		_grenade_throw_anim = maxf(0.0, _grenade_throw_anim - delta * 4.2)
+		if _grenade_throw_anim <= 0.0:
+			_grenade_raise = 0.0
+	else:
+		_grenade_raise = move_toward(_grenade_raise, 0.0, delta * 7.5)
+
 	_ads_blend = move_toward(_ads_blend, 1.0 if is_ads else 0.0, delta * 9.5)
 	_recoil_kick = move_toward(_recoil_kick, 0.0, delta * 7.5)
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
 		if _flash_timer <= 0.0:
 			_set_all_muzzle_flashes(false)
-	if is_multiplayer_authority() and current_weapon == 3 and _swap_state == 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if is_multiplayer_authority() and current_weapon == 3 and _swap_state == 0 and not _grenade_charging and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Input.is_action_pressed("primary_attack") and _fire_cooldown <= 0.0:
 			_try_fire_blaster()
 
@@ -892,14 +984,17 @@ func _update_fp_saber_swing(delta: float) -> void:
 	sway_rot.y += _sway_offset.x * 1.8
 	sway_rot.x += _sway_offset.y * 1.5
 
+	# Combine weapon swap dip + grenade prime/throw dip so gun smoothly drops out of view when holding G!
+	var weapon_dip := maxf(_swap_progress, maxf(_grenade_raise, _grenade_throw_anim))
+
 	# Animate active 1st-person weapon (Saber vs. Hip-Fire / ADS Bryar & E-11 Blaster + holster/draw dip!)
 	if current_weapon == 1 and saber_pivot != null:
 		var rest := _fp_saber_base_transform
 		rest.origin += Vector3(_sway_offset.x + bob_offset.x, _sway_offset.y + bob_offset.y, 0.0)
 		rest.basis = rest.basis * Basis.from_euler(sway_rot)
-		rest = _apply_swap_offset(rest, _swap_progress)
+		rest = _apply_swap_offset(rest, weapon_dip)
 
-		if _attack_timer > 0.0 and _swap_state == 0:
+		if _attack_timer > 0.0 and _swap_state == 0 and not _grenade_charging:
 			var t := clampf(1.0 - (_attack_timer / 0.55), 0.0, 1.0)
 			var swing_arc := sin(pow(t, 0.72) * PI)
 			var elbow := Vector3(0.58, -0.38, -0.24)
@@ -911,7 +1006,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 			var target := Transform3D(slash_rot * rest.basis, elbow + slash_rot * (rest.origin - elbow))
 			saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 24.0, 0.0, 1.0))
 		else:
-			var follow_spd := 26.0 if _swap_state != 0 else 14.0
+			var follow_spd := 26.0 if weapon_dip > 0.01 else 14.0
 			saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * follow_spd, 0.0, 1.0))
 	elif _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 		var b_root: Node3D = _fp_blasters[current_weapon]["root"]
@@ -930,9 +1025,40 @@ func _update_fp_saber_swing(delta: float) -> void:
 		)
 		var kick_rot := Vector3(deg_to_rad(_recoil_kick * 8.5 * rec_scale), 0.0, 0.0)
 		target_xf.basis = target_xf.basis * Basis.from_euler(sway_rot + kick_rot)
-		target_xf = _apply_swap_offset(target_xf, _swap_progress)
-		var follow_spd := 28.0 if _swap_state != 0 else 20.0
+		target_xf = _apply_swap_offset(target_xf, weapon_dip)
+		var follow_spd := 28.0 if weapon_dip > 0.01 else 20.0
 		b_root.transform = b_root.transform.interpolate_with(target_xf, clampf(delta * follow_spd, 0.0, 1.0))
+
+	# 3. Animate in-hand Thermal Detonator (rises when holding G, pulls back as power charges, flings forward on release!)
+	if _fp_detonator != null:
+		var show_det := is_multiplayer_authority() and (not is_third_person) and (_grenade_charging or _grenade_throw_anim > 0.55)
+		_fp_detonator.visible = show_det
+		if show_det:
+			var d_xf := _fp_det_base_xf
+			var drop_in := (1.0 - _grenade_raise) * 0.30
+			# Pull back & slightly up as throw charge builds + subtle arm tremor at high power
+			var jitter := sin(_flicker_time * 38.0) * 0.004 * _grenade_charge if _grenade_charging else 0.0
+			var windup := Vector3(0.04 * _grenade_charge + jitter, 0.065 * _grenade_charge - drop_in, 0.095 * _grenade_charge)
+			var throw_push := Vector3.ZERO
+			var throw_pitch := 0.0
+			if _grenade_throw_anim > 0.0:
+				var swing := clampf((1.0 - _grenade_throw_anim) * 2.5, 0.0, 1.0)
+				throw_push = Vector3(-0.08 * swing, 0.05 * swing, -0.32 * swing)
+				throw_pitch = deg_to_rad(-42.0 * swing)
+			d_xf.origin += windup + throw_push + Vector3(_sway_offset.x * 0.6 + bob_offset.x, _sway_offset.y * 0.6 + bob_offset.y, 0.0)
+			d_xf.basis = d_xf.basis * Basis.from_euler(sway_rot + Vector3(deg_to_rad(18.0 * _grenade_charge) + throw_pitch, 0.0, 0.0))
+			_fp_detonator.transform = _fp_detonator.transform.interpolate_with(d_xf, clampf(delta * 22.0, 0.0, 1.0))
+
+			# Pulsing activation LED on in-hand detonator (red = Timed, amber = Impact)
+			var pulse_hz := lerpf(10.0, 26.0, _grenade_charge)
+			var led_on := sin(_flicker_time * pulse_hz) > 0.0
+			var lcol := Color(1.0, 0.55, 0.10, 1.0) if _grenade_impact_mode else Color(1.0, 0.16, 0.08, 1.0)
+			if _fp_det_led_mat != null:
+				_fp_det_led_mat.albedo_color = lcol if led_on else Color(0.22, 0.04, 0.02, 1.0)
+				_fp_det_led_mat.emission = lcol if led_on else Color(0.10, 0.02, 0.01, 1.0)
+			if _fp_det_light != null:
+				_fp_det_light.light_color = lcol
+				_fp_det_light.light_energy = 1.6 if led_on else 0.15
 
 
 func _select_weapon(slot: int) -> void:
@@ -960,26 +1086,51 @@ func _sync_weapon(slot: int) -> void:
 	_apply_saber_state(false)
 
 
-func _try_throw_grenade() -> void:
-	if _grenade_cooldown > 0.0 or grenades <= 0:
+func _start_grenade_charge() -> void:
+	if _grenade_cooldown > 0.0 or grenades <= 0 or _grenade_charging:
+		return
+	is_ads = false
+	_grenade_charging = true
+	_grenade_charge = 0.0
+	_grenade_impact_mode = false
+	_grenade_beep_t = 0.30
+	_idle_timer = 0.0
+	if _fp_detonator != null:
+		_fp_detonator.transform = _apply_swap_offset(_fp_det_base_xf, 0.9)
+	_play_sfx("td_arm.wav", -3.0, 1.0)
+
+
+func _release_grenade() -> void:
+	if not _grenade_charging:
+		return
+	_grenade_charging = false
+	if grenades <= 0:
+		_grenade_charge = 0.0
 		return
 	grenades -= 1
-	_grenade_cooldown = 0.75
+	_grenade_cooldown = 0.55
+	_grenade_throw_anim = 1.0
 	_idle_timer = 0.0
 
 	var cam_fwd := -camera.global_transform.basis.z
-	var start_pos := camera.global_position + cam_fwd * 0.65 + Vector3(0.0, -0.1, 0.0)
-	var throw_vel := cam_fwd * 17.5 + Vector3(0.0, 4.4, 0.0) + velocity * 0.35
-	_sync_throw_grenade.rpc(start_pos, throw_vel)
+	var start_pos := camera.global_position + cam_fwd * 0.65 + Vector3(0.0, -0.08, 0.0)
+	if _fp_detonator != null and _fp_detonator.visible:
+		start_pos = _fp_detonator.global_position + cam_fwd * 0.25
+	var throw_spd := lerpf(13.5, 29.0, _grenade_charge)
+	var up_arc := lerpf(3.4, 5.8, _grenade_charge)
+	var throw_vel := cam_fwd * throw_spd + Vector3(0.0, up_arc, 0.0) + velocity * 0.30
+	var is_impact := _grenade_impact_mode
+	_grenade_charge = 0.0
+	_sync_throw_grenade.rpc(start_pos, throw_vel, is_impact)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3) -> void:
+func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bool = false) -> void:
 	var det := ThermalDetonator.new()
 	get_tree().current_scene.add_child(det)
-	det.setup(start_pos, throw_vel, get_rid())
+	det.setup(start_pos, throw_vel, get_rid(), impact_mode)
 	if is_multiplayer_authority():
-		_play_sfx("saber_swing.wav", -7.0, 1.45)
+		_play_sfx("td_throw.wav", -4.0, randf_range(0.95, 1.08))
 
 
 func _try_fire_blaster() -> void:
@@ -1149,6 +1300,7 @@ func _update_hud(speed_boost: bool) -> void:
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
-			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads, scope_alpha
+			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads, scope_alpha,
+			_grenade_charging, _grenade_charge, _grenade_impact_mode
 		)
 

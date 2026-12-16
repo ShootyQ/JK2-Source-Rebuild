@@ -104,7 +104,8 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 	# weapon swaps & explosion sounds ALWAYS work even if an OG .WAV wasn't extracted yet!
 	var supported := [
 		"saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav",
-		"explosion.wav", "step_rock.wav", "land_soft.wav", "land_hard.wav", "weapon_swap.wav"
+		"explosion.wav", "step_rock.wav", "land_soft.wav", "land_hard.wav", "weapon_swap.wav",
+		"td_arm.wav", "td_beep.wav", "td_bounce.wav", "td_throw.wav"
 	]
 	if filename not in supported:
 		return null
@@ -120,7 +121,7 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 	elif filename == "saber_swing.wav":
 		dur = 0.36
 	elif filename == "explosion.wav":
-		dur = 0.95
+		dur = 1.35
 	elif filename == "step_rock.wav":
 		dur = 0.14
 	elif filename == "land_soft.wav":
@@ -129,6 +130,14 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 		dur = 0.38
 	elif filename == "weapon_swap.wav":
 		dur = 0.16
+	elif filename == "td_arm.wav":
+		dur = 0.22
+	elif filename == "td_beep.wav":
+		dur = 0.11
+	elif filename == "td_bounce.wav":
+		dur = 0.15
+	elif filename == "td_throw.wav":
+		dur = 0.20
 
 	var n: int = int(sr * dur)
 	var buf := PackedByteArray()
@@ -171,12 +180,14 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 			var air := rng.randf_range(-1.0, 1.0) * bell * 0.16
 			s = ((sin(phase1) * 0.55 + sin(phase2) * 0.35) * bell + air) * 0.72
 		elif filename == "explosion.wav":
-			# Deep Thermal Detonator seismic boom + high-energy plasma crackle
-			var boom_env := exp(-t * 3.8)
-			var sub_freq := lerpf(95.0, 26.0, pow(u, 0.6))
+			# Punchy Star Wars Thermal Detonator blast: sharp plasma crack + deep seismic shockwave + debris rumble
+			var shock_env := exp(-t * 2.8)
+			var sub_freq := lerpf(118.0, 22.0, pow(u, 0.55))
 			phase1 += TAU * sub_freq / float(sr)
-			var crack := rng.randf_range(-1.0, 1.0) * exp(-t * 6.5) * 0.75
-			s = (sin(phase1) * 0.75 * boom_env + crack) * 0.85
+			var crack := rng.randf_range(-1.0, 1.0) * exp(-t * 18.0) * 0.85
+			var roar := rng.randf_range(-1.0, 1.0) * exp(-t * 3.4) * 0.52
+			var metallic := sin(TAU * lerpf(420.0, 85.0, u) * t) * exp(-t * 11.0) * 0.24
+			s = (sin(phase1) * 0.82 * shock_env + crack + roar + metallic) * 0.92
 		elif filename == "step_rock.wav":
 			# Crisp desert boot step on sandy sandstone (low heel thud + dry grit crunch)
 			var thud := sin(TAU * lerpf(115.0, 52.0, u) * t) * exp(-t * 32.0) * 0.42
@@ -200,6 +211,32 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 				var cu := (u - 0.55) / 0.45
 				click = sin(TAU * lerpf(920.0, 480.0, cu) * (t - dur * 0.55)) * exp(-cu * 14.0) * 0.45
 			s = (slide + click) * 0.75
+		elif filename == "td_arm.wav":
+			# Iconic Star Wars Thermal Detonator thumb-switch click + rising armed electronic chirp!
+			var sw_click := sin(TAU * 1150.0 * t) * exp(-t * 55.0) * 0.55
+			var chirp := 0.0
+			if u > 0.25:
+				var cu := (u - 0.25) / 0.75
+				var f := lerpf(980.0, 1760.0, cu)
+				phase1 += TAU * f / float(sr)
+				chirp = (sin(phase1) * 0.52 + sin(phase1 * 1.5) * 0.22) * sin(cu * PI)
+			s = (sw_click + chirp) * 0.72
+		elif filename == "td_beep.wav":
+			# Classic OG Thermal Detonator pulsing high-tech warning beep
+			var env := sin(u * PI)
+			s = (sin(TAU * 1480.0 * t) * 0.55 + sin(TAU * 2220.0 * t) * 0.28) * env * 0.65
+		elif filename == "td_bounce.wav":
+			# Hollow titanium sphere metallic clink on canyon stone
+			var ring := (sin(TAU * 1340.0 * t) * 0.45 + sin(TAU * 2180.0 * t) * 0.30 + sin(TAU * 620.0 * t) * 0.25) * exp(-t * 28.0)
+			var tap := rng.randf_range(-1.0, 1.0) * exp(-t * 50.0) * 0.30
+			s = (ring + tap) * 0.80
+		elif filename == "td_throw.wav":
+			# Snappy overhand throw air whoosh
+			var bell := sin(u * PI)
+			var f := lerpf(260.0, 110.0, u)
+			phase1 += TAU * f / float(sr)
+			var air := rng.randf_range(-1.0, 1.0) * bell * 0.38
+			s = (sin(phase1) * bell * 0.25 + air) * 0.72
 
 		var sample_i16 := int(clampf(s, -0.98, 0.98) * 32767.0)
 		buf.encode_s16(i * 2, sample_i16)

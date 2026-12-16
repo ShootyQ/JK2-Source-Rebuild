@@ -13,6 +13,9 @@ var ammo: int = 150
 var grenades: int = 5
 var is_ads: bool = false
 var scope_alpha: float = 0.0
+var grenade_charging: bool = false
+var grenade_charge: float = 0.0
+var grenade_impact_mode: bool = false
 var weapon_label: String = "LIGHTSABER"
 var saber_active: bool = true
 var force_speed_active: bool = false
@@ -44,7 +47,10 @@ func update_stats(
 	p_weapon_label: String = "LIGHTSABER",
 	p_grenades: int = 5,
 	p_is_ads: bool = false,
-	p_scope_alpha: float = 0.0
+	p_scope_alpha: float = 0.0,
+	p_grenade_charging: bool = false,
+	p_grenade_charge: float = 0.0,
+	p_grenade_impact: bool = false
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -60,6 +66,9 @@ func update_stats(
 	grenades = p_grenades
 	is_ads = p_is_ads
 	scope_alpha = p_scope_alpha
+	grenade_charging = p_grenade_charging
+	grenade_charge = p_grenade_charge
+	grenade_impact_mode = p_grenade_impact
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -139,6 +148,20 @@ func _on_draw_hud() -> void:
 			draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
 			draw_layer.draw_circle(c, 1.5, cyan)
 
+	# Thermal Detonator OG throw-power charge bar (hold G to charge, RMB for Impact mode!)
+	if grenade_charging:
+		var bw := 160.0
+		var bh := 9.0
+		var bx0 := c.x - bw * 0.5
+		var by0 := c.y + 38.0
+		var fill_col := Color(1.0, 0.60, 0.12, 0.96) if grenade_impact_mode else Color(1.0, lerpf(0.62, 0.18, grenade_charge), 0.10, 0.96)
+		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.04, 0.06, 0.09, 0.82))
+		draw_layer.draw_rect(Rect2(bx0, by0, bw * clampf(grenade_charge, 0.05, 1.0), bh), fill_col)
+		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.95, 0.45, 0.18, 0.72), false, 1.2)
+		var mode_str := "THERMAL DETONATOR  //  IMPACT  [RMB: TIMED]" if grenade_impact_mode else "THERMAL DETONATOR  //  TIMED  [RMB: IMPACT]"
+		var mw := font.get_string_size(mode_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_layer.draw_string(font, Vector2(c.x - mw * 0.5, by0 + 22.0), mode_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, fill_col)
+
 	# =========================================================================
 	# 2. TOP CENTER BRACKET & JEDI CREST
 	# =========================================================================
@@ -156,7 +179,7 @@ func _on_draw_hud() -> void:
 
 	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "1-3: WEAPONS  |  RMB: ADS  |  G: DETONATOR (%d)  |  F1/V: %s" % [grenades, cam_tag]
+	var hint := "1-3: WEAPONS  |  RMB: ADS  |  HOLD G: DETONATOR (%d)  |  F1/V: %s" % [grenades, cam_tag]
 	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
 
