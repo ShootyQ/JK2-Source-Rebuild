@@ -89,6 +89,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-15 — ShootyQ: Carlson 3D Character Model + 1st/3rd Person Camera & Saber Swings
+- Moved `carlson_model.glb` into `assets/models/characters/carlson_model.glb` and wired it directly into `scripts/player/jk_player.gd` (replacing the placeholder capsule automatically).
+- Hooked up Carlson's built-in Mixamo animations (`Idle_6`, `Alert`, `Walking`, `Running`, `Jump_Run`, `Swim_Forward`, `Swim_Idle`, `Right_Hand_Sword_Slash`, `Thrust_Slash`) with automatic loop setup, horizontal root-motion pinning (so swimming/slashes stay inside the collision capsule), and multiplayer RPC animation sync.
+- Added over-the-shoulder **3rd-person camera** toggle on **`F1` or `V`**, with a 3rd-person lightsaber attached to Carlson's `mixamorig:RightHand` bone (`BoneAttachment3D`). In 1st person, Carlson switches to shadows-only so your camera never clips inside the model while still casting a full body shadow.
+- Upgraded combat controls: **LMB** slashes the saber (2-hit combo in both 1st & 3rd person), **RMB / Q** ignites/retracts the blade. See `updates/2026-12-15_shootyq_carlson_character_and_camera.md`.
+
 ### 2026-12-15 — Pool and stream shorelines (Codex)
 * [Update and test steps](updates/2026-12-15_codex_shorelines.md)
 * Pools and streams use the same moving ripples as the waterfall outflow.
