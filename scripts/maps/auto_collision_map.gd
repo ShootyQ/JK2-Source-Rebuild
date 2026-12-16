@@ -189,7 +189,7 @@ func _ready() -> void:
 	# 3b. Spawn water volumes + shoreline + natural cliffside waterfall behind the lower oasis pool!
 	if water_mesh != null and water_mesh.get_surface_count() > 0 and not water_tris.is_empty():
 		var rim_y: float = map_aabb.position.y + map_aabb.size.y
-		_spawn_water_volumes(water_tris, solid_tris, map_aabb.position.y, rock_shader, main_water_y, vista_feat, rim_y)
+		_spawn_water_volumes(water_tris, solid_tris, map_aabb, rock_shader, main_water_y, vista_feat, rim_y)
 
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)
@@ -201,12 +201,13 @@ func _ready() -> void:
 func _spawn_water_volumes(
 	water_tris: Array,
 	solid_tris: Array,
-	map_bottom_y: float,
+	map_aabb: AABB,
 	rock_shader: Shader,
 	main_water_y: float,
 	vista_feat: Node3D,
 	rim_y: float
 ) -> void:
+	var map_bottom_y: float = map_aabb.position.y
 	# Cluster horizontal water triangles into separate pools by matching Y level & touching XZ bounds
 	var clusters: Array = []
 	for wt in water_tris:
@@ -320,7 +321,7 @@ func _spawn_water_volumes(
 		)
 		area.body_exited.connect(func(body: Node3D) -> void:
 			if body.has_method("exit_water"):
-				body.exit_water()
+				body.exit_water(surface_y)
 		)
 		add_child(area)
 		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
@@ -343,6 +344,38 @@ func _spawn_water_volumes(
 						outlet = point
 				_spawn_waterfall_after_physics(vista_feat, min_xz, max_xz, surface_y, rim_y, rock_shader, outlet)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
+
+	# Unified lower water table: everything below main_water_y across the canyon (including
+	# roofed underwater tunnels, caves & deep basins with no water-surface polygon overhead!)
+	# is seamlessly flooded and 100% swimmable all the way to the bottom!
+	if main_water_y > -900.0:
+		var basin_bottom: float = map_bottom_y - 4.0
+		var basin_h: float = maxf(2.0, main_water_y - basin_bottom)
+		var basin := Area3D.new()
+		basin.name = "WaterVolume_Basin"
+		basin.monitoring = true
+		basin.monitorable = true
+		basin.set_meta("is_water", true)
+		basin.set_meta("surface_y", main_water_y)
+
+		var bshape := CollisionShape3D.new()
+		var bbox := BoxShape3D.new()
+		bbox.size = Vector3(map_aabb.size.x + 8.0, basin_h, map_aabb.size.z + 8.0)
+		bshape.shape = bbox
+		basin.add_child(bshape)
+		var bcenter := map_aabb.get_center()
+		basin.position = Vector3(bcenter.x, basin_bottom + basin_h * 0.5, bcenter.z)
+
+		basin.body_entered.connect(func(body: Node3D) -> void:
+			if body.has_method("enter_water"):
+				body.enter_water(main_water_y)
+		)
+		basin.body_exited.connect(func(body: Node3D) -> void:
+			if body.has_method("exit_water"):
+				body.exit_water(main_water_y)
+		)
+		add_child(basin)
+		print("Spawned WaterVolume_Basin (underwater tunnels & floor) Y=%.2f..%.2f" % [basin_bottom, main_water_y])
 
 
 func _spawn_waterfall_after_physics(

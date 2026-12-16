@@ -71,6 +71,7 @@ var is_ads: bool = false
 
 # Swimming state (driven by Area3D water volumes calling enter_water / exit_water)
 var _water_zones: int = 0
+var _active_water_surfaces: Array[float] = []
 var _water_surface_y: float = -9999.0
 var is_in_water: bool = false
 var is_submerged: bool = false
@@ -541,7 +542,8 @@ func _play_land_sfx(wav_name: String, vol_db: float = -2.5, pitch: float = 1.0) 
 func enter_water(surface_y: float) -> void:
 	var was_in := is_in_water
 	_water_zones += 1
-	_water_surface_y = maxf(_water_surface_y, surface_y) if _water_zones > 1 else surface_y
+	_active_water_surfaces.append(surface_y)
+	_recompute_water_surface()
 	is_in_water = true
 	if not was_in and velocity.y < -2.0:
 		_spawn_water_splash(Vector3(global_position.x, surface_y + 0.05, global_position.z), clampf(-velocity.y * 0.12, 0.6, 1.8))
@@ -549,16 +551,34 @@ func enter_water(surface_y: float) -> void:
 	velocity.y *= 0.35
 
 
-func exit_water() -> void:
+func exit_water(surface_y: float = -9999.0) -> void:
 	var prev_y := _water_surface_y
 	_water_zones = maxi(0, _water_zones - 1)
-	if _water_zones == 0:
+	if surface_y > -9000.0:
+		for i in range(_active_water_surfaces.size()):
+			if absf(_active_water_surfaces[i] - surface_y) < 0.05:
+				_active_water_surfaces.remove_at(i)
+				break
+	elif not _active_water_surfaces.is_empty():
+		_active_water_surfaces.pop_back()
+	if _water_zones == 0 or _active_water_surfaces.is_empty():
+		_water_zones = 0
+		_active_water_surfaces.clear()
 		if velocity.y > 2.5 and prev_y > -9000.0:
 			_spawn_water_splash(Vector3(global_position.x, prev_y + 0.05, global_position.z), 0.9)
 			_play_sfx("water_splash.wav", -5.0, randf_range(1.02, 1.15))
 		is_in_water = false
 		is_submerged = false
 		_water_surface_y = -9999.0
+	else:
+		_recompute_water_surface()
+
+
+func _recompute_water_surface() -> void:
+	var best := -9999.0
+	for sy in _active_water_surfaces:
+		best = maxf(best, sy)
+	_water_surface_y = best
 
 
 func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
