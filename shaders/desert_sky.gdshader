@@ -5,10 +5,10 @@ shader_type sky;
 
 uniform vec3 zenith_color : source_color = vec3(0.08, 0.24, 0.56);
 uniform vec3 mid_sky_color : source_color = vec3(0.28, 0.52, 0.78);
-uniform vec3 horizon_color : source_color = vec3(0.88, 0.70, 0.52);
+uniform vec3 horizon_color : source_color = vec3(0.98, 0.72, 0.49);
 uniform vec3 ground_color : source_color = vec3(0.32, 0.22, 0.16);
 uniform vec3 cloud_lit_color : source_color = vec3(1.0, 0.94, 0.84);
-uniform vec3 cloud_shadow_color : source_color = vec3(0.48, 0.46, 0.56);
+uniform vec3 cloud_shadow_color : source_color = vec3(0.44, 0.49, 0.63);
 uniform float cloud_speed = 0.012;
 uniform float cloud_coverage : hint_range(0.2, 0.8) = 0.48;
 
@@ -49,7 +49,7 @@ void sky() {
 	vec3 sky_col = mix(horizon_color, mid_sky_color, smoothstep(0.0, 0.34, elev));
 	sky_col = mix(sky_col, zenith_color, smoothstep(0.22, 0.88, elev));
 	if (rd.y < 0.0) {
-		sky_col = mix(horizon_color * 0.72, ground_color, smoothstep(0.0, -0.25, rd.y));
+		sky_col = mix(ground_color, horizon_color, smoothstep(-0.25, 0.0, rd.y));
 	}
 
 	// 2. Primary desert sun + subtle golden atmospheric halo + distant smaller Tatooine twin sun!

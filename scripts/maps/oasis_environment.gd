@@ -469,21 +469,26 @@ static func dress_shoreline(
 		scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		shore_root.add_child(scatter)
 
-	# 3. Gentle floating sunlit golden oasis dust motes / fireflies hovering over the water & basin!
+	# 3. Fine sunlit dust drifts across the basin and fades in shadow.
 	var motes := CPUParticles3D.new()
 	motes.name = "OasisMotes"
-	motes.amount = 22
+	motes.amount = 42
 	motes.lifetime = 5.5
 	motes.preprocess = 3.0
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	motes.emission_box_extents = Vector3(maxf(sx_len * 0.65, 3.5), 1.4, maxf(sz_len * 0.65, 3.5))
-	motes.direction = Vector3(0.0, 1.0, 0.0)
+	motes.direction = Vector3(0.92, 0.24, 0.32)
 	motes.spread = 65.0
 	motes.gravity = Vector3(0.0, 0.05, 0.0)
 	motes.initial_velocity_min = 0.08
 	motes.initial_velocity_max = 0.22
-	motes.scale_amount_min = 0.03
-	motes.scale_amount_max = 0.07
+	motes.scale_amount_min = 0.012
+	motes.scale_amount_max = 0.038
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.25, 0.7, 1.0])
+	fade.colors = PackedColorArray([Color.TRANSPARENT, Color.WHITE, Color.WHITE, Color.TRANSPARENT])
+	motes.color_ramp = fade
 	var mote_mesh := SphereMesh.new()
 	mote_mesh.radius = 0.5
 	mote_mesh.height = 1.0
@@ -491,9 +496,9 @@ static func dress_shoreline(
 	mote_mesh.rings = 3
 	var mote_mat := StandardMaterial3D.new()
 	mote_mat.albedo_color = Color(1.0, 0.90, 0.62, 0.72)
-	mote_mat.emission_enabled = true
-	mote_mat.emission = Color(1.0, 0.84, 0.48)
-	mote_mat.emission_energy_multiplier = 1.35
+	mote_mat.vertex_color_use_as_albedo = true
+	mote_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	mote_mat.roughness = 1.0
 	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mote_mesh.material = mote_mat
 	motes.mesh = mote_mesh

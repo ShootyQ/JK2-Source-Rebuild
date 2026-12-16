@@ -252,8 +252,11 @@ func _build_organic_waterfall_and_basin(
 	mist_mat.albedo_texture = cloud
 	mist_mat.vertex_color_use_as_albedo = true
 	mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mist_mat.albedo_color = Color(0.84, 0.94, 0.98, 0.11)
+	mist_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	mist_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mist_mat.emission_enabled = true
+	mist_mat.emission = Color(0.18, 0.26, 0.33)
+	mist_mat.albedo_color = Color(0.84, 0.94, 0.98, 0.21)
 	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mist_mat.render_priority = 3
 	mist_mesh.material = mist_mat
@@ -281,6 +284,8 @@ func _build_organic_waterfall_and_basin(
 	var drop := QuadMesh.new()
 	drop.size = Vector2(0.055, 0.085)
 	var drop_mat := mist_mat.duplicate() as StandardMaterial3D
+	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop_mat.emission_enabled = false
 	drop_mat.albedo_color = Color(0.9, 0.98, 1.0, 0.85)
 	drop.material = drop_mat
 	splash.mesh = drop

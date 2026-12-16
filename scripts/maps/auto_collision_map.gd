@@ -8,6 +8,13 @@ const OasisVistaFeatures := preload("res://scripts/maps/oasis_vista_features.gd"
 # splits solid geometry from water geometry, generates 1:1 Trimesh collision for solids,
 # spawns swimmable Area3D water volumes, applies crisp PBR materials & Star Wars wall sconces.
 
+const DAY_EXPOSURE := 0.88
+const DAY_HAZE := 0.0028
+var _atmosphere: Environment
+var _cover_timer := 0.0
+var _cover_target := 0.0
+var _cover := 0.0
+
 @onready var map_mesh: MeshInstance3D = $MapMesh
 
 
@@ -459,35 +466,40 @@ func _is_near_any(pt: Vector3, pts: Array[Vector3], min_dist: float) -> bool:
 
 
 func _polish_atmosphere() -> void:
-	# Dial back SunLight energy so OpenGL 3.3 Compatibility doesn't blow out sunlit sandstone to white
+	# A lower key light grazes the slabs. Only the primary sun casts shadows.
 	var sun := get_node_or_null("SunLight") as DirectionalLight3D
 	if sun != null:
-		sun.light_energy = 0.78
-		sun.light_color = Color(1.0, 0.88, 0.72, 1.0)
+		sun.rotation_degrees = Vector3(-34.0, 30.0, 0.0)
+		sun.light_energy = 0.94
+		sun.light_color = Color(1.0, 0.83, 0.63)
+		sun.directional_shadow_blend_splits = true
 
-	# Add a soft opposite-angle warm sandstone bounce light so shaded canyon walls are NEVER pitch black!
 	if get_node_or_null("CanyonBounceLight") == null:
 		var bounce := DirectionalLight3D.new()
 		bounce.name = "CanyonBounceLight"
-		bounce.light_color = Color(0.92, 0.70, 0.50, 1.0)
-		bounce.light_energy = 0.18
+		bounce.light_color = Color(0.48, 0.68, 1.0)
+		bounce.light_energy = 0.24
+		bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		bounce.shadow_enabled = false
-		bounce.rotation_degrees = Vector3(-32.0, 145.0, 0.0)
+		bounce.rotation_degrees = Vector3(-40.0, 205.0, 0.0)
 		add_child(bounce)
 
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we == null or we.environment == null:
 		return
-	var env := we.environment
+	# Keep camera adaptation local to this map instance.
+	var env := we.environment.duplicate() as Environment
+	we.environment = env
+	_atmosphere = env
 	env.fog_enabled = true
-	env.fog_density = 0.0011
-	env.fog_light_color = Color(0.76, 0.60, 0.46, 1.0)
-	env.fog_sky_affect = 0.22
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.72
-	env.ambient_light_color = Color(0.42, 0.56, 0.74, 1.0)
-	env.ambient_light_energy = 0.34
-	env.tonemap_exposure = 0.82
+	env.fog_density = DAY_HAZE
+	env.fog_light_color = Color(0.55, 0.68, 0.83)
+	env.fog_sky_affect = 0.12
+	env.fog_sun_scatter = 0.18
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.52, 0.69, 0.92)
+	env.ambient_light_energy = 0.42
+	env.tonemap_exposure = DAY_EXPOSURE
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 1.45
 	env.glow_intensity = 0.55
@@ -507,6 +519,36 @@ func _polish_atmosphere() -> void:
 		sm.sky_curve = 0.09
 		sm.sun_angle_max = 12.0
 		sm.sun_curve = 0.10
+
+
+# Sample a narrow fan overhead so a single beam doesn't trigger a full change.
+# Water areas and moving characters are not ceilings.
+func _sample_cover(origin: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	var covered := 0.0
+	for offset in [Vector3.ZERO, Vector3(2, 0, 1), Vector3(-2, 0, -1)]:
+		var ray := PhysicsRayQueryParameters3D.create(origin, origin + Vector3.UP * 9.0 + offset)
+		var hit := space.intersect_ray(ray)
+		if hit.get("collider") is StaticBody3D and hit.normal.y < -0.45:
+			covered += 1.0 / 3.0
+	return covered
+
+
+func _physics_process(delta: float) -> void:
+	if _atmosphere == null:
+		return
+	_cover_timer -= delta
+	if _cover_timer <= 0.0:
+		_cover_timer = 0.15
+		var camera := get_viewport().get_camera_3d()
+		if camera != null:
+			_cover_target = _sample_cover(camera.global_position)
+	if is_equal_approx(_cover, _cover_target):
+		return
+	_cover = move_toward(_cover, _cover_target, delta * 1.25)
+	var sheltered := smoothstep(0.0, 1.0, _cover)
+	_atmosphere.tonemap_exposure = lerpf(DAY_EXPOSURE, 1.06, sheltered)
+	_atmosphere.fog_density = lerpf(DAY_HAZE, 0.0010, sheltered)
 
 
 func _is_water_mat(mname: String) -> bool:
