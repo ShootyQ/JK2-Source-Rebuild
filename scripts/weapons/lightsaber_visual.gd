@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SABER_HILT_PATH := "res://assets/models/weapons/shootyq_saber.glb"
+const FP_ARMS_PATH := "res://assets/models/characters/carlson_fp_arms.glb"
 
 
 static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36), include_fp_hand: bool = false) -> Dictionary:
@@ -144,121 +145,74 @@ static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36), include_fp_
 
 
 static func _build_first_person_hand() -> Node3D:
-	# Matches Carlson's Jedi outfit: warm skin-toned hand, weathered brown leather wrist cuff,
-	# and dark charcoal-navy tunic sleeve extending off the bottom-right of the 1st-person view!
 	var hand_root := Node3D.new()
 	hand_root.name = "FirstPersonHand"
 
-	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.76, 0.56, 0.44, 1.0)
-	skin_mat.roughness = 0.68
-	skin_mat.metallic = 0.0
+	if not ResourceLoader.exists(FP_ARMS_PATH):
+		return hand_root
+	var packed := load(FP_ARMS_PATH) as PackedScene
+	if packed == null:
+		return hand_root
 
-	var cuff_mat := StandardMaterial3D.new()
-	cuff_mat.albedo_color = Color(0.24, 0.17, 0.12, 1.0)
-	cuff_mat.roughness = 0.72
+	# Exact right-handed orthonormal basis mapping Carlson's T-pose right hand onto the saber grip:
+	#   T-pose +X (fingers->shoulder) -> +Z (back toward camera/shoulder)
+	#   T-pose +Y (back of hand)      -> +X (outward right)
+	#   T-pose +Z (thumb side)        -> +Y (up along saber toward emitter)
+	var grip_basis := Basis(
+		Vector3(0.0, 0.0, 1.0),
+		Vector3(1.0, 0.0, 0.0),
+		Vector3(0.0, 1.0, 0.0)
+	)
+	# Slight natural wrist tilt so forearm drops cleanly toward bottom-right of viewport
+	var wrist_tilt := Basis.from_euler(Vector3(deg_to_rad(-18.0), deg_to_rad(10.0), deg_to_rad(-6.0)))
+	var final_basis := wrist_tilt * grip_basis
 
-	var sleeve_mat := StandardMaterial3D.new()
-	sleeve_mat.albedo_color = Color(0.14, 0.16, 0.21, 1.0)
-	sleeve_mat.roughness = 0.85
+	var arm_pivot := Node3D.new()
+	arm_pivot.name = "CarlsonRightArm"
+	arm_pivot.basis = final_basis
+	arm_pivot.position = Vector3(0.008, -0.048, 0.006)
+	hand_root.add_child(arm_pivot)
 
-	# Palm seated against right-back of the hilt grip
-	var palm := MeshInstance3D.new()
-	var palm_mesh := CapsuleMesh.new()
-	palm_mesh.radius = 0.029
-	palm_mesh.height = 0.098
-	palm.mesh = palm_mesh
-	palm.material_override = skin_mat
-	palm.position = Vector3(0.026, -0.042, 0.012)
-	palm.rotation_degrees = Vector3(8.0, 12.0, -8.0)
-	palm.scale = Vector3(0.78, 1.0, 1.08)
-	palm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hand_root.add_child(palm)
+	var arm_model := packed.instantiate()
+	# Shift bind-pose palm center (-0.795, 1.505, -0.055) directly onto arm_pivot origin
+	arm_model.position = -Vector3(-0.795, 1.505, -0.055)
+	_disable_shadows_recursive(arm_model)
+	arm_pivot.add_child(arm_model)
 
-	# 4 curled fingers wrapping snugly around the front/left of the lightsaber grip
-	var finger_ys := [-0.008, -0.029, -0.050, -0.070]
-	var finger_rads := [0.0098, 0.0102, 0.0096, 0.0084]
-	for i in range(4):
-		var y_pos: float = finger_ys[i]
-		var r: float = finger_rads[i]
-
-		# Proximal segment (across front of hilt)
-		var f1 := MeshInstance3D.new()
-		var f1_mesh := CapsuleMesh.new()
-		f1_mesh.radius = r
-		f1_mesh.height = 0.052
-		f1.mesh = f1_mesh
-		f1.material_override = skin_mat
-		f1.position = Vector3(0.004, y_pos, -0.022)
-		f1.rotation_degrees = Vector3(0.0, 0.0, 86.0)
-		f1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hand_root.add_child(f1)
-
-		# Distal curled fingertip wrapping around left side of hilt
-		var f2 := MeshInstance3D.new()
-		var f2_mesh := CapsuleMesh.new()
-		f2_mesh.radius = r * 0.92
-		f2_mesh.height = 0.040
-		f2.mesh = f2_mesh
-		f2.material_override = skin_mat
-		f2.position = Vector3(-0.022, y_pos - 0.002, -0.004)
-		f2.rotation_degrees = Vector3(82.0, 14.0, 0.0)
-		f2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hand_root.add_child(f2)
-
-	# Thumb angled across the upper grip toward the activation switch
-	var thumb := MeshInstance3D.new()
-	var thumb_mesh := CapsuleMesh.new()
-	thumb_mesh.radius = 0.0115
-	thumb_mesh.height = 0.064
-	thumb.mesh = thumb_mesh
-	thumb.material_override = skin_mat
-	thumb.position = Vector3(-0.002, 0.008, 0.023)
-	thumb.rotation_degrees = Vector3(12.0, 18.0, 62.0)
-	thumb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hand_root.add_child(thumb)
-
-	# Wrist + weathered brown leather cuff
-	var wrist_pivot := Node3D.new()
-	wrist_pivot.position = Vector3(0.032, -0.088, 0.026)
-	wrist_pivot.rotation_degrees = Vector3(-48.0, -18.0, -36.0)
-	hand_root.add_child(wrist_pivot)
-
-	var wrist := MeshInstance3D.new()
-	var wrist_mesh := CylinderMesh.new()
-	wrist_mesh.top_radius = 0.027
-	wrist_mesh.bottom_radius = 0.031
-	wrist_mesh.height = 0.052
-	wrist.mesh = wrist_mesh
-	wrist.material_override = skin_mat
-	wrist.position = Vector3(0.0, -0.02, 0.0)
-	wrist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wrist_pivot.add_child(wrist)
-
-	var cuff := MeshInstance3D.new()
-	var cuff_mesh := CylinderMesh.new()
-	cuff_mesh.top_radius = 0.033
-	cuff_mesh.bottom_radius = 0.037
-	cuff_mesh.height = 0.068
-	cuff.mesh = cuff_mesh
-	cuff.material_override = cuff_mat
-	cuff.position = Vector3(0.0, -0.068, 0.0)
-	cuff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wrist_pivot.add_child(cuff)
-
-	# Dark charcoal-navy Jedi tunic forearm extending cleanly off-screen
-	var forearm := MeshInstance3D.new()
-	var forearm_mesh := CylinderMesh.new()
-	forearm_mesh.top_radius = 0.038
-	forearm_mesh.bottom_radius = 0.052
-	forearm_mesh.height = 0.34
-	forearm.mesh = forearm_mesh
-	forearm.material_override = sleeve_mat
-	forearm.position = Vector3(0.0, -0.255, 0.0)
-	forearm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wrist_pivot.add_child(forearm)
+	# Curl Carlson's real Mixamo fingers & thumb snugly around the lightsaber hilt!
+	var skel := _find_skeleton(arm_model)
+	if skel != null:
+		_curl_bone(skel, "mixamorig:RightHandMiddle1", Vector3(0.0, 0.0, 62.0))
+		_curl_bone(skel, "mixamorig:RightHandMiddle2", Vector3(0.0, 0.0, 72.0))
+		_curl_bone(skel, "mixamorig:RightHandMiddle3", Vector3(0.0, 0.0, 50.0))
+		_curl_bone(skel, "mixamorig:RightHandThumb1", Vector3(24.0, 18.0, 28.0))
+		_curl_bone(skel, "mixamorig:RightHandThumb2", Vector3(12.0, 0.0, 38.0))
+		_curl_bone(skel, "mixamorig:RightHandThumb3", Vector3(0.0, 0.0, 28.0))
 
 	return hand_root
+
+
+static func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+static func _curl_bone(skel: Skeleton3D, bone_name: String, euler_deg: Vector3) -> void:
+	var idx := skel.find_bone(bone_name)
+	if idx < 0:
+		return
+	var rest_rot := skel.get_bone_rest(idx).basis.get_rotation_quaternion()
+	var delta_rot := Quaternion.from_euler(Vector3(
+		deg_to_rad(euler_deg.x),
+		deg_to_rad(euler_deg.y),
+		deg_to_rad(euler_deg.z)
+	))
+	skel.set_bone_pose_rotation(idx, rest_rot * delta_rot)
 
 
 static func _disable_shadows_recursive(node: Node) -> void:
