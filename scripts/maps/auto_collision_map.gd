@@ -284,7 +284,9 @@ func _spawn_water_volumes(
 		var area := Area3D.new()
 		area.name = "WaterVolume_%d" % idx
 		area.monitoring = true
-		area.monitorable = false
+		area.monitorable = true
+		area.set_meta("is_water", true)
+		area.set_meta("surface_y", surface_y)
 
 		var shape_node := CollisionShape3D.new()
 		var box := BoxShape3D.new()

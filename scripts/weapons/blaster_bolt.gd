@@ -1,6 +1,14 @@
 extends Node3D
 
-# Classic Star Wars glowing plasma blaster bolt with ray-swept hit detection & spark impact!
+const JKAudio := preload("res://scripts/audio/jk_audio.gd")
+const SCORCH_SHADER := preload("res://shaders/blaster_scorch.gdshader")
+const RIPPLE_SHADER := preload("res://shaders/water_ripple_ring.gdshader")
+const MAX_SCORCH_MARKS := 45
+
+static var _active_scorches: Array[Node] = []
+
+# Classic Star Wars glowing plasma blaster bolt with swept hit detection,
+# animated cooling scorch craters, impact flash, smoke, sparks & water steam-splashes!
 var velocity: Vector3 = Vector3.ZERO
 var bolt_color: Color = Color(1.0, 0.14, 0.08)
 var damage: float = 18.0
@@ -60,7 +68,7 @@ func _build_visual() -> void:
 	# Dynamic red glow that lights up canyon walls as the bolt streaks past!
 	var light := OmniLight3D.new()
 	light.light_color = bolt_color
-	light.light_energy = 1.8
+	light.light_energy = 1.6
 	light.omni_range = 4.5
 	light.shadow_enabled = false
 	add_child(light)
@@ -78,6 +86,8 @@ func _physics_process(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	if space != null:
 		var query := PhysicsRayQueryParameters3D.create(from_pos, to_pos)
+		query.collide_with_bodies = true
+		query.collide_with_areas = true
 		if shooter_rid.is_valid():
 			query.exclude = [shooter_rid]
 		var hit := space.intersect_ray(query)
@@ -85,41 +95,269 @@ func _physics_process(delta: float) -> void:
 			var hit_pos: Vector3 = hit["position"]
 			var hit_normal: Vector3 = hit["normal"]
 			var collider: Object = hit["collider"]
+
+			if collider is Area3D and (collider as Area3D).get_meta("is_water", false):
+				var surface_y: float = float((collider as Area3D).get_meta("surface_y", hit_pos.y))
+				var splash_pos := Vector3(hit_pos.x, surface_y + 0.03, hit_pos.z)
+				_spawn_water_impact(splash_pos)
+				queue_free()
+				return
+
+			var hit_player := false
 			if collider != null and collider.has_method("take_damage"):
 				collider.call("take_damage", damage)
-			_spawn_impact_sparks(hit_pos + hit_normal * 0.04, hit_normal)
+				hit_player = true
+
+			_spawn_solid_impact(hit_pos, hit_normal, not hit_player)
 			queue_free()
 			return
 
 	global_position = to_pos
 
 
-func _spawn_impact_sparks(pos: Vector3, normal: Vector3) -> void:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = 14
-	p.lifetime = 0.32
-	p.direction = normal
-	p.spread = 65.0
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 8.5
-	p.gravity = Vector3(0.0, -14.0, 0.0)
-	p.scale_amount_min = 0.03
-	p.scale_amount_max = 0.07
+func _spawn_solid_impact(pos: Vector3, normal: Vector3, place_scorch: bool) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+
+	# 1. Animated cooling Star Wars blaster scorch crater on walls & floors!
+	if place_scorch:
+		_spawn_scorch_mark(root, pos + normal * 0.014, normal)
+
+	# 2. Punchy plasma impact flash + brief dynamic OmniLight3D
+	var flash_holder := Node3D.new()
+	root.add_child(flash_holder)
+	flash_holder.global_position = pos + normal * 0.06
+
+	var flash_orb := MeshInstance3D.new()
+	var orb_mesh := SphereMesh.new()
+	orb_mesh.radius = 0.14
+	orb_mesh.height = 0.28
+	orb_mesh.radial_segments = 10
+	orb_mesh.rings = 6
+	var orb_mat := StandardMaterial3D.new()
+	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	orb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	orb_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	orb_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	orb_mat.albedo_color = Color(1.0, 0.55, 0.18, 0.95)
+	flash_orb.mesh = orb_mesh
+	flash_orb.material_override = orb_mat
+	flash_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash_holder.add_child(flash_orb)
+
+	var flash_light := OmniLight3D.new()
+	flash_light.light_color = Color(1.0, 0.42, 0.14, 1.0)
+	flash_light.light_energy = 3.2
+	flash_light.omni_range = 4.2
+	flash_light.shadow_enabled = false
+	flash_holder.add_child(flash_light)
+
+	var tw := flash_holder.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(flash_orb, "scale", Vector3(2.2, 2.2, 2.2), 0.10)
+	tw.tween_property(orb_mat, "albedo_color:a", 0.0, 0.10)
+	tw.tween_property(flash_light, "light_energy", 0.0, 0.12)
+	tw.chain().tween_callback(flash_holder.queue_free)
+
+	# 3. Hot orange-gold ricochet sparks
+	var sparks := CPUParticles3D.new()
+	sparks.one_shot = true
+	sparks.explosiveness = 0.95
+	sparks.amount = 16
+	sparks.lifetime = 0.36
+	sparks.direction = normal
+	sparks.spread = 68.0
+	sparks.initial_velocity_min = 3.2
+	sparks.initial_velocity_max = 9.0
+	sparks.gravity = Vector3(0.0, -15.0, 0.0)
+	sparks.scale_amount_min = 0.025
+	sparks.scale_amount_max = 0.065
 
 	var spark_mesh := SphereMesh.new()
 	spark_mesh.radius = 0.5
 	spark_mesh.height = 1.0
 	spark_mesh.radial_segments = 6
 	spark_mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.65, 0.25, 1.0)
-	spark_mesh.material = mat
-	p.mesh = spark_mesh
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = Color(1.0, 0.72, 0.25, 1.0)
+	spark_mesh.material = smat
+	sparks.mesh = spark_mesh
 
-	get_tree().current_scene.add_child(p)
-	p.global_position = pos
-	p.emitting = true
-	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+	root.add_child(sparks)
+	sparks.global_position = pos + normal * 0.04
+	sparks.emitting = true
+	root.get_tree().create_timer(0.65).timeout.connect(sparks.queue_free)
+
+	# 4. Thin rising grey-white scorch smoke wisps drifting off the hot crater
+	var smoke := CPUParticles3D.new()
+	smoke.one_shot = true
+	smoke.explosiveness = 0.72
+	smoke.amount = 7
+	smoke.lifetime = 1.15
+	smoke.direction = (normal * 0.4 + Vector3.UP).normalized()
+	smoke.spread = 32.0
+	smoke.initial_velocity_min = 0.45
+	smoke.initial_velocity_max = 1.15
+	smoke.gravity = Vector3(0.0, 0.45, 0.0)
+	smoke.scale_amount_min = 0.10
+	smoke.scale_amount_max = 0.26
+
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.5
+	smoke_mesh.height = 1.0
+	smoke_mesh.radial_segments = 6
+	smoke_mesh.rings = 4
+	var kmat := StandardMaterial3D.new()
+	kmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	kmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	kmat.albedo_color = Color(0.72, 0.68, 0.64, 0.34)
+	smoke_mesh.material = kmat
+	smoke.mesh = smoke_mesh
+
+	root.add_child(smoke)
+	smoke.global_position = pos + normal * 0.05
+	smoke.emitting = true
+	root.get_tree().create_timer(1.5).timeout.connect(smoke.queue_free)
+
+
+func _spawn_scorch_mark(root: Node, pos: Vector3, normal: Vector3) -> void:
+	# Prune oldest scorch marks if over budget so Intel UHD stays locked at 60 FPS
+	while _active_scorches.size() >= MAX_SCORCH_MARKS:
+		var oldest: Node = _active_scorches.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
+	var scorch := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	var sz := randf_range(0.28, 0.42)
+	quad.size = Vector2(sz, sz)
+	scorch.mesh = quad
+	scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var mat := ShaderMaterial.new()
+	mat.shader = SCORCH_SHADER
+	mat.set_shader_parameter("heat", 1.0)
+	mat.set_shader_parameter("fade", 1.0)
+	mat.set_shader_parameter("seed", randf_range(0.0, 50.0))
+	scorch.material_override = mat
+
+	root.add_child(scorch)
+	scorch.global_position = pos
+	var up_ref := Vector3.UP if absf(normal.y) < 0.95 else Vector3.FORWARD
+	scorch.look_at(pos - normal, up_ref)
+	scorch.rotate_object_local(Vector3.FORWARD, randf_range(0.0, TAU))
+
+	_active_scorches.append(scorch)
+
+	# Animate molten orange core cooling into charred black carbon, then fade away cleanly!
+	var tw := scorch.create_tween()
+	tw.tween_method(func(v: float): mat.set_shader_parameter("heat", v), 1.0, 0.0, 1.8)
+	tw.tween_interval(15.0)
+	tw.tween_method(func(v: float): mat.set_shader_parameter("fade", v), 1.0, 0.0, 3.0)
+	tw.tween_callback(func():
+		_active_scorches.erase(scorch)
+		if is_instance_valid(scorch):
+			scorch.queue_free()
+	)
+
+
+func _spawn_water_impact(pos: Vector3) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+
+	# 1. Expanding foamy water ripple ring flat on the pool surface!
+	var ring := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.4, 1.4)
+	ring.mesh = quad
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rmat := ShaderMaterial.new()
+	rmat.shader = RIPPLE_SHADER
+	rmat.set_shader_parameter("progress", 0.0)
+	ring.material_override = rmat
+
+	root.add_child(ring)
+	ring.global_position = pos
+	ring.rotation_degrees = Vector3(-90.0, randf_range(0.0, 360.0), 0.0)
+
+	var tw := ring.create_tween()
+	tw.tween_method(func(v: float): rmat.set_shader_parameter("progress", v), 0.0, 1.0, 0.85)
+	tw.tween_callback(ring.queue_free)
+
+	# 2. Tall turquoise-white water geyser splash burst
+	var splash := CPUParticles3D.new()
+	splash.one_shot = true
+	splash.explosiveness = 0.92
+	splash.amount = 22
+	splash.lifetime = 0.65
+	splash.direction = Vector3.UP
+	splash.spread = 36.0
+	splash.initial_velocity_min = 3.4
+	splash.initial_velocity_max = 7.2
+	splash.gravity = Vector3(0.0, -15.0, 0.0)
+	splash.scale_amount_min = 0.05
+	splash.scale_amount_max = 0.13
+
+	var drop_mesh := SphereMesh.new()
+	drop_mesh.radius = 0.5
+	drop_mesh.height = 1.0
+	drop_mesh.radial_segments = 6
+	drop_mesh.rings = 4
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(0.84, 0.96, 1.0, 0.82)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.roughness = 0.1
+	drop_mesh.material = dmat
+	splash.mesh = drop_mesh
+
+	root.add_child(splash)
+	splash.global_position = pos
+	splash.emitting = true
+	root.get_tree().create_timer(1.1).timeout.connect(splash.queue_free)
+
+	# 3. Hot laser-hits-water steam puff rising cleanly above the splash!
+	var steam := CPUParticles3D.new()
+	steam.one_shot = true
+	steam.explosiveness = 0.78
+	steam.amount = 10
+	steam.lifetime = 1.05
+	steam.direction = Vector3.UP
+	steam.spread = 42.0
+	steam.initial_velocity_min = 0.8
+	steam.initial_velocity_max = 2.0
+	steam.gravity = Vector3(0.0, 0.35, 0.0)
+	steam.scale_amount_min = 0.16
+	steam.scale_amount_max = 0.38
+
+	var steam_mesh := SphereMesh.new()
+	steam_mesh.radius = 0.5
+	steam_mesh.height = 1.0
+	steam_mesh.radial_segments = 6
+	steam_mesh.rings = 4
+	var stmat := StandardMaterial3D.new()
+	stmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	stmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	stmat.albedo_color = Color(0.92, 0.98, 1.0, 0.42)
+	steam_mesh.material = stmat
+	steam.mesh = steam_mesh
+
+	root.add_child(steam)
+	steam.global_position = pos + Vector3(0.0, 0.08, 0.0)
+	steam.emitting = true
+	root.get_tree().create_timer(1.4).timeout.connect(steam.queue_free)
+
+	# 4. Crisp 3D spatial water splash sound (if OG sounds are extracted)
+	var wav := JKAudio.load_wav("water_splash.wav", false)
+	if wav != null:
+		var sfx := AudioStreamPlayer3D.new()
+		sfx.stream = wav
+		sfx.volume_db = -6.0
+		sfx.pitch_scale = randf_range(1.18, 1.38)
+		sfx.max_distance = 32.0
+		root.add_child(sfx)
+		sfx.global_position = pos
+		sfx.play()
+		sfx.finished.connect(sfx.queue_free)
