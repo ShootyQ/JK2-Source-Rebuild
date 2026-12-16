@@ -56,6 +56,8 @@ var _fp_saber_base_transform: Transform3D
 var _sway_offset: Vector2 = Vector2.ZERO
 var _bob_time: float = 0.0
 var _flicker_time: float = 0.0
+var _idle_timer: float = 0.0
+var _orbit_yaw: float = 0.0
 
 # Audio players (loaded automatically from assets/audio/jk/ if extracted!)
 var _sfx_player: AudioStreamPlayer
@@ -336,6 +338,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.relative.length_squared() > 0.25:
+			_idle_timer = 0.0
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-82.0), deg_to_rad(82.0))
@@ -474,9 +478,36 @@ func _physics_process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, target_fov, delta * 8.0)
 
 	move_and_slide()
+	_update_third_person_idle_orbit(delta, input_dir)
 	_update_character_animation(delta, speed_boost)
 	_update_fp_saber_swing(delta)
 	_update_hud(speed_boost)
+
+
+func _update_third_person_idle_orbit(delta: float, input_dir: Vector2) -> void:
+	var active_input := input_dir.length_squared() > 0.01 or _attack_timer > 0.0 or Input.is_action_pressed("jump")
+	if not is_third_person or active_input:
+		_idle_timer = 0.0
+		_orbit_yaw = lerp_angle(_orbit_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+		spring_arm.rotation.y = _orbit_yaw
+		if is_third_person:
+			spring_arm.position = spring_arm.position.lerp(Vector3(0.35, 0.25, 0.0), clampf(delta * 6.0, 0.0, 1.0))
+		else:
+			spring_arm.rotation.y = 0.0
+			_orbit_yaw = 0.0
+		return
+
+	_idle_timer += delta
+	if _idle_timer >= 10.0:
+		# Slowly orbit 360 degrees around Carlson and center him in frame!
+		_orbit_yaw = wrapf(_orbit_yaw + delta * 0.42, -PI, PI)
+		spring_arm.rotation.y = _orbit_yaw
+		spring_arm.position = spring_arm.position.lerp(Vector3(0.0, 0.12, 0.0), clampf(delta * 2.5, 0.0, 1.0))
+		head.rotation.x = lerpf(head.rotation.x, deg_to_rad(-10.0), clampf(delta * 2.0, 0.0, 1.0))
+	else:
+		_orbit_yaw = lerp_angle(_orbit_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+		spring_arm.rotation.y = _orbit_yaw
+		spring_arm.position = spring_arm.position.lerp(Vector3(0.35, 0.25, 0.0), clampf(delta * 6.0, 0.0, 1.0))
 
 
 func _update_character_animation(delta: float, speed_boost: bool) -> void:
