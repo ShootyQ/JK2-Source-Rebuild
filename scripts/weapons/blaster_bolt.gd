@@ -15,15 +15,19 @@ var velocity: Vector3 = Vector3.ZERO
 var bolt_color: Color = Color(1.0, 0.14, 0.08)
 var damage: float = 18.0
 var shooter_rid: RID
+var attacker_peer_id: int = 0
+var weapon_name: String = "Blaster"
 var _life: float = 2.6
 
 
-func setup(start_pos: Vector3, dir: Vector3, speed: float, p_color: Color, p_damage: float, p_shooter_rid: RID) -> void:
+func setup(start_pos: Vector3, dir: Vector3, speed: float, p_color: Color, p_damage: float, p_shooter_rid: RID, p_attacker_id: int = 0, p_weapon_name: String = "Blaster") -> void:
 	global_position = start_pos
 	velocity = dir.normalized() * speed
 	bolt_color = p_color
 	damage = p_damage
 	shooter_rid = p_shooter_rid
+	attacker_peer_id = p_attacker_id
+	weapon_name = p_weapon_name
 	look_at(start_pos + dir.normalized(), Vector3.UP if absf(dir.normalized().y) < 0.98 else Vector3.RIGHT)
 	_build_visual()
 
@@ -107,7 +111,7 @@ func _physics_process(delta: float) -> void:
 
 			var hit_player := false
 			if collider != null and collider.has_method("take_damage"):
-				collider.call("take_damage", damage)
+				collider.call("take_damage", damage, attacker_peer_id, weapon_name)
 				hit_player = true
 
 			_spawn_solid_impact(hit_pos, hit_normal, not hit_player)

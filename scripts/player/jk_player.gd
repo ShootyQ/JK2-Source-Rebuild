@@ -62,6 +62,14 @@ var shields: float = 100.0
 var force_mana: float = 100.0
 var ammo: int = 150
 var grenades: int = 5
+var player_name: String = "Jedi"
+var is_dead: bool = false
+var _respawn_timer: float = 0.0
+var _killed_by_text: String = ""
+var _hip_bloom: float = 0.0
+var _damage_flash: float = 0.0
+var _hitmarker_timer: float = 0.0
+var _hitmarker_kill: bool = false
 # Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
 var current_weapon: int = 1
 # Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
@@ -618,6 +626,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority():
 		return
 
+	# Escape (ui_cancel) is handled by main.gd Pause Menu; cancel grenade prime if menu opens
+	if event.is_action_pressed("ui_cancel"):
+		_grenade_charging = false
+		_grenade_charge = 0.0
+		is_ads = false
+		return
+
+	if is_dead:
+		return
+
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.relative.length_squared() > 0.25:
 			_idle_timer = 0.0
@@ -628,13 +646,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sway_mult := 0.22 if is_ads else 1.0
 		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045 * sway_mult, -0.045, 0.045)
 		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045 * sway_mult, -0.035, 0.035)
-
-	# Escape (ui_cancel) is handled by main.gd Pause Menu; cancel grenade prime if menu opens
-	if event.is_action_pressed("ui_cancel"):
-		_grenade_charging = false
-		_grenade_charge = 0.0
-		is_ads = false
-		return
 
 	# F1 or V toggles 1st / 3rd person camera
 	var cam_pressed := event.is_action_pressed("toggle_camera")
@@ -699,7 +710,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Authoritative server ticks respawn timers for all dead players (host + remote peers!)
+	if multiplayer.is_server() and is_dead:
+		_respawn_timer -= delta
+		if _respawn_timer <= 0.0:
+			var main_node := get_tree().current_scene
+			var sp_xf := Transform3D(Basis.IDENTITY, Vector3(0.0, 2.0, 0.0))
+			if main_node != null and main_node.has_method("get_next_spawn_transform"):
+				sp_xf = main_node.call("get_next_spawn_transform")
+			_rpc_respawn.rpc(sp_xf.origin, sp_xf.basis.get_euler())
+
 	if not is_multiplayer_authority():
+		return
+
+	if is_dead:
+		_respawn_timer = maxf(0.0, _respawn_timer - delta)
+		_damage_flash = move_toward(_damage_flash, 0.0, delta * 1.4)
+		_hitmarker_timer = maxf(0.0, _hitmarker_timer - delta)
+		if _camera_shake > 0.001 and camera != null:
+			camera.h_offset = randf_range(-1.0, 1.0) * _camera_shake * 0.24
+			camera.v_offset = randf_range(-1.0, 1.0) * _camera_shake * 0.24
+			_camera_shake = move_toward(_camera_shake, 0.0, delta * 1.45)
+		_update_hud(false)
 		return
 
 	# Force Speed (hold Shift)
@@ -956,6 +988,10 @@ func _update_fp_saber_swing(delta: float) -> void:
 		_grenade_raise = move_toward(_grenade_raise, 0.0, delta * 7.5)
 
 	_ads_blend = move_toward(_ads_blend, 1.0 if is_ads else 0.0, delta * 9.5)
+	_hip_bloom = move_toward(_hip_bloom, 0.0, delta * (3.4 if is_ads else 1.55))
+	_damage_flash = move_toward(_damage_flash, 0.0, delta * 2.2)
+	if _hitmarker_timer > 0.0:
+		_hitmarker_timer = maxf(0.0, _hitmarker_timer - delta)
 	_recoil_kick = move_toward(_recoil_kick, 0.0, delta * 7.5)
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
@@ -1181,7 +1217,7 @@ func _release_grenade() -> void:
 func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bool = false, fuse_override: float = -1.0) -> void:
 	var det := ThermalDetonator.new()
 	get_tree().current_scene.add_child(det)
-	det.setup(start_pos, throw_vel, get_rid(), impact_mode, fuse_override)
+	det.setup(start_pos, throw_vel, get_rid(), impact_mode, fuse_override, get_multiplayer_authority())
 	if is_multiplayer_authority() and fuse_override != 0.0:
 		_play_sfx("td_throw.wav", -4.0, randf_range(0.95, 1.08))
 
@@ -1191,8 +1227,20 @@ func add_camera_shake(amount: float) -> void:
 		_camera_shake = clampf(maxf(_camera_shake, amount), 0.0, 1.0)
 
 
+func _get_hip_spread(is_rifle: bool) -> float:
+	# Faster-firing guns have wider base hip-fire spread AND steeper sustained-fire bloom!
+	# Aiming Down Sights (RMB) collapses bloom to pinpoint accuracy.
+	if is_ads:
+		return 0.0025 if is_rifle else 0.0012
+	var base_hip := 0.032 if is_rifle else 0.015
+	var max_bloom_add := 0.068 if is_rifle else 0.028
+	var horiz_spd := Vector2(velocity.x, velocity.z).length()
+	var move_pen := clampf(horiz_spd / 12.0, 0.0, 1.0) * 0.018 + (0.016 if (not is_on_floor() and not is_in_water) else 0.0)
+	return base_hip + _hip_bloom * max_bloom_add + move_pen
+
+
 func _try_fire_blaster() -> void:
-	if _fire_cooldown > 0.0 or ammo <= 0:
+	if is_dead or _fire_cooldown > 0.0 or ammo <= 0:
 		return
 	var is_rifle := (current_weapon == 3)
 	var cost := 2 if is_rifle else 1
@@ -1222,10 +1270,18 @@ func _try_fire_blaster() -> void:
 		muzzle_pos = (dict["muzzle"] as Node3D).global_position
 
 	var dir := (aim_target - muzzle_pos).normalized()
-	# Hip-fire has slight spread; Aim Down Sights (RMB) tightens to laser precision!
-	var spread := (0.0025 if is_ads else 0.022) if is_rifle else (0.001 if is_ads else 0.008)
+	var spread := _get_hip_spread(is_rifle)
 	if spread > 0.0:
-		dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
+		# Circular cone dispersion (more natural than square box spread!)
+		var ang := randf() * TAU
+		var rad := sqrt(randf()) * spread
+		var right := camera.global_transform.basis.x
+		var up := camera.global_transform.basis.y
+		dir = (dir + right * (cos(ang) * rad) + up * (sin(ang) * rad)).normalized()
+
+	# Faster guns kick bloom up much faster on sustained hip-fire!
+	var bloom_step := 0.24 if is_rifle else 0.14
+	_hip_bloom = clampf(_hip_bloom + (bloom_step * 0.22 if is_ads else bloom_step), 0.0, 1.0)
 
 	var bolt_col := Color(1.0, 0.14, 0.08) if is_rifle else Color(1.0, 0.28, 0.10)
 	var dmg := 16.0 if is_rifle else 24.0
@@ -1236,7 +1292,8 @@ func _try_fire_blaster() -> void:
 func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dmg: float, weapon_slot: int) -> void:
 	var bolt := BlasterBolt.new()
 	get_tree().current_scene.add_child(bolt)
-	bolt.setup(origin, dir, speed, col, dmg, get_rid())
+	var wname := "E-11 Rifle" if weapon_slot == 3 else "Bryar Pistol"
+	bolt.setup(origin, dir, speed, col, dmg, get_rid(), get_multiplayer_authority(), wname)
 
 	# Brief muzzle flash on the firing blaster
 	var show_body := is_third_person or not is_multiplayer_authority()
@@ -1270,16 +1327,128 @@ func _set_all_muzzle_flashes(vis: bool) -> void:
 			(d["light"] as Node3D).visible = vis
 
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Blaster") -> void:
+	# Server-authoritative health & shields so multiplayer hits never double-count!
+	if not multiplayer.is_server() or is_dead or amount <= 0.0:
+		return
+
+	var old_hp := health
+	var old_sh := shields
+	var rem := amount
 	if shields > 0.0:
-		var absorb := minf(shields, amount * 0.75)
+		var absorb := minf(shields, rem * 0.75)
 		shields = maxf(0.0, shields - absorb)
-		amount -= absorb
-	health = maxf(0.0, health - amount)
+		rem -= absorb
+	health = maxf(0.0, health - rem)
+	var actual_dmg := (old_hp - health) + (old_sh - shields)
+
+	var victim_id := get_multiplayer_authority()
+	var main_node := get_tree().current_scene
+	if main_node != null and main_node.has_method("record_damage"):
+		main_node.call("record_damage", attacker_id, victim_id, actual_dmg)
+
+	var attacker_name := ""
+	if attacker_id > 0 and attacker_id != victim_id:
+		for node in get_tree().get_nodes_in_group("players"):
+			if node.get_multiplayer_authority() == attacker_id:
+				attacker_name = String(node.get("player_name"))
+				if node.has_method("_rpc_hitmarker"):
+					node.call("_trigger_hitmarker_for_owner", health <= 0.0)
+				break
+
+	if health <= 0.0:
+		is_dead = true
+		_respawn_timer = 3.0
+		if main_node != null and main_node.has_method("record_kill"):
+			main_node.call("record_kill", attacker_id, victim_id, weapon_name)
+		_rpc_on_killed.rpc(attacker_name, weapon_name)
+	else:
+		_rpc_sync_vitals.rpc(health, shields, true)
+
+
+func _trigger_hitmarker_for_owner(is_kill: bool) -> void:
+	var owner_id := get_multiplayer_authority()
+	if owner_id == multiplayer.get_unique_id():
+		_rpc_hitmarker(is_kill)
+	elif owner_id > 0:
+		_rpc_hitmarker.rpc_id(owner_id, is_kill)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_hitmarker(is_kill: bool) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	_hitmarker_timer = 0.28 if is_kill else 0.16
+	_hitmarker_kill = is_kill
+	if is_multiplayer_authority():
+		_play_sfx("td_beep.wav", -6.0 if is_kill else -10.0, 1.55 if is_kill else 1.20)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_sync_vitals(p_health: float, p_shields: float, flash: bool) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	health = p_health
+	shields = p_shields
+	if flash and is_multiplayer_authority():
+		_damage_flash = clampf(_damage_flash + 0.65, 0.0, 1.0)
+		add_camera_shake(0.22)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_on_killed(attacker_name: String, weapon_name: String) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	health = 0.0
+	shields = 0.0
+	is_dead = true
+	_respawn_timer = 3.0
+	is_ads = false
+	_grenade_charging = false
+	_grenade_charge = 0.0
+	_grenade_cook_time = 0.0
+	_damage_flash = 1.0
+	if attacker_name.is_empty():
+		_killed_by_text = "SELF-ELIMINATED (%s)" % weapon_name.to_upper()
+	else:
+		_killed_by_text = "ELIMINATED BY %s [%s]" % [attacker_name.to_upper(), weapon_name.to_upper()]
+	if _char_rig != null:
+		_char_rig.visible = false
+	if saber_pivot != null:
+		saber_pivot.visible = false
+	for d in _fp_blasters.values():
+		(d["root"] as Node3D).visible = false
+	if _fp_detonator != null:
+		_fp_detonator.visible = false
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	is_dead = false
+	_respawn_timer = 0.0
+	_killed_by_text = ""
+	health = 100.0
+	shields = 100.0
+	force_mana = max_mana
+	ammo = 150
+	grenades = 5
+	velocity = Vector3.ZERO
+	_hip_bloom = 0.0
+	_damage_flash = 0.0
+	_water_zones = 0
+	_active_water_surfaces.clear()
+	is_in_water = false
+	is_submerged = false
+	global_position = spawn_pos
+	global_rotation = spawn_rot
+	_apply_camera_mode()
+	_apply_saber_state(false)
 
 
 func _apply_camera_mode() -> void:
-	var show_body := is_third_person or not is_multiplayer_authority()
+	var show_body := (is_third_person or not is_multiplayer_authority()) and not is_dead
 	if is_multiplayer_authority():
 		spring_arm.spring_length = 2.9 if is_third_person else 0.0
 		spring_arm.position = Vector3(0.32, 0.22, 0.0) if is_third_person else Vector3.ZERO
@@ -1293,12 +1462,12 @@ func _apply_camera_mode() -> void:
 
 	# Show only the active weapon in 1st-person or 3rd-person
 	if saber_pivot != null:
-		saber_pivot.visible = (current_weapon == 1) and not show_body
+		saber_pivot.visible = (current_weapon == 1) and not show_body and not is_dead
 	if _tp_saber_root != null:
 		_tp_saber_root.visible = (current_weapon == 1) and show_body
 	for slot in [2, 3]:
 		if _fp_blasters.has(slot):
-			(_fp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and not show_body
+			(_fp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and not show_body and not is_dead
 		if _tp_blasters.has(slot):
 			(_tp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and show_body
 	_apply_saber_state(false)
@@ -1306,7 +1475,7 @@ func _apply_camera_mode() -> void:
 
 func _apply_saber_state(play_sound: bool = true) -> void:
 	var show_body := is_third_person or not is_multiplayer_authority()
-	var holding_saber := (current_weapon == 1)
+	var holding_saber := (current_weapon == 1) and not is_dead
 	if saber_blade != null:
 		saber_blade.visible = false
 	if saber_light != null:
@@ -1345,6 +1514,25 @@ func _sync_saber_swing(combo: int) -> void:
 	if is_multiplayer_authority():
 		_play_sfx("saber_swing.wav", -3.5, randf_range(0.92, 1.12))
 
+	# Server-authoritative Lightsaber melee hit check!
+	if multiplayer.is_server() and not is_dead and saber_active:
+		var attacker_id := get_multiplayer_authority()
+		var fwd := -global_transform.basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() > 0.001:
+			fwd = fwd.normalized()
+		for node in get_tree().get_nodes_in_group("players"):
+			if node == self or not (node is Node3D):
+				continue
+			var target_pos := (node as Node3D).global_position
+			var to_target := target_pos - global_position
+			var dist := to_target.length()
+			if dist <= 2.85:
+				var flat_dir := Vector3(to_target.x, 0.0, to_target.z).normalized()
+				if flat_dir.dot(fwd) > 0.25 or dist < 1.15:
+					if node.has_method("take_damage"):
+						node.call("take_damage", 55.0, attacker_id, "Lightsaber")
+
 
 @rpc("any_peer", "call_local", "unreliable")
 func _sync_anim(anim_name: String, speed: float) -> void:
@@ -1355,10 +1543,15 @@ func _update_hud(speed_boost: bool) -> void:
 	if jk_hud and jk_hud.has_method("update_stats"):
 		var weapon_label := "LIGHTSABER" if current_weapon == 1 else ("BRYAR PISTOL" if current_weapon == 2 else "E-11 RIFLE")
 		var scope_alpha := clampf((_ads_blend - 0.65) / 0.35, 0.0, 1.0) if (current_weapon == 3 and not is_third_person) else 0.0
+		var xhair_spread := 0.0
+		if current_weapon > 1 and not is_ads:
+			xhair_spread = clampf(_get_hip_spread(current_weapon == 3) / 0.085, 0.12, 1.35)
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
 			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads, scope_alpha,
-			_grenade_charging, _grenade_charge, _grenade_impact_mode
+			_grenade_charging, _grenade_charge, _grenade_impact_mode,
+			xhair_spread, _damage_flash, _hitmarker_timer > 0.0, _hitmarker_kill,
+			is_dead, _respawn_timer, _killed_by_text
 		)
 

@@ -18,6 +18,11 @@ var _ip_input: LineEdit = null
 var _status_label: Label = null
 var _mp_drawer: PanelContainer = null
 var _pause_layer: CanvasLayer = null
+var _scoreboard_layer: CanvasLayer = null
+var _scoreboard_rows: VBoxContainer = null
+var _killfeed_layer: CanvasLayer = null
+var _killfeed_box: VBoxContainer = null
+var _scores: Dictionary = {} # peer_id (int) -> stats Dictionary
 var _current_map: Node3D = null
 var _spawn_index: int = 0
 
@@ -25,6 +30,8 @@ var _spawn_index: int = 0
 func _ready() -> void:
 	_build_jk_home_screen()
 	_build_pause_menu()
+	_build_scoreboard_ui()
+	_build_killfeed_ui()
 	_populate_map_list()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -38,9 +45,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_pause_menu(not _pause_layer.visible)
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and not event.echo:
 		var ke := event as InputEventKey
-		if ke.keycode == KEY_F11 or (ke.keycode == KEY_ENTER and ke.alt_pressed):
+		if ke.keycode == KEY_TAB and not lobby_ui.visible and _scoreboard_layer != null:
+			_scoreboard_layer.visible = ke.pressed
+			if ke.pressed:
+				_refresh_scoreboard_ui()
+			get_viewport().set_input_as_handled()
+			return
+		if ke.pressed and (ke.keycode == KEY_F11 or (ke.keycode == KEY_ENTER and ke.alt_pressed)):
 			_toggle_fullscreen()
 
 
@@ -115,11 +128,19 @@ func _set_pause_menu(open: bool) -> void:
 	if _pause_layer == null:
 		return
 	_pause_layer.visible = open
+	if open and _scoreboard_layer != null:
+		_scoreboard_layer.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 
 
 func _return_to_main_menu() -> void:
 	_set_pause_menu(false)
+	if _scoreboard_layer != null:
+		_scoreboard_layer.visible = false
+	if _killfeed_box != null:
+		for c in _killfeed_box.get_children():
+			c.queue_free()
+	_scores.clear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	if multiplayer.multiplayer_peer != null:
@@ -483,6 +504,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		var p := players_container.get_node_or_null(str(peer_id))
 		if p:
 			p.queue_free()
+		_scores.erase(peer_id)
+		_rpc_sync_scoreboard.rpc(_scores)
 
 
 func _load_map() -> void:
@@ -500,20 +523,238 @@ func _load_map() -> void:
 	map_container.add_child(_current_map)
 
 
-func _spawn_player(peer_id: int) -> void:
-	var player: Node3D = PLAYER_SCENE.instantiate()
-	player.name = str(peer_id)
-	if _char_option != null and _char_ids.size() > 0:
-		player.set("character_id", _char_ids[clampi(_char_option.selected, 0, _char_ids.size() - 1)])
-	players_container.add_child(player, true)
-
-	var spawn_pos := Vector3(0.0, 1.5, 0.0)
+func get_next_spawn_transform() -> Transform3D:
 	if _current_map:
 		var spawns := _current_map.get_node_or_null("SpawnPoints")
 		if spawns and spawns.get_child_count() > 0:
 			var marker := spawns.get_child(_spawn_index % spawns.get_child_count()) as Node3D
 			_spawn_index += 1
 			if marker:
-				spawn_pos = marker.global_position
-				player.global_rotation = marker.global_rotation
-	player.global_position = spawn_pos
+				return marker.global_transform
+	return Transform3D(Basis.IDENTITY, Vector3(0.0, 1.5, 0.0))
+
+
+func _spawn_player(peer_id: int) -> void:
+	var player: Node3D = PLAYER_SCENE.instantiate()
+	player.name = str(peer_id)
+	var cid := "bear"
+	if _char_option != null and _char_ids.size() > 0:
+		cid = _char_ids[clampi(_char_option.selected, 0, _char_ids.size() - 1)]
+	player.set("character_id", cid)
+	var pname := "Bear" if cid == "bear" else "Carlson"
+	if peer_id != 1:
+		pname = "Jedi-%d" % (peer_id % 1000)
+	player.set("player_name", pname)
+	players_container.add_child(player, true)
+
+	var sp := get_next_spawn_transform()
+	player.global_position = sp.origin
+	player.global_rotation = sp.basis.get_euler()
+
+	if multiplayer.is_server():
+		_ensure_score_entry(peer_id, pname)
+		_rpc_sync_scoreboard.rpc(_scores)
+
+
+func _ensure_score_entry(peer_id: int, fallback_name: String = "") -> Dictionary:
+	if not _scores.has(peer_id):
+		var display := fallback_name
+		if display.is_empty():
+			var p := players_container.get_node_or_null(str(peer_id))
+			display = String(p.get("player_name")) if p != null else ("Jedi-%d" % (peer_id % 1000))
+		_scores[peer_id] = {
+			"name": display,
+			"kills": 0,
+			"deaths": 0,
+			"damage": 0,
+			"streak": 0,
+			"best_streak": 0,
+			"saber_kills": 0,
+			"det_kills": 0,
+		}
+	return _scores[peer_id]
+
+
+func record_damage(attacker_id: int, victim_id: int, amount: float) -> void:
+	if not multiplayer.is_server() or amount <= 0.0:
+		return
+	if attacker_id > 0 and attacker_id != victim_id:
+		var entry := _ensure_score_entry(attacker_id)
+		entry["damage"] = int(entry["damage"]) + int(round(amount))
+		_rpc_sync_scoreboard.rpc(_scores)
+
+
+func record_kill(attacker_id: int, victim_id: int, weapon_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var v_entry := _ensure_score_entry(victim_id)
+	v_entry["deaths"] = int(v_entry["deaths"]) + 1
+	v_entry["streak"] = 0
+
+	var feed_line := ""
+	if attacker_id > 0 and attacker_id != victim_id:
+		var a_entry := _ensure_score_entry(attacker_id)
+		a_entry["kills"] = int(a_entry["kills"]) + 1
+		a_entry["streak"] = int(a_entry["streak"]) + 1
+		a_entry["best_streak"] = maxi(int(a_entry["best_streak"]), int(a_entry["streak"]))
+		if weapon_name == "Lightsaber":
+			a_entry["saber_kills"] = int(a_entry["saber_kills"]) + 1
+		elif weapon_name == "Thermal Detonator":
+			a_entry["det_kills"] = int(a_entry["det_kills"]) + 1
+		feed_line = "%s  [%s]  %s" % [String(a_entry["name"]), weapon_name, String(v_entry["name"])]
+	else:
+		feed_line = "%s  [Self-Detonated]" % String(v_entry["name"])
+
+	_rpc_sync_scoreboard.rpc(_scores)
+	_rpc_kill_feed.rpc(feed_line)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_sync_scoreboard(data: Dictionary) -> void:
+	_scores = data.duplicate(true)
+	if _scoreboard_layer != null and _scoreboard_layer.visible:
+		_refresh_scoreboard_ui()
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_kill_feed(line: String) -> void:
+	if _killfeed_box == null:
+		return
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.04, 0.03, 0.78)
+	sb.border_color = Color(0.86, 0.46, 0.16, 0.75)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var lbl := Label.new()
+	lbl.text = line
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.56, 1.0))
+	panel.add_child(lbl)
+	_killfeed_box.add_child(panel)
+
+	while _killfeed_box.get_child_count() > 4:
+		_killfeed_box.get_child(0).queue_free()
+
+	get_tree().create_timer(5.5).timeout.connect(func():
+		if is_instance_valid(panel):
+			panel.queue_free()
+	)
+
+
+func _build_killfeed_ui() -> void:
+	_killfeed_layer = CanvasLayer.new()
+	_killfeed_layer.name = "KillFeedLayer"
+	_killfeed_layer.layer = 40
+	add_child(_killfeed_layer)
+
+	_killfeed_box = VBoxContainer.new()
+	_killfeed_box.anchor_left = 0.65
+	_killfeed_box.anchor_right = 0.985
+	_killfeed_box.anchor_top = 0.055
+	_killfeed_box.anchor_bottom = 0.30
+	_killfeed_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_killfeed_box.add_theme_constant_override("separation", 5)
+	_killfeed_layer.add_child(_killfeed_box)
+
+
+func _build_scoreboard_ui() -> void:
+	_scoreboard_layer = CanvasLayer.new()
+	_scoreboard_layer.name = "ScoreboardLayer"
+	_scoreboard_layer.layer = 45
+	_scoreboard_layer.visible = false
+	add_child(_scoreboard_layer)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scoreboard_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(760, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.05, 0.08, 0.88)
+	sb.border_color = Color(0.88, 0.58, 0.18, 0.90)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 20
+	sb.content_margin_bottom = 20
+	panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	var title := _create_jk_label("ARENA SCOREBOARD", 28)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	vbox.add_child(_make_score_row(
+		["PLAYER", "KILLS", "DEATHS", "K/D", "DAMAGE", "STREAK (BEST)", "SABER", "DET"],
+		Color(0.32, 0.88, 1.0, 0.95),
+		true
+	))
+	vbox.add_child(HSeparator.new())
+
+	_scoreboard_rows = VBoxContainer.new()
+	_scoreboard_rows.add_theme_constant_override("separation", 4)
+	vbox.add_child(_scoreboard_rows)
+
+
+func _make_score_row(cols: Array, col_color: Color, is_header: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var weights := [2.4, 0.9, 1.0, 0.9, 1.1, 1.5, 0.9, 0.8]
+	for i in range(cols.size()):
+		var lbl := Label.new()
+		lbl.text = str(cols[i])
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.size_flags_stretch_ratio = weights[i] if i < weights.size() else 1.0
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 14 if is_header else 16)
+		lbl.add_theme_color_override("font_color", col_color)
+		row.add_child(lbl)
+	return row
+
+
+func _refresh_scoreboard_ui() -> void:
+	if _scoreboard_rows == null:
+		return
+	for c in _scoreboard_rows.get_children():
+		c.queue_free()
+
+	var entries: Array = []
+	for pid in _scores.keys():
+		var e: Dictionary = (_scores[pid] as Dictionary).duplicate()
+		e["peer_id"] = int(pid)
+		entries.append(e)
+
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["kills"]) != int(b["kills"]):
+			return int(a["kills"]) > int(b["kills"])
+		return int(a["damage"]) > int(b["damage"])
+	)
+
+	var local_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 1
+	for e in entries:
+		var k := int(e["kills"])
+		var d := int(e["deaths"])
+		var kd_str := "%.2f" % (float(k) / float(maxi(1, d)))
+		var streak_str := "%d (%d)" % [int(e["streak"]), int(e["best_streak"])]
+		var is_me := (int(e["peer_id"]) == local_id)
+		var row_col := Color(1.0, 0.86, 0.40, 1.0) if is_me else Color(0.88, 0.92, 0.96, 0.95)
+		var name_str := ("%s (YOU)" % String(e["name"])) if is_me else String(e["name"])
+		_scoreboard_rows.add_child(_make_score_row(
+			[name_str, k, d, kd_str, int(e["damage"]), streak_str, int(e["saber_kills"]), int(e["det_kills"])],
+			row_col,
+			false
+		))

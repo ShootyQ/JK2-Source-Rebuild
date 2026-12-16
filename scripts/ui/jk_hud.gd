@@ -16,6 +16,13 @@ var scope_alpha: float = 0.0
 var grenade_charging: bool = false
 var grenade_charge: float = 0.0
 var grenade_impact_mode: bool = false
+var crosshair_spread: float = 0.0
+var damage_flash: float = 0.0
+var hitmarker_active: bool = false
+var hitmarker_kill: bool = false
+var is_dead: bool = false
+var respawn_timer: float = 0.0
+var killed_by_text: String = ""
 var weapon_label: String = "LIGHTSABER"
 var saber_active: bool = true
 var force_speed_active: bool = false
@@ -50,7 +57,14 @@ func update_stats(
 	p_scope_alpha: float = 0.0,
 	p_grenade_charging: bool = false,
 	p_grenade_charge: float = 0.0,
-	p_grenade_impact: bool = false
+	p_grenade_impact: bool = false,
+	p_xhair_spread: float = 0.0,
+	p_damage_flash: float = 0.0,
+	p_hitmarker: bool = false,
+	p_hitmarker_kill: bool = false,
+	p_is_dead: bool = false,
+	p_respawn_timer: float = 0.0,
+	p_killed_by: String = ""
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -69,6 +83,13 @@ func update_stats(
 	grenade_charging = p_grenade_charging
 	grenade_charge = p_grenade_charge
 	grenade_impact_mode = p_grenade_impact
+	crosshair_spread = p_xhair_spread
+	damage_flash = p_damage_flash
+	hitmarker_active = p_hitmarker
+	hitmarker_kill = p_hitmarker_kill
+	is_dead = p_is_dead
+	respawn_timer = p_respawn_timer
+	killed_by_text = p_killed_by
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -83,12 +104,16 @@ func _on_draw_hud() -> void:
 	var bezel_rim := Color(0.32, 0.40, 0.48, 0.92)
 
 	# =========================================================================
-	# 0. UNDERWATER VEIL (drawn behind all HUD widgets when submerged)
+	# 0. UNDERWATER VEIL & DAMAGE HIT VIGNETTE
 	# =========================================================================
 	if is_submerged:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.28, 0.38, 0.36))
 		# Subtle darker edge border for underwater immersion
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.01, 0.14, 0.22, 0.45), false, 28.0)
+
+	if damage_flash > 0.01:
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.75, 0.06, 0.04, 0.22 * damage_flash))
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.95, 0.10, 0.06, 0.55 * damage_flash), false, 36.0)
 
 	# =========================================================================
 	# 0b. IMPERIAL E-11 2X OPTICAL SCOPE OVERLAY (when scoped with E-11 Rifle!)
@@ -133,23 +158,48 @@ func _on_draw_hud() -> void:
 		draw_layer.draw_string(font, c + Vector2(-ow * 0.5, sr - 28.0), opt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.38, 0.90, 1.0, 0.85 * sa))
 
 	# =========================================================================
-	# 1. CENTER CROSSHAIR (tightens to a crisp precision dot when Aiming Down Sights!)
+	# 1. CENTER CROSSHAIR (dynamically expands with hip-fire bloom & tightens on ADS!)
 	# =========================================================================
-	if scope_alpha <= 0.1:
+	if not is_dead and scope_alpha <= 0.1:
 		if is_ads:
 			draw_layer.draw_circle(c, 2.2, Color(1.0, 0.32, 0.22, 0.95))
 		else:
-			var gap := 6.0
-			var tick := 8.0
-			var xcol := Color(0.75, 0.95, 1.0, 0.72)
-			draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.5, true)
-			draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.5, true)
-			draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.5, true)
-			draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
+			var gap := 6.0 + crosshair_spread * 26.0
+			var tick := 8.0 + crosshair_spread * 4.0
+			var xcol := Color(0.75, 0.95, 1.0, 0.78)
+			draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.6, true)
+			draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.6, true)
+			draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.6, true)
+			draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.6, true)
 			draw_layer.draw_circle(c, 1.5, cyan)
 
+	# Crisp hitmarker X (white on hit, crimson on kill!)
+	if hitmarker_active:
+		var hm_col := Color(1.0, 0.20, 0.14, 0.98) if hitmarker_kill else Color(1.0, 0.98, 0.92, 0.95)
+		var hm_in := 5.0
+		var hm_out := 13.0 if hitmarker_kill else 10.5
+		var hm_w := 2.4 if hitmarker_kill else 1.8
+		draw_layer.draw_line(c + Vector2(-hm_out, -hm_out), c + Vector2(-hm_in, -hm_in), hm_col, hm_w, true)
+		draw_layer.draw_line(c + Vector2(hm_out, -hm_out), c + Vector2(hm_in, -hm_in), hm_col, hm_w, true)
+		draw_layer.draw_line(c + Vector2(-hm_out, hm_out), c + Vector2(-hm_in, hm_in), hm_col, hm_w, true)
+		draw_layer.draw_line(c + Vector2(hm_out, hm_out), c + Vector2(hm_in, hm_in), hm_col, hm_w, true)
+
+	# Death / Respawn countdown banner
+	if is_dead:
+		var ban_w := 440.0
+		var ban_h := 74.0
+		var ban_pos := Vector2(c.x - ban_w * 0.5, c.y - ban_h * 0.5)
+		draw_layer.draw_rect(Rect2(ban_pos, Vector2(ban_w, ban_h)), Color(0.06, 0.02, 0.02, 0.86))
+		draw_layer.draw_rect(Rect2(ban_pos, Vector2(ban_w, ban_h)), Color(0.95, 0.24, 0.14, 0.92), false, 2.0)
+		var k_txt := killed_by_text if not killed_by_text.is_empty() else "ELIMINATED"
+		var kw := font.get_string_size(k_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		draw_layer.draw_string(font, Vector2(c.x - kw * 0.5, c.y - 6.0), k_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.34, 0.22, 1.0))
+		var r_txt := "RESPAWNING IN %.1fs..." % maxf(0.0, respawn_timer)
+		var rw := font.get_string_size(r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		draw_layer.draw_string(font, Vector2(c.x - rw * 0.5, c.y + 20.0), r_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.96, 0.82, 0.48, 0.95))
+
 	# Thermal Detonator OG throw-power charge bar (hold G to charge, RMB for Impact mode; over-cooking blows up!)
-	if grenade_charging:
+	if grenade_charging and not is_dead:
 		var bw := 168.0
 		var bh := 9.0
 		var bx0 := c.x - bw * 0.5
@@ -184,7 +234,7 @@ func _on_draw_hud() -> void:
 
 	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "1-3: WEAPONS  |  RMB: ADS  |  HOLD G: DETONATOR (%d)  |  F1/V: %s" % [grenades, cam_tag]
+	var hint := "1-3: WEAPONS  |  RMB: ADS  |  HOLD G: DETONATOR (%d)  |  TAB: SCORES  |  F1/V: %s" % [grenades, cam_tag]
 	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
 

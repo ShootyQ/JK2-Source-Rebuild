@@ -21,6 +21,7 @@ var impact_mode: bool = false
 var blast_radius: float = 8.5
 var max_damage: float = 95.0
 var thrower_rid: RID
+var attacker_peer_id: int = 0
 
 var _led_mat: StandardMaterial3D
 var _led_light: OmniLight3D
@@ -30,10 +31,11 @@ var _exploded: bool = false
 var _bounce_cooldown: float = 0.0
 
 
-func setup(start_pos: Vector3, init_vel: Vector3, p_thrower_rid: RID, p_impact_mode: bool = false, p_fuse_override: float = -1.0) -> void:
+func setup(start_pos: Vector3, init_vel: Vector3, p_thrower_rid: RID, p_impact_mode: bool = false, p_fuse_override: float = -1.0, p_attacker_id: int = 0) -> void:
 	global_position = start_pos
 	velocity = init_vel
 	thrower_rid = p_thrower_rid
+	attacker_peer_id = p_attacker_id
 	impact_mode = p_impact_mode
 	if p_fuse_override >= 0.0:
 		fuse_time = p_fuse_override
@@ -223,7 +225,7 @@ func _detonate() -> void:
 			if dist < blast_radius:
 				var falloff := clampf(1.0 - (dist / blast_radius), 0.15, 1.0)
 				if node.has_method("take_damage"):
-					node.call("take_damage", max_damage * falloff)
+					node.call("take_damage", max_damage * falloff, attacker_peer_id, "Thermal Detonator")
 				if node is CharacterBody3D:
 					var push_dir := ((node as Node3D).global_position + Vector3(0.0, 0.85, 0.0) - pos).normalized()
 					(node as CharacterBody3D).velocity += push_dir * (13.5 * falloff)
