@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
+const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
 const CHARACTER_MODEL_PATH := "res://assets/models/characters/carlson_model.glb"
 
 # JK: DF2-inspired fast, snappy movement + Force Jump, Force Speed, 3D Swimming & OG Audio!
@@ -12,6 +13,7 @@ const CHARACTER_MODEL_PATH := "res://assets/models/characters/carlson_model.glb"
 @export var force_jump_velocity: float = 11.5
 @export var gravity: float = 18.0
 @export var mouse_sensitivity: float = 0.0022
+@export var saber_color: Color = Color(0.18, 1.0, 0.36)
 
 @export var swim_speed: float = 6.5
 @export var swim_accel: float = 8.0
@@ -39,13 +41,21 @@ var _char_rig: Node3D
 var _anim_player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _char_meshes: Array[MeshInstance3D] = []
+var _fp_blade_pivot: Node3D
+var _fp_aura: MeshInstance3D
+var _fp_light: OmniLight3D
 var _tp_saber_root: Node3D
-var _tp_saber_blade: MeshInstance3D
-var _tp_saber_light: OmniLight3D
+var _tp_blade_pivot: Node3D
+var _tp_aura: MeshInstance3D
+var _tp_light: OmniLight3D
+var _blade_extend: float = 1.0
 var _current_anim: String = ""
 var _attack_timer: float = 0.0
 var _swing_combo: int = 0
 var _fp_saber_base_transform: Transform3D
+var _sway_offset: Vector2 = Vector2.ZERO
+var _bob_time: float = 0.0
+var _flicker_time: float = 0.0
 
 # Audio players (loaded automatically from assets/audio/jk/ if extracted!)
 var _sfx_player: AudioStreamPlayer
@@ -71,9 +81,9 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	_fp_saber_base_transform = saber_pivot.transform
 	spring_arm.add_excluded_object(get_rid())
 	_setup_audio()
+	_setup_first_person_saber()
 	_setup_character_model()
 	if is_multiplayer_authority():
 		camera.current = true
@@ -81,8 +91,29 @@ func _ready() -> void:
 	else:
 		camera.current = false
 		jk_hud.visible = false
+	_blade_extend = 1.0 if saber_active else 0.0
 	_apply_camera_mode()
 	_apply_saber_state(false)
+
+
+func _setup_first_person_saber() -> void:
+	if saber_pivot == null:
+		return
+	# Clear placeholder cylinder meshes so our custom Meshy hilt + plasma blade takes over
+	for child in saber_pivot.get_children():
+		child.visible = false
+
+	# Classic Jedi Knight 1st-person hero stance: hilt clearly visible bottom-right, blade angled diagonally
+	var stance_basis := Basis.from_euler(Vector3(deg_to_rad(-18.0), deg_to_rad(14.0), deg_to_rad(24.0)))
+	saber_pivot.transform = Transform3D(stance_basis, Vector3(0.30, -0.30, -0.48))
+	_fp_saber_base_transform = saber_pivot.transform
+
+	var parts := LightsaberVisual.build_saber(saber_color)
+	var assembly: Node3D = parts["root"]
+	saber_pivot.add_child(assembly)
+	_fp_blade_pivot = parts["blade_pivot"]
+	_fp_aura = parts["aura"]
+	_fp_light = parts["light"]
 
 
 func _setup_character_model() -> void:
@@ -190,40 +221,12 @@ func _attach_third_person_saber() -> void:
 	_tp_saber_root.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	attach.add_child(_tp_saber_root)
 
-	var hilt := MeshInstance3D.new()
-	var hilt_mesh := CylinderMesh.new()
-	hilt_mesh.top_radius = 0.020
-	hilt_mesh.bottom_radius = 0.022
-	hilt_mesh.height = 0.28
-	var hilt_mat := StandardMaterial3D.new()
-	hilt_mat.albedo_color = Color(0.45, 0.48, 0.52, 1.0)
-	hilt_mat.metallic = 0.85
-	hilt_mat.roughness = 0.28
-	hilt.mesh = hilt_mesh
-	hilt.material_override = hilt_mat
-	_tp_saber_root.add_child(hilt)
-
-	_tp_saber_blade = MeshInstance3D.new()
-	var blade_mesh := CylinderMesh.new()
-	blade_mesh.top_radius = 0.014
-	blade_mesh.bottom_radius = 0.018
-	blade_mesh.height = 1.05
-	var blade_mat := StandardMaterial3D.new()
-	blade_mat.albedo_color = Color(0.65, 1.0, 0.72, 1.0)
-	blade_mat.emission_enabled = true
-	blade_mat.emission = Color(0.18, 1.0, 0.35, 1.0)
-	blade_mat.emission_energy_multiplier = 4.5
-	_tp_saber_blade.mesh = blade_mesh
-	_tp_saber_blade.material_override = blade_mat
-	_tp_saber_blade.position = Vector3(0.0, 0.65, 0.0)
-	_tp_saber_root.add_child(_tp_saber_blade)
-
-	_tp_saber_light = OmniLight3D.new()
-	_tp_saber_light.position = Vector3(0.0, 0.6, 0.0)
-	_tp_saber_light.light_color = Color(0.25, 1.0, 0.42, 1.0)
-	_tp_saber_light.light_energy = 1.5
-	_tp_saber_light.omni_range = 7.0
-	_tp_saber_root.add_child(_tp_saber_light)
+	var parts := LightsaberVisual.build_saber(saber_color)
+	var assembly: Node3D = parts["root"]
+	_tp_saber_root.add_child(assembly)
+	_tp_blade_pivot = parts["blade_pivot"]
+	_tp_aura = parts["aura"]
+	_tp_light = parts["light"]
 
 
 func _play_anim(anim_name: String, speed: float = 1.0, blend: float = 0.16, force_restart: bool = false) -> void:
@@ -336,6 +339,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-82.0), deg_to_rad(82.0))
+		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045, -0.045, 0.045)
+		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045, -0.035, 0.035)
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -506,18 +511,81 @@ func _update_character_animation(delta: float, speed_boost: bool) -> void:
 
 
 func _update_fp_saber_swing(delta: float) -> void:
+	# 1. Smooth plasma blade ignition / retraction + live hum flicker (both 1st & 3rd person)
+	var target_ext := 1.0 if saber_active else 0.0
+	_blade_extend = move_toward(_blade_extend, target_ext, delta * 6.5)
+	_flicker_time += delta
+	var flicker := 1.0 + sin(_flicker_time * 47.0) * 0.04 + sin(_flicker_time * 83.0) * 0.025
+	var show_body := is_third_person or not is_multiplayer_authority()
+	var blade_vis := _blade_extend > 0.01
+
+	if _fp_blade_pivot != null:
+		_fp_blade_pivot.visible = blade_vis and not show_body
+		_fp_blade_pivot.scale = Vector3(1.0, maxf(0.001, _blade_extend), 1.0)
+	if _fp_aura != null:
+		_fp_aura.scale = Vector3(flicker, 1.0, flicker)
+	if _fp_light != null:
+		_fp_light.visible = blade_vis and not show_body
+		_fp_light.light_energy = 1.65 * _blade_extend * flicker
+
+	if _tp_blade_pivot != null:
+		_tp_blade_pivot.visible = blade_vis and show_body
+		_tp_blade_pivot.scale = Vector3(1.0, maxf(0.001, _blade_extend), 1.0)
+	if _tp_aura != null:
+		_tp_aura.scale = Vector3(flicker, 1.0, flicker)
+	if _tp_light != null:
+		_tp_light.visible = blade_vis and show_body
+		_tp_light.light_energy = 1.55 * _blade_extend * flicker
+
 	if saber_pivot == null:
 		return
+
+	# 2. First-person weapon sway, idle breathing, walk/run figure-8 bob, and diagonal slash arcs
+	_sway_offset = _sway_offset.lerp(Vector2.ZERO, clampf(delta * 9.0, 0.0, 1.0))
+
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var bob_offset := Vector3.ZERO
+	var sway_rot := Vector3.ZERO
+
+	if is_on_floor() and horiz_speed > 0.6 and not is_in_water:
+		var bob_freq := clampf(horiz_speed * 1.15, 6.0, 15.0)
+		_bob_time += delta * bob_freq
+		var bob_amp := clampf(horiz_speed / 12.0, 0.25, 1.0)
+		bob_offset.x = cos(_bob_time * 0.5) * 0.018 * bob_amp
+		bob_offset.y = absf(sin(_bob_time * 0.5)) * -0.022 * bob_amp
+		sway_rot.z = cos(_bob_time * 0.5) * deg_to_rad(2.2) * bob_amp
+	else:
+		# Subtle Jedi idle breathing / water float
+		_bob_time += delta * 1.8
+		bob_offset.y = sin(_bob_time) * 0.006
+		bob_offset.x = cos(_bob_time * 0.5) * 0.004
+
+	# Slight strafe tilt for responsive FPS feel
+	var local_vel := transform.basis.inverse() * velocity
+	sway_rot.z += clampf(-local_vel.x * 0.009, -0.08, 0.08)
+	sway_rot.y += _sway_offset.x * 2.2
+	sway_rot.x += _sway_offset.y * 1.8
+
+	var rest := _fp_saber_base_transform
+	rest.origin += Vector3(_sway_offset.x + bob_offset.x, _sway_offset.y + bob_offset.y, 0.0)
+	rest.basis = rest.basis * Basis.from_euler(sway_rot)
+
 	if _attack_timer > 0.0:
 		var t := clampf(1.0 - (_attack_timer / 0.55), 0.0, 1.0)
-		var swing_arc := sin(t * PI)
-		var dir := -1.0 if _swing_combo == 0 else 1.0
-		var target := _fp_saber_base_transform
-		target = target.translated_local(Vector3(-0.32 * swing_arc * dir, -0.08 * swing_arc, -0.22 * swing_arc))
-		target.basis = target.basis.rotated(Vector3(0.35, 1.0, 0.2).normalized(), deg_to_rad(78.0 * swing_arc * dir))
-		saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 22.0, 0.0, 1.0))
+		# Fast snap-in, smooth follow-through
+		var swing_arc := sin(pow(t, 0.72) * PI)
+		var target := rest
+		if _swing_combo == 0:
+			# Right-to-left diagonal Jedi slash across the viewport
+			target.origin += Vector3(-0.46 * swing_arc, -0.06 * swing_arc, -0.18 * swing_arc)
+			target.basis = target.basis.rotated(Vector3(0.28, 1.0, 0.35).normalized(), deg_to_rad(105.0 * swing_arc))
+		else:
+			# Left-to-right upward backhand slash
+			target.origin += Vector3(-0.22 * swing_arc, 0.14 * swing_arc, -0.24 * swing_arc)
+			target.basis = target.basis.rotated(Vector3(-0.45, -1.0, 0.30).normalized(), deg_to_rad(98.0 * swing_arc))
+		saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 24.0, 0.0, 1.0))
 	else:
-		saber_pivot.transform = saber_pivot.transform.interpolate_with(_fp_saber_base_transform, clampf(delta * 12.0, 0.0, 1.0))
+		saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
 
 
 func _apply_camera_mode() -> void:
@@ -543,12 +611,19 @@ func _apply_camera_mode() -> void:
 
 func _apply_saber_state(play_sound: bool = true) -> void:
 	var show_body := is_third_person or not is_multiplayer_authority()
-	saber_blade.visible = saber_active and not show_body
-	saber_light.visible = saber_active and not show_body
-	if _tp_saber_blade != null:
-		_tp_saber_blade.visible = saber_active and show_body
-	if _tp_saber_light != null:
-		_tp_saber_light.visible = saber_active and show_body
+	if saber_blade != null:
+		saber_blade.visible = false
+	if saber_light != null:
+		saber_light.visible = false
+	var blade_vis := _blade_extend > 0.01 or saber_active
+	if _fp_blade_pivot != null:
+		_fp_blade_pivot.visible = blade_vis and not show_body
+	if _fp_light != null:
+		_fp_light.visible = blade_vis and not show_body
+	if _tp_blade_pivot != null:
+		_tp_blade_pivot.visible = blade_vis and show_body
+	if _tp_light != null:
+		_tp_light.visible = blade_vis and show_body
 	if is_multiplayer_authority():
 		if play_sound:
 			_play_sfx("saber_on.wav" if saber_active else "saber_off.wav", -3.0, 1.0)

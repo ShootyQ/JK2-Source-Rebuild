@@ -94,6 +94,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - Hooked up Carlson's built-in Mixamo animations (`Idle_6`, `Alert`, `Walking`, `Running`, `Jump_Run`, `Swim_Forward`, `Swim_Idle`, `Right_Hand_Sword_Slash`, `Thrust_Slash`) with automatic loop setup, horizontal root-motion pinning (so swimming/slashes stay inside the collision capsule), and multiplayer RPC animation sync.
 - Added over-the-shoulder **3rd-person camera** toggle on **`F1` or `V`**, with a 3rd-person lightsaber attached to Carlson's `mixamorig:RightHand` bone (`BoneAttachment3D`). In 1st person, Carlson switches to shadows-only so your camera never clips inside the model while still casting a full body shadow.
 - Upgraded combat controls: **LMB** slashes the saber (2-hit combo in both 1st & 3rd person), **RMB / Q** ignites/retracts the blade. See `updates/2026-12-15_shootyq_carlson_character_and_camera.md`.
+- Wired custom Meshy lightsaber hilt (`assets/models/weapons/shootyq_saber.glb`) via reusable `scripts/weapons/lightsaber_visual.gd` into both 1st-person and 3rd-person with a 3-layer movie-style plasma blade (hot white core + inner/outer additive glow + emitter flare), smooth ignition/retraction, live hum flicker, mouse-look sway, walk/run bob, strafe tilt, and 2-hit diagonal slash arcs.
 
 ### 2026-12-15 — Pool and stream shorelines (Codex)
 * [Update and test steps](updates/2026-12-15_codex_shorelines.md)
