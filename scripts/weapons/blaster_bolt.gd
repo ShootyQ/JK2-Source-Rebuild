@@ -3,6 +3,7 @@ extends Node3D
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const SCORCH_SHADER := preload("res://shaders/blaster_scorch.gdshader")
 const RIPPLE_SHADER := preload("res://shaders/water_ripple_ring.gdshader")
+const SMOKE_SHADER := preload("res://shaders/soft_smoke_puff.gdshader")
 const MAX_SCORCH_MARKS := 45
 
 static var _active_scorches: Array[Node] = []
@@ -190,36 +191,18 @@ func _spawn_solid_impact(pos: Vector3, normal: Vector3, place_scorch: bool) -> v
 	sparks.emitting = true
 	root.get_tree().create_timer(0.65).timeout.connect(sparks.queue_free)
 
-	# 4. Thin rising grey-white scorch smoke wisps drifting off the hot crater
-	var smoke := CPUParticles3D.new()
-	smoke.one_shot = true
-	smoke.explosiveness = 0.72
-	smoke.amount = 7
-	smoke.lifetime = 1.15
-	smoke.direction = (normal * 0.4 + Vector3.UP).normalized()
-	smoke.spread = 32.0
-	smoke.initial_velocity_min = 0.45
-	smoke.initial_velocity_max = 1.15
-	smoke.gravity = Vector3(0.0, 0.45, 0.0)
-	smoke.scale_amount_min = 0.10
-	smoke.scale_amount_max = 0.26
-
-	var smoke_mesh := SphereMesh.new()
-	smoke_mesh.radius = 0.5
-	smoke_mesh.height = 1.0
-	smoke_mesh.radial_segments = 6
-	smoke_mesh.rings = 4
-	var kmat := StandardMaterial3D.new()
-	kmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	kmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	kmat.albedo_color = Color(0.72, 0.68, 0.64, 0.34)
-	smoke_mesh.material = kmat
-	smoke.mesh = smoke_mesh
-
+	# 4. Soft wispy curling scorch smoke drifting off the hot crater (billboarded fBM puffs!)
+	var smoke := _make_soft_puff_particles(
+		9, 1.35, (normal * 0.35 + Vector3.UP).normalized(), 26.0,
+		0.35, 0.95, Vector3(0.0, 0.32, 0.0),
+		0.32, 0.55,
+		Color(0.62, 0.58, 0.54, 0.44),
+		Color(0.76, 0.72, 0.68, 0.0)
+	)
 	root.add_child(smoke)
-	smoke.global_position = pos + normal * 0.05
+	smoke.global_position = pos + normal * 0.06
 	smoke.emitting = true
-	root.get_tree().create_timer(1.5).timeout.connect(smoke.queue_free)
+	root.get_tree().create_timer(1.75).timeout.connect(smoke.queue_free)
 
 
 func _spawn_scorch_mark(root: Node, pos: Vector3, normal: Vector3) -> void:
@@ -318,36 +301,18 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	splash.emitting = true
 	root.get_tree().create_timer(1.1).timeout.connect(splash.queue_free)
 
-	# 3. Hot laser-hits-water steam puff rising cleanly above the splash!
-	var steam := CPUParticles3D.new()
-	steam.one_shot = true
-	steam.explosiveness = 0.78
-	steam.amount = 10
-	steam.lifetime = 1.05
-	steam.direction = Vector3.UP
-	steam.spread = 42.0
-	steam.initial_velocity_min = 0.8
-	steam.initial_velocity_max = 2.0
-	steam.gravity = Vector3(0.0, 0.35, 0.0)
-	steam.scale_amount_min = 0.16
-	steam.scale_amount_max = 0.38
-
-	var steam_mesh := SphereMesh.new()
-	steam_mesh.radius = 0.5
-	steam_mesh.height = 1.0
-	steam_mesh.radial_segments = 6
-	steam_mesh.rings = 4
-	var stmat := StandardMaterial3D.new()
-	stmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	stmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	stmat.albedo_color = Color(0.92, 0.98, 1.0, 0.42)
-	steam_mesh.material = stmat
-	steam.mesh = steam_mesh
-
+	# 3. Soft wispy laser-hits-water steam puff rising cleanly above the splash!
+	var steam := _make_soft_puff_particles(
+		11, 1.25, Vector3.UP, 38.0,
+		0.65, 1.75, Vector3(0.0, 0.28, 0.0),
+		0.45, 0.85,
+		Color(0.92, 0.98, 1.0, 0.52),
+		Color(0.95, 0.99, 1.0, 0.0)
+	)
 	root.add_child(steam)
 	steam.global_position = pos + Vector3(0.0, 0.08, 0.0)
 	steam.emitting = true
-	root.get_tree().create_timer(1.4).timeout.connect(steam.queue_free)
+	root.get_tree().create_timer(1.6).timeout.connect(steam.queue_free)
 
 	# 4. Crisp 3D spatial water splash sound (if OG sounds are extracted)
 	var wav := JKAudio.load_wav("water_splash.wav", false)
@@ -361,3 +326,58 @@ func _spawn_water_impact(pos: Vector3) -> void:
 		sfx.global_position = pos
 		sfx.play()
 		sfx.finished.connect(sfx.queue_free)
+
+
+func _make_soft_puff_particles(
+	count: int,
+	life: float,
+	dir: Vector3,
+	spread_deg: float,
+	vmin: float,
+	vmax: float,
+	grav: Vector3,
+	smin: float,
+	smax: float,
+	col_start: Color,
+	col_end: Color
+) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.68
+	p.amount = count
+	p.lifetime = life
+	p.direction = dir
+	p.spread = spread_deg
+	p.initial_velocity_min = vmin
+	p.initial_velocity_max = vmax
+	p.gravity = grav
+	p.damping_min = 0.6
+	p.damping_max = 1.2
+	p.scale_amount_min = smin
+	p.scale_amount_max = smax
+
+	# Smooth expansion from tight crater origin -> wide dissipating wisp
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 0.35))
+	sc.add_point(Vector2(0.35, 0.85))
+	sc.add_point(Vector2(1.0, 1.45))
+	p.scale_amount_curve = sc
+
+	# Smooth fade-in then soft fade-out to zero alpha
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.16, 0.62, 1.0])
+	grad.colors = PackedColorArray([
+		Color(col_start.r, col_start.g, col_start.b, 0.0),
+		col_start,
+		Color(col_start.r, col_start.g, col_start.b, col_start.a * 0.55),
+		col_end,
+	])
+	p.color_ramp = grad
+
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = SMOKE_SHADER
+	quad.material = mat
+	p.mesh = quad
+	return p
