@@ -60,11 +60,34 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 		signed_buf.resize(pcm_data.size())
 		for i in range(pcm_data.size()):
 			signed_buf[i] = (pcm_data[i] + 128) & 0xFF
+		if loop:
+			var frames := signed_buf.size() / maxi(1, channels)
+			var fade := mini(256, frames / 4)
+			for f_idx in range(fade):
+				var gain := float(f_idx) / float(maxi(1, fade))
+				for c in range(channels):
+					var i0 := f_idx * channels + c
+					var i1 := (frames - 1 - f_idx) * channels + c
+					var s0 := signed_buf[i0] if signed_buf[i0] < 128 else signed_buf[i0] - 256
+					var s1 := signed_buf[i1] if signed_buf[i1] < 128 else signed_buf[i1] - 256
+					signed_buf[i0] = int(round(float(s0) * gain)) & 0xFF
+					signed_buf[i1] = int(round(float(s1) * gain)) & 0xFF
 		wav.format = AudioStreamWAV.FORMAT_8_BITS
 		wav.data = signed_buf
 	else:
+		var out16 := pcm_data.duplicate()
+		if loop:
+			var frames := out16.size() / maxi(2, channels * 2)
+			var fade := mini(256, frames / 4)
+			for f_idx in range(fade):
+				var gain := float(f_idx) / float(maxi(1, fade))
+				for c in range(channels):
+					var b0 := (f_idx * channels + c) * 2
+					var b1 := ((frames - 1 - f_idx) * channels + c) * 2
+					out16.encode_s16(b0, int(round(float(out16.decode_s16(b0)) * gain)))
+					out16.encode_s16(b1, int(round(float(out16.decode_s16(b1)) * gain)))
 		wav.format = AudioStreamWAV.FORMAT_16_BITS
-		wav.data = pcm_data
+		wav.data = out16
 
 	if loop:
 		var bytes_per_frame: int = maxi(1, (bits_per_sample / 8) * channels)
