@@ -106,9 +106,21 @@ var _flicker_time: float = 0.0
 var _idle_timer: float = 0.0
 var _orbit_yaw: float = 0.0
 
-# Audio players (loaded automatically from assets/audio/jk/ if extracted!)
+# Weapon swap animation state (0 = ready, 1 = lowering/holstering, 2 = raising/drawing)
+var _swap_state: int = 0
+var _swap_progress: float = 0.0
+var _pending_weapon: int = 1
+
+# Fall / landing audio & subtle camera impact dip
+var _was_on_floor: bool = true
+var _max_fall_speed: float = 0.0
+var _land_dip: float = 0.0
+var _base_head_y: float = 1.63
+
+# Audio players (loaded automatically from assets/audio/jk/ if extracted, with synth fallbacks!)
 var _sfx_player: AudioStreamPlayer
 var _step_player: AudioStreamPlayer
+var _land_player: AudioStreamPlayer
 var _saber_hum_player: AudioStreamPlayer
 var _underwater_player: AudioStreamPlayer
 var _step_timer: float = 0.0
@@ -409,8 +421,12 @@ func _setup_audio() -> void:
 	add_child(_sfx_player)
 
 	_step_player = AudioStreamPlayer.new()
-	_step_player.volume_db = -9.0
+	_step_player.volume_db = -5.5
 	add_child(_step_player)
+
+	_land_player = AudioStreamPlayer.new()
+	_land_player.volume_db = -2.5
+	add_child(_land_player)
 
 	_saber_hum_player = AudioStreamPlayer.new()
 	_saber_hum_player.volume_db = -10.0
@@ -437,6 +453,18 @@ func _play_sfx(wav_name: String, vol_db: float = -3.0, pitch: float = 1.0) -> vo
 	_sfx_player.volume_db = vol_db
 	_sfx_player.pitch_scale = pitch
 	_sfx_player.play()
+
+
+func _play_land_sfx(wav_name: String, vol_db: float = -2.5, pitch: float = 1.0) -> void:
+	if not is_multiplayer_authority() or _land_player == null:
+		return
+	var wav := JKAudio.load_wav(wav_name, false)
+	if wav == null:
+		return
+	_land_player.stream = wav
+	_land_player.volume_db = vol_db
+	_land_player.pitch_scale = pitch
+	_land_player.play()
 
 
 func enter_water(surface_y: float) -> void:
@@ -539,13 +567,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_try_throw_grenade()
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mb := (event as InputEventMouseButton).button_index
+		var base_slot := _pending_weapon if _swap_state != 0 else current_weapon
 		if mb == MOUSE_BUTTON_WHEEL_UP:
-			_select_weapon(3 if current_weapon == 1 else current_weapon - 1)
+			_select_weapon(3 if base_slot == 1 else base_slot - 1)
 		elif mb == MOUSE_BUTTON_WHEEL_DOWN:
-			_select_weapon(1 if current_weapon == 3 else current_weapon + 1)
+			_select_weapon(1 if base_slot == 3 else base_slot + 1)
 
-	# Left-Click: swing saber (slot 1) or fire blaster (slots 2 & 3)
-	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	# Left-Click: swing saber (slot 1) or fire blaster (slots 2 & 3) — locked while swapping weapons!
+	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _swap_state == 0:
 		if current_weapon == 1:
 			if not saber_active:
 				saber_active = true
@@ -558,7 +587,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# Right-Click or Q: toggle lightsaber ignition on/off (when holding saber; RMB is ADS on guns!)
 	var toggle_saber := false
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1 and _swap_state == 0:
 		if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
 			toggle_saber = true
 		elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_Q:
@@ -623,6 +652,7 @@ func _physics_process(delta: float) -> void:
 
 		if not is_on_floor():
 			velocity.y -= gravity * delta
+			_max_fall_speed = maxf(_max_fall_speed, -velocity.y)
 
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			if speed_boost and force_mana >= force_jump_cost:
@@ -632,7 +662,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				velocity.y = jump_velocity
 
-		is_ads = (current_weapon > 1) and not is_third_person and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		is_ads = (current_weapon > 1) and (_swap_state == 0) and not is_third_person and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
 		if is_ads:
 			weight_mult *= 0.65
@@ -670,6 +700,29 @@ func _physics_process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, target_fov, delta * 11.0)
 
 	move_and_slide()
+
+	# Fall / landing thud sound + subtle camera weight dip on touchdown
+	if not is_in_water:
+		var on_floor_now := is_on_floor()
+		if on_floor_now and not _was_on_floor:
+			if _max_fall_speed > 17.0:
+				_play_land_sfx("land_hard.wav", -1.5, randf_range(0.92, 1.04))
+				_land_dip = clampf(_max_fall_speed * 0.008, 0.10, 0.22)
+			elif _max_fall_speed > 5.5:
+				_play_land_sfx("land_soft.wav", -4.5, randf_range(0.92, 1.08))
+				_land_dip = clampf(_max_fall_speed * 0.004, 0.03, 0.08)
+			_max_fall_speed = 0.0
+		elif not on_floor_now:
+			_max_fall_speed = maxf(_max_fall_speed, -velocity.y)
+		_was_on_floor = on_floor_now
+	else:
+		_max_fall_speed = 0.0
+		_was_on_floor = false
+
+	_land_dip = move_toward(_land_dip, 0.0, delta * 0.95)
+	if head != null:
+		head.position.y = _base_head_y - _land_dip
+
 	_update_third_person_idle_orbit(delta, input_dir)
 	_update_character_animation(delta, speed_boost)
 	_update_fp_saber_swing(delta)
@@ -733,8 +786,45 @@ func _update_character_animation(delta: float, speed_boost: bool) -> void:
 		_anim_player.speed_scale = anim_speed
 
 
+func _apply_swap_offset(xf: Transform3D, amount: float) -> Transform3D:
+	if amount <= 0.001:
+		return xf
+	var eased := amount * amount * (3.0 - 2.0 * amount)
+	var out := xf
+	out.origin += Vector3(0.0, -0.36 * eased, 0.10 * eased)
+	out.basis = out.basis * Basis.from_euler(Vector3(deg_to_rad(-38.0 * eased), 0.0, deg_to_rad(-12.0 * eased)))
+	return out
+
+
 func _update_fp_saber_swing(delta: float) -> void:
-	# 0. Blaster fire cooldown, grenade cooldown, ADS blend, full-auto E-11, recoil & muzzle flash decay
+	# 0a. Advance 2-phase weapon swap animation (0.16s holster down -> swap -> 0.18s draw up)
+	if is_multiplayer_authority() and _swap_state != 0:
+		if _swap_state == 1:
+			_swap_progress = move_toward(_swap_progress, 1.0, delta * 6.2)
+			if _swap_progress >= 1.0:
+				is_third_person = (_pending_weapon == 1)
+				_sync_weapon.rpc(_pending_weapon)
+				# Snap newly equipped 1st-person weapon to lowered pose so it rises smoothly from off-screen
+				if current_weapon == 1:
+					if saber_pivot != null:
+						saber_pivot.transform = _apply_swap_offset(_fp_saber_base_transform, 1.0)
+					_blade_extend = 0.0
+					if saber_active:
+						_play_sfx("saber_on.wav", -3.5, 1.0)
+					else:
+						_play_sfx("weapon_swap.wav", -5.0, 1.05)
+				else:
+					if _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
+						(_fp_blasters[current_weapon]["root"] as Node3D).transform = _apply_swap_offset(_fp_blaster_base[current_weapon], 1.0)
+					_play_sfx("weapon_swap.wav", -4.5, 1.08)
+				_swap_state = 2
+		elif _swap_state == 2:
+			_swap_progress = move_toward(_swap_progress, 0.0, delta * 5.4)
+			if _swap_progress <= 0.0:
+				_swap_progress = 0.0
+				_swap_state = 0
+
+	# 0b. Blaster fire cooldown, grenade cooldown, ADS blend, full-auto E-11, recoil & muzzle flash decay
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	if _grenade_cooldown > 0.0:
@@ -745,14 +835,15 @@ func _update_fp_saber_swing(delta: float) -> void:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
 		if _flash_timer <= 0.0:
 			_set_all_muzzle_flashes(false)
-	if is_multiplayer_authority() and current_weapon == 3 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if is_multiplayer_authority() and current_weapon == 3 and _swap_state == 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Input.is_action_pressed("primary_attack") and _fire_cooldown <= 0.0:
 			_try_fire_blaster()
 
-	# 1. Smooth plasma blade ignition / retraction + live hum flicker (only when holding Saber!)
+	# 1. Smooth plasma blade ignition / retraction + live hum flicker (retract while holstering saber!)
 	var holding_saber := (current_weapon == 1)
-	var target_ext := 1.0 if (holding_saber and saber_active) else 0.0
-	_blade_extend = move_toward(_blade_extend, target_ext, delta * 6.5)
+	var holstering_saber := (holding_saber and _swap_state == 1)
+	var target_ext := 1.0 if (holding_saber and saber_active and not holstering_saber) else 0.0
+	_blade_extend = move_toward(_blade_extend, target_ext, delta * 7.5)
 	_flicker_time += delta
 	var flicker := 1.0 + sin(_flicker_time * 47.0) * 0.04 + sin(_flicker_time * 83.0) * 0.025
 	var show_body := is_third_person or not is_multiplayer_authority()
@@ -801,13 +892,14 @@ func _update_fp_saber_swing(delta: float) -> void:
 	sway_rot.y += _sway_offset.x * 1.8
 	sway_rot.x += _sway_offset.y * 1.5
 
-	# Animate active 1st-person weapon (Saber vs. Hip-Fire / ADS Bryar & E-11 Blaster!)
+	# Animate active 1st-person weapon (Saber vs. Hip-Fire / ADS Bryar & E-11 Blaster + holster/draw dip!)
 	if current_weapon == 1 and saber_pivot != null:
 		var rest := _fp_saber_base_transform
 		rest.origin += Vector3(_sway_offset.x + bob_offset.x, _sway_offset.y + bob_offset.y, 0.0)
 		rest.basis = rest.basis * Basis.from_euler(sway_rot)
+		rest = _apply_swap_offset(rest, _swap_progress)
 
-		if _attack_timer > 0.0:
+		if _attack_timer > 0.0 and _swap_state == 0:
 			var t := clampf(1.0 - (_attack_timer / 0.55), 0.0, 1.0)
 			var swing_arc := sin(pow(t, 0.72) * PI)
 			var elbow := Vector3(0.58, -0.38, -0.24)
@@ -819,7 +911,8 @@ func _update_fp_saber_swing(delta: float) -> void:
 			var target := Transform3D(slash_rot * rest.basis, elbow + slash_rot * (rest.origin - elbow))
 			saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 24.0, 0.0, 1.0))
 		else:
-			saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
+			var follow_spd := 26.0 if _swap_state != 0 else 14.0
+			saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * follow_spd, 0.0, 1.0))
 	elif _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 		var b_root: Node3D = _fp_blasters[current_weapon]["root"]
 		# On E-11 Rifle (slot 3), seamlessly hide solid scope cap once zoomed into the 2x optic!
@@ -837,16 +930,27 @@ func _update_fp_saber_swing(delta: float) -> void:
 		)
 		var kick_rot := Vector3(deg_to_rad(_recoil_kick * 8.5 * rec_scale), 0.0, 0.0)
 		target_xf.basis = target_xf.basis * Basis.from_euler(sway_rot + kick_rot)
-		b_root.transform = b_root.transform.interpolate_with(target_xf, clampf(delta * 20.0, 0.0, 1.0))
+		target_xf = _apply_swap_offset(target_xf, _swap_progress)
+		var follow_spd := 28.0 if _swap_state != 0 else 20.0
+		b_root.transform = b_root.transform.interpolate_with(target_xf, clampf(delta * follow_spd, 0.0, 1.0))
 
 
 func _select_weapon(slot: int) -> void:
-	if slot < 1 or slot > 3 or slot == current_weapon:
+	if slot < 1 or slot > 3:
+		return
+	if _swap_state == 0 and slot == current_weapon:
+		return
+	if _swap_state != 0 and slot == _pending_weapon:
 		return
 	is_ads = false
-	# Classic Jedi Outcast / Academy feel: Saber -> 3rd-person, Guns -> 1st-person!
-	is_third_person = (slot == 1)
-	_sync_weapon.rpc(slot)
+	_pending_weapon = slot
+	_idle_timer = 0.0
+	if _swap_state != 1:
+		if current_weapon == 1 and saber_active:
+			_play_sfx("saber_off.wav", -4.5, 1.0)
+		else:
+			_play_sfx("weapon_swap.wav", -5.5, 0.90)
+	_swap_state = 1
 
 
 @rpc("any_peer", "call_local", "reliable")

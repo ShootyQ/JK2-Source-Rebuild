@@ -100,9 +100,13 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 
 
 static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
-	# Pure-GDScript Star Wars synthesizer fallback so lightsaber & explosion sounds ALWAYS work
-	# even if an OG .WAV wasn't matched/extracted yet!
-	if filename not in ["saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav", "explosion.wav"]:
+	# Pure-GDScript Star Wars synthesizer fallback so lightsaber, footsteps, landings,
+	# weapon swaps & explosion sounds ALWAYS work even if an OG .WAV wasn't extracted yet!
+	var supported := [
+		"saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav",
+		"explosion.wav", "step_rock.wav", "land_soft.wav", "land_hard.wav", "weapon_swap.wav"
+	]
+	if filename not in supported:
 		return null
 
 	var sr: int = 22050
@@ -117,6 +121,14 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 		dur = 0.36
 	elif filename == "explosion.wav":
 		dur = 0.95
+	elif filename == "step_rock.wav":
+		dur = 0.14
+	elif filename == "land_soft.wav":
+		dur = 0.22
+	elif filename == "land_hard.wav":
+		dur = 0.38
+	elif filename == "weapon_swap.wav":
+		dur = 0.16
 
 	var n: int = int(sr * dur)
 	var buf := PackedByteArray()
@@ -165,6 +177,29 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 			phase1 += TAU * sub_freq / float(sr)
 			var crack := rng.randf_range(-1.0, 1.0) * exp(-t * 6.5) * 0.75
 			s = (sin(phase1) * 0.75 * boom_env + crack) * 0.85
+		elif filename == "step_rock.wav":
+			# Crisp desert boot step on sandy sandstone (low heel thud + dry grit crunch)
+			var thud := sin(TAU * lerpf(115.0, 52.0, u) * t) * exp(-t * 32.0) * 0.42
+			var grit := rng.randf_range(-1.0, 1.0) * exp(-t * 24.0) * 0.28
+			s = (thud + grit) * 0.72
+		elif filename == "land_soft.wav":
+			# Weighty two-boot landing thud on canyon rock
+			var thud := sin(TAU * lerpf(105.0, 42.0, u) * t) * exp(-t * 18.0) * 0.65
+			var grit := rng.randf_range(-1.0, 1.0) * exp(-t * 16.0) * 0.32
+			s = (thud + grit) * 0.82
+		elif filename == "land_hard.wav":
+			# Heavy high-fall drop impact + sliding gravel crunch
+			var thud := sin(TAU * lerpf(88.0, 28.0, pow(u, 0.7)) * t) * exp(-t * 10.5) * 0.85
+			var crunch := rng.randf_range(-1.0, 1.0) * exp(-t * 9.0) * 0.48
+			s = (thud + crunch) * 0.92
+		elif filename == "weapon_swap.wav":
+			# Tactile metallic blaster/hilt draw click + cloth slide
+			var slide := rng.randf_range(-1.0, 1.0) * sin(u * PI) * 0.14
+			var click := 0.0
+			if u > 0.55:
+				var cu := (u - 0.55) / 0.45
+				click = sin(TAU * lerpf(920.0, 480.0, cu) * (t - dur * 0.55)) * exp(-cu * 14.0) * 0.45
+			s = (slide + click) * 0.75
 
 		var sample_i16 := int(clampf(s, -0.98, 0.98) * 32767.0)
 		buf.encode_s16(i * 2, sample_i16)
