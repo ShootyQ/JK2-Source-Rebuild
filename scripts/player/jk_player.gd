@@ -198,9 +198,12 @@ func _setup_character_model() -> void:
 
 	_char_rig = Node3D.new()
 	_char_rig.name = "CharacterRig"
-	# GLB faces +Z; Godot forward is -Z
+	# GLB faces +Z; Godot forward is -Z; scale 1.052x matches exact 2.0m OG Kyle Katarn height
 	_char_rig.rotation.y = PI
+	_char_rig.scale = Vector3.ONE * 1.052
 	add_child(_char_rig)
+	if head != null:
+		head.position.y = 1.63
 
 	var model := packed.instantiate()
 	_char_rig.add_child(model)
@@ -901,8 +904,8 @@ func take_damage(amount: float) -> void:
 func _apply_camera_mode() -> void:
 	var show_body := is_third_person or not is_multiplayer_authority()
 	if is_multiplayer_authority():
-		spring_arm.spring_length = 3.4 if is_third_person else 0.0
-		spring_arm.position = Vector3(0.35, 0.25, 0.0) if is_third_person else Vector3.ZERO
+		spring_arm.spring_length = 2.9 if is_third_person else 0.0
+		spring_arm.position = Vector3(0.32, 0.22, 0.0) if is_third_person else Vector3.ZERO
 
 	# Hide local character model in 1st person so it never clips inside the camera (OpenGL Compatibility safe)
 	if _char_rig != null:
