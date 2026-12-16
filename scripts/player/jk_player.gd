@@ -110,7 +110,7 @@ func _setup_first_person_saber() -> void:
 	saber_pivot.transform = Transform3D(stance_basis, Vector3(0.30, -0.30, -0.48))
 	_fp_saber_base_transform = saber_pivot.transform
 
-	var parts := LightsaberVisual.build_saber(saber_color)
+	var parts := LightsaberVisual.build_saber(saber_color, true)
 	var assembly: Node3D = parts["root"]
 	saber_pivot.add_child(assembly)
 	_fp_blade_pivot = parts["blade_pivot"]
@@ -219,8 +219,8 @@ func _attach_third_person_saber() -> void:
 
 	_tp_saber_root = Node3D.new()
 	_tp_saber_root.name = "ThirdPersonSaber"
-	_tp_saber_root.position = Vector3(0.0, 0.09, 0.03)
-	_tp_saber_root.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_tp_saber_root.position = Vector3(0.0, 0.09, -0.02)
+	_tp_saber_root.rotation_degrees = Vector3(-75.0, 0.0, -18.0)
 	attach.add_child(_tp_saber_root)
 
 	var parts := LightsaberVisual.build_saber(saber_color)

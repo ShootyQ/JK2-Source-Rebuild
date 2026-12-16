@@ -34,7 +34,7 @@ func setup(
 	if wind_wav != null:
 		var wind_player := AudioStreamPlayer.new()
 		wind_player.stream = wind_wav
-		wind_player.volume_db = -14.0
+		wind_player.volume_db = -18.5
 		wind_player.autoplay = true
 		add_child(wind_player)
 

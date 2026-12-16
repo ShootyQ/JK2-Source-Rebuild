@@ -3,7 +3,7 @@ extends RefCounted
 const SABER_HILT_PATH := "res://assets/models/weapons/shootyq_saber.glb"
 
 
-static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36)) -> Dictionary:
+static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36), include_fp_hand: bool = false) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "LightsaberAssembly"
 
@@ -33,6 +33,10 @@ static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36)) -> Dictiona
 		fallback.material_override = mat
 		fallback.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(fallback)
+
+	# 1b. Optional Carlson-matched 1st-person Jedi hand & forearm gripping the hilt
+	if include_fp_hand:
+		root.add_child(_build_first_person_hand())
 
 	# 2. Blade pivot seated at the emitter lip (Y = +0.135m on the 28cm centered hilt)
 	# Scaling blade_pivot.scale.y from 0.0 -> 1.0 gives smooth ignition & retraction!
@@ -137,6 +141,124 @@ static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36)) -> Dictiona
 		"aura": outer_aura,
 		"light": light,
 	}
+
+
+static func _build_first_person_hand() -> Node3D:
+	# Matches Carlson's Jedi outfit: warm skin-toned hand, weathered brown leather wrist cuff,
+	# and dark charcoal-navy tunic sleeve extending off the bottom-right of the 1st-person view!
+	var hand_root := Node3D.new()
+	hand_root.name = "FirstPersonHand"
+
+	var skin_mat := StandardMaterial3D.new()
+	skin_mat.albedo_color = Color(0.76, 0.56, 0.44, 1.0)
+	skin_mat.roughness = 0.68
+	skin_mat.metallic = 0.0
+
+	var cuff_mat := StandardMaterial3D.new()
+	cuff_mat.albedo_color = Color(0.24, 0.17, 0.12, 1.0)
+	cuff_mat.roughness = 0.72
+
+	var sleeve_mat := StandardMaterial3D.new()
+	sleeve_mat.albedo_color = Color(0.14, 0.16, 0.21, 1.0)
+	sleeve_mat.roughness = 0.85
+
+	# Palm seated against right-back of the hilt grip
+	var palm := MeshInstance3D.new()
+	var palm_mesh := CapsuleMesh.new()
+	palm_mesh.radius = 0.029
+	palm_mesh.height = 0.098
+	palm.mesh = palm_mesh
+	palm.material_override = skin_mat
+	palm.position = Vector3(0.026, -0.042, 0.012)
+	palm.rotation_degrees = Vector3(8.0, 12.0, -8.0)
+	palm.scale = Vector3(0.78, 1.0, 1.08)
+	palm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hand_root.add_child(palm)
+
+	# 4 curled fingers wrapping snugly around the front/left of the lightsaber grip
+	var finger_ys := [-0.008, -0.029, -0.050, -0.070]
+	var finger_rads := [0.0098, 0.0102, 0.0096, 0.0084]
+	for i in range(4):
+		var y_pos: float = finger_ys[i]
+		var r: float = finger_rads[i]
+
+		# Proximal segment (across front of hilt)
+		var f1 := MeshInstance3D.new()
+		var f1_mesh := CapsuleMesh.new()
+		f1_mesh.radius = r
+		f1_mesh.height = 0.052
+		f1.mesh = f1_mesh
+		f1.material_override = skin_mat
+		f1.position = Vector3(0.004, y_pos, -0.022)
+		f1.rotation_degrees = Vector3(0.0, 0.0, 86.0)
+		f1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hand_root.add_child(f1)
+
+		# Distal curled fingertip wrapping around left side of hilt
+		var f2 := MeshInstance3D.new()
+		var f2_mesh := CapsuleMesh.new()
+		f2_mesh.radius = r * 0.92
+		f2_mesh.height = 0.040
+		f2.mesh = f2_mesh
+		f2.material_override = skin_mat
+		f2.position = Vector3(-0.022, y_pos - 0.002, -0.004)
+		f2.rotation_degrees = Vector3(82.0, 14.0, 0.0)
+		f2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hand_root.add_child(f2)
+
+	# Thumb angled across the upper grip toward the activation switch
+	var thumb := MeshInstance3D.new()
+	var thumb_mesh := CapsuleMesh.new()
+	thumb_mesh.radius = 0.0115
+	thumb_mesh.height = 0.064
+	thumb.mesh = thumb_mesh
+	thumb.material_override = skin_mat
+	thumb.position = Vector3(-0.002, 0.008, 0.023)
+	thumb.rotation_degrees = Vector3(12.0, 18.0, 62.0)
+	thumb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hand_root.add_child(thumb)
+
+	# Wrist + weathered brown leather cuff
+	var wrist_pivot := Node3D.new()
+	wrist_pivot.position = Vector3(0.032, -0.088, 0.026)
+	wrist_pivot.rotation_degrees = Vector3(-48.0, -18.0, -36.0)
+	hand_root.add_child(wrist_pivot)
+
+	var wrist := MeshInstance3D.new()
+	var wrist_mesh := CylinderMesh.new()
+	wrist_mesh.top_radius = 0.027
+	wrist_mesh.bottom_radius = 0.031
+	wrist_mesh.height = 0.052
+	wrist.mesh = wrist_mesh
+	wrist.material_override = skin_mat
+	wrist.position = Vector3(0.0, -0.02, 0.0)
+	wrist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wrist_pivot.add_child(wrist)
+
+	var cuff := MeshInstance3D.new()
+	var cuff_mesh := CylinderMesh.new()
+	cuff_mesh.top_radius = 0.033
+	cuff_mesh.bottom_radius = 0.037
+	cuff_mesh.height = 0.068
+	cuff.mesh = cuff_mesh
+	cuff.material_override = cuff_mat
+	cuff.position = Vector3(0.0, -0.068, 0.0)
+	cuff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wrist_pivot.add_child(cuff)
+
+	# Dark charcoal-navy Jedi tunic forearm extending cleanly off-screen
+	var forearm := MeshInstance3D.new()
+	var forearm_mesh := CylinderMesh.new()
+	forearm_mesh.top_radius = 0.038
+	forearm_mesh.bottom_radius = 0.052
+	forearm_mesh.height = 0.34
+	forearm.mesh = forearm_mesh
+	forearm.material_override = sleeve_mat
+	forearm.position = Vector3(0.0, -0.255, 0.0)
+	forearm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wrist_pivot.add_child(forearm)
+
+	return hand_root
 
 
 static func _disable_shadows_recursive(node: Node) -> void:
