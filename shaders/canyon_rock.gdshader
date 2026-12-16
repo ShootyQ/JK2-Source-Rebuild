@@ -22,6 +22,7 @@ uniform float strata_scale : hint_range(0.05, 2.0) = 0.28;
 uniform float strata_strength : hint_range(0.0, 1.0) = 0.48;
 uniform float sand_slope_blend : hint_range(0.0, 1.0) = 0.72;
 uniform float normal_strength : hint_range(0.0, 1.5) = 0.65;
+uniform bool eroded_cliff = false;
 uniform bool shore_bank = false;
 uniform bool shore_stone = false;
 uniform bool paved_ledges = false;
@@ -104,7 +105,7 @@ void sandstone(vec2 p, float pixel, vec3 stone, out vec3 color, out vec2 tilt, o
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_world_normal = normalize(eroded_cliff ? MODEL_NORMAL_MATRIX * NORMAL : mat3(MODEL_MATRIX) * NORMAL);
 	vec3 cam_pos = INV_VIEW_MATRIX[3].xyz;
 	v_cam_dist = length(cam_pos - v_world_pos);
 }
@@ -118,7 +119,11 @@ void fragment() {
 	float micro_n = fbm2(v_world_pos.xy * 0.18 + v_world_pos.zy * 0.16);
 
 	// Blend primary rock texture + secondary alt rock texture across organic macro patches!
-	vec3 tex_a = triplanar_sample(rock_albedo, v_world_pos, wn, tri_scale);
+	float steep_mask = 1.0 - smoothstep(0.25, 0.65, abs(wn.y));
+	float cliff = eroded_cliff ? steep_mask : 0.0;
+	// Bend the texture along the bedding, breaking up repeated rectangular seams.
+	vec3 rock_pos = v_world_pos + cliff * vec3(macro_n * 2.3, micro_n * 0.84, patch_n * 2.3);
+	vec3 tex_a = triplanar_sample(rock_albedo, rock_pos, wn, tri_scale);
 	vec3 tex_b = triplanar_sample(alt_albedo, v_world_pos + vec3(7.3, 2.1, -4.9), wn, alt_scale);
 	float alt_mask = smoothstep(0.28, 0.72, patch_n) * alt_blend_strength;
 	vec3 blended_rock = mix(tex_a, tex_b, alt_mask);
@@ -132,7 +137,6 @@ void fragment() {
 	float strata = clamp(band1 * 0.52 + band2 * 0.32 + band3 * 0.16, 0.0, 1.0);
 
 	// Iconic Southwest / Tatooine vertical desert-varnish mineral streaks on steep cliff walls!
-	float steep_mask = 1.0 - smoothstep(0.25, 0.65, abs(wn.y));
 	float streak_coord = (v_world_pos.x + v_world_pos.z) * 0.42;
 	float streak_n = fbm2(vec2(streak_coord, v_world_pos.y * 0.045));
 	float varnish = smoothstep(0.56, 0.82, streak_n) * steep_mask;
@@ -208,9 +212,38 @@ void fragment() {
 
 	// Crisp close-up triplanar normal map (rich tactile sand ripples & pebbles, zero far shimmer!)
 	float dist_fade = 1.0 - smoothstep(14.0, 58.0, v_cam_dist);
-	vec3 n_sample = triplanar_sample(rock_normal, v_world_pos, wn, tri_scale * mix(1.0, 2.1, up_mask));
+	vec3 n_sample = triplanar_sample(rock_normal, rock_pos, wn, tri_scale * mix(1.0, 2.1, up_mask));
 	NORMAL_MAP = n_sample;
 	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 1.15, up_mask);
+
+	// Vertical splits cross softer horizontal beds. Use a continuous world
+	// field so the cracks turn corners and stay fixed as the camera moves.
+	if (eroded_cliff) {
+		vec3 dx = dFdx(VERTEX);
+		vec3 dy = dFdy(VERTEX);
+		float pixel = max(length(dx), length(dy));
+		float detail = 1.0 - smoothstep(0.035, 0.16, pixel);
+		float grit = (n_sample.x - 0.5) * detail;
+		float weather = value_noise(v_world_pos.xz * 0.57 + vec2(0.21, -0.39) * v_world_pos.y);
+		float level = v_world_pos.y + warp * 0.54 + grit * 0.07 + weather * 0.27;
+		float bed = abs(sin(level * 1.27 + patch_n * 4.0 + macro_n * 2.0));
+		vec2 drift = vec2(0.034, -0.023) * level + micro_n * 0.26 + weather * 0.08;
+		float joint = abs(value_noise(v_world_pos.xz * 0.38 + drift) - 0.48 + grit * 0.016);
+		float split = (1.0 - smoothstep(0.002, 0.016 + pixel * 0.08, joint))
+				* smoothstep(0.24, 0.56, patch_n) * smoothstep(0.14, 0.42, weather) * detail;
+		float seam = (1.0 - smoothstep(0.015, 0.17, bed)) * smoothstep(0.27, 0.72, weather) * (1.0 - 0.6 * patch_n);
+		float groove = max(split, seam);
+		col *= 1.0 - cliff * (groove * 0.58 + varnish * 0.12);
+
+		// Perturb the view-space normal from the height gradient without OBJ tangents.
+		float relief = 0.085 * strata - 0.034 * groove - 0.026 * varnish + 0.003 * grit;
+		vec3 r1 = cross(dy, NORMAL);
+		vec3 r2 = cross(NORMAL, dx);
+		float det = dot(dx, r1);
+		vec3 gradient = (r1 * dFdx(relief) + r2 * dFdy(relief)) * sign(det) / max(abs(det), 1e-9);
+		NORMAL = normalize(NORMAL - gradient * cliff * dist_fade / max(1.0, length(gradient)));
+		NORMAL_MAP_DEPTH *= 1.0 - cliff;
+	}
 
 	// Runtime OBJ meshes have no tangent basis. Light bevels in world space.
 	if (paving > 0.0) {

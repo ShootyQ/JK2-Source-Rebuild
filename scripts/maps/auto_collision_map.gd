@@ -96,6 +96,7 @@ func _ready() -> void:
 	for stone in [mat_floor_rock, mat_cliff_a, mat_cliff_b, mat_cliff_c]:
 		if stone is ShaderMaterial:
 			stone.set_shader_parameter("paved_ledges", true)
+			stone.set_shader_parameter("eroded_cliff", stone != mat_floor_rock)
 
 	var mat_temple := _make_canyon_rock(
 		rock_shader,
@@ -639,6 +640,19 @@ func _load_obj_split(path: String) -> Dictionary:
 	}
 
 
+# Move from the centroid toward the high or low corner. Changing only Y
+# would put the mount behind a tilted face or outside a tapered triangle.
+func _wall_anchor(a: Vector3, b: Vector3, c: Vector3, height: float) -> Vector3:
+	var center := (a + b + c) / 3.0
+	var tip := center
+	for point: Vector3 in [a, b, c]:
+		if (height > center.y and point.y > tip.y) or (height < center.y and point.y < tip.y):
+			tip = point
+	if is_equal_approx(center.y, tip.y):
+		return center
+	return center.lerp(tip, clampf(inverse_lerp(center.y, tip.y, height), 0.0, 0.88))
+
+
 func _build_solid_mesh_organic(
 	solid_groups: Dictionary,
 	water_groups: Dictionary,
@@ -681,10 +695,13 @@ func _build_solid_mesh_organic(
 					if absf(fn.y) < 0.25:
 						var min_y: float = minf(p0.y, minf(p1.y, p2.y))
 						var max_y: float = maxf(p0.y, maxf(p1.y, p2.y))
-						var cx: float = (p0.x + p1.x + p2.x) / 3.0
-						var cz: float = (p0.z + p1.z + p2.z) / 3.0
-						var sy: float = min_y + clampf((max_y - min_y) * 0.42, 1.8, 2.8)
-						wall_spots.append({"pos": Vector3(cx, sy, cz), "normal": fn, "height": max_y - min_y})
+						var height := max_y - min_y
+						var sy := min_y + minf(height * 0.5, clampf(height * 0.42, 1.8, 2.8))
+						var spot := {"pos": _wall_anchor(p0, p1, p2, sy), "normal": fn}
+						if height >= 4.2:
+							var target := minf(max_y - 0.7, sy + minf(height * 0.38, 3.6))
+							spot["shelf"] = _wall_anchor(p0, p1, p2, target)
+						wall_spots.append(spot)
 			organic_tris_by_mat[mat_name] = list
 			total_rock_tris += list.size()
 		else:

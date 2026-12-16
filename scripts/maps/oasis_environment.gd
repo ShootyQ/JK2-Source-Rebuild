@@ -710,6 +710,44 @@ static func _make_graceful_sedge_mesh() -> ArrayMesh:
 	return st.commit()
 
 
+# Stack irregular rings around a hard cap and a softer, undercut seam.
+# All layers share the same broad fractures so the silhouette stays coherent.
+static func _make_sandstone_shelf(phase: float) -> ArrayMesh:
+	const SIDES := 18
+	var profile := [
+		Vector2(-0.82, 0.46), Vector2(-0.55, 0.77), Vector2(-0.26, 0.86),
+		Vector2(-0.14, 0.68), Vector2(0.04, 0.94), Vector2(0.42, 1.0),
+		Vector2(0.62, 0.90), Vector2(0.72, 0.62)
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for layer in profile.size():
+		var ring: Vector2 = profile[layer]
+		for i in SIDES:
+			var a := TAU * i / SIDES
+			var chip := pow(maxf(0.0, cos(5.0 * a + phase)), 6.0)
+			var radius := ring.y * (1.0 + 0.11 * sin(3.0 * a + phase) - 0.19 * chip)
+			radius += 0.04 * sin(7.0 * a + layer * 1.2 + phase)
+			var y := ring.x + 0.10 * sin(2.0 * a + phase) + 0.04 * cos(7.0 * a)
+			st.add_vertex(Vector3(cos(a) * radius, y, sin(a) * radius))
+
+	var bottom := profile.size() * SIDES
+	st.add_vertex(Vector3(0, -0.9, 0))
+	st.add_vertex(Vector3(0, 0.79, 0))
+	var top := bottom - SIDES
+	for i in SIDES:
+		var j := (i + 1) % SIDES
+		for index in [bottom, j, i, bottom + 1, top + i, top + j]:
+			st.add_index(index)
+		for layer in profile.size() - 1:
+			var a := layer * SIDES + i
+			var b := layer * SIDES + j
+			for index in [a, b, a + SIDES, b, b + SIDES, a + SIDES]:
+				st.add_index(index)
+	st.generate_normals()
+	return st.commit()
+
+
 static func dress_cliff_walls(
 	parent: Node3D,
 	wall_spots: Array,
@@ -720,7 +758,7 @@ static func dress_cliff_walls(
 	cliff_root.name = "CliffOutcroppings"
 	parent.add_child(cliff_root)
 
-	var ledge_mat: Material = _make_mountain_mat(
+	var ledge_mat := _make_mountain_mat(
 		rock_shader,
 		Color(0.76, 0.52, 0.34),
 		Color(0.34, 0.18, 0.12),
@@ -755,7 +793,8 @@ static func dress_cliff_walls(
 	bracket_mat.metallic = 0.75
 	bracket_mat.roughness = 0.48
 
-	var ledge_mesh := _make_river_rock_mesh(41)
+	ledge_mat.set_shader_parameter("eroded_cliff", true)
+	var shelves := [_make_sandstone_shelf(0.0), _make_sandstone_shelf(2.1), _make_sandstone_shelf(4.2)]
 	var vine_mesh := _make_hanging_vine_mesh()
 	var pipe_mesh := CylinderMesh.new()
 	pipe_mesh.top_radius = 0.11
@@ -772,14 +811,12 @@ static func dress_cliff_walls(
 		if count >= 22:
 			break
 		var ws: Dictionary = wall_spots[idx]
-		var wpos: Vector3 = ws["pos"]
 		var wnorm: Vector3 = ws["normal"].normalized()
-		var wall_h: float = float(ws.get("height", 4.0))
-		if wall_h < 4.2:
+		if not ws.has("shelf"):
 			continue
 
 		# Place high up on the cliff face (above player head height so zero obstacles!)
-		var feat_pos := Vector3(wpos.x, wpos.y + minf(wall_h * 0.38, 3.6), wpos.z)
+		var feat_pos: Vector3 = ws["shelf"]
 		var too_close := false
 		for prev in placed:
 			if prev.distance_to(feat_pos) < 8.5:
@@ -795,29 +832,29 @@ static func dress_cliff_walls(
 		var right := up.cross(wnorm).normalized()
 		if right.length_squared() < 0.01:
 			right = Vector3.RIGHT
-		var wall_basis := Basis(right, up, wnorm)
+		var wall_basis := Basis(right, wnorm.cross(right), wnorm)
 
 		# 1. Sculpted 3D horizontal sandstone ledge / strata outcropping casting real cliff shadows!
 		var ledge := MeshInstance3D.new()
-		ledge.mesh = ledge_mesh
+		ledge.mesh = shelves[count % shelves.size()]
 		ledge.material_override = ledge_mat
 		ledge.basis = wall_basis
 		var lw := 2.4 + fmod(absf(sin(seed_f * 2.3)) * 2.4, 2.2)
-		var lh := 0.38 + fmod(absf(cos(seed_f * 3.1)) * 0.45, 0.42)
+		var lh := 0.56 + 0.36 * absf(cos(seed_f * 3.1))
 		var ld := 0.65 + fmod(absf(sin(seed_f * 4.1)) * 0.55, 0.52)
 		ledge.scale = Vector3(lw, lh, ld)
-		ledge.position = feat_pos + wnorm * (ld * 0.25)
+		ledge.position = feat_pos + wnorm * (ld * 0.08)
 		ledge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		cliff_root.add_child(ledge)
 
 		# Secondary smaller stepped shelf right above/offset for natural layered geology
 		if count % 2 == 0:
 			var sub_ledge := MeshInstance3D.new()
-			sub_ledge.mesh = ledge_mesh
+			sub_ledge.mesh = shelves[(count + 1) % shelves.size()]
 			sub_ledge.material_override = ledge_mat
 			sub_ledge.basis = wall_basis
 			sub_ledge.scale = Vector3(lw * 0.65, lh * 0.72, ld * 0.75)
-			sub_ledge.position = feat_pos + right * (lw * 0.32) + Vector3(0.0, lh * 1.25, 0.0) + wnorm * (ld * 0.15)
+			sub_ledge.position = feat_pos + right * (lw * 0.32) + Vector3(0.0, lh * 0.96, 0.0) + wnorm * (ld * 0.05)
 			sub_ledge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cliff_root.add_child(sub_ledge)
 

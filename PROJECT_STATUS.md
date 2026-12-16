@@ -55,6 +55,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Phase 2 sandstone walkways with worn edges and light-responsive relief on raised ledges
 - [x] Phase 3 shoreline shading with wet edges, simulated reflected light and river pebbles
 - [x] Phase 4 golden-hour light, cooler shadows, haze, lit dust and mist, and smooth tunnel adaptation
+- [x] Phase 5 sandstone outcrops, eroded beds and irregular cliff fractures
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
 - [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
@@ -92,6 +93,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-16 — Cliff erosion (Codex)
+* [Phase 5 changes and test steps](updates/2026-12-16_codex_cliffs.md)
+* Layered sandstone shelves and fractured rock shading replace repeated rounded outcrops.
+* Inspect high shelves and sconce placement on the local Oasis conversion.
 
 ### 2026-12-16 — Golden-hour lighting (Codex)
 * [Phase 4 changes and test steps](updates/2026-12-16_codex_golden_hour.md)
