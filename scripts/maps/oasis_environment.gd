@@ -227,10 +227,11 @@ static func _spawn_oasis_palms(parent: Node3D, center: Vector3, diag_r: float, r
 	trunk_mat.albedo_color = Color(0.42, 0.30, 0.19)
 	trunk_mat.roughness = 0.94
 
-	var frond_mat := StandardMaterial3D.new()
-	frond_mat.albedo_color = Color(0.22, 0.44, 0.16)
-	frond_mat.roughness = 0.78
-	frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var frond_mat := ShaderMaterial.new()
+	frond_mat.shader = preload("res://shaders/oasis_foliage.gdshader")
+	frond_mat.set_shader_parameter("sway_amount", 0.34)
+	frond_mat.set_shader_parameter("sway_speed", 0.83)
+	var crown := _make_palm_crown()
 
 	# Place 14 desert palms in small natural clusters outside the full diagonal rim
 	for i in range(14):
@@ -240,13 +241,13 @@ static func _spawn_oasis_palms(parent: Node3D, center: Vector3, diag_r: float, r
 		var pz := center.z + sin(ang) * dist
 		var h := 9.0 + fmod(float(i) * 2.3, 5.5)
 
-		var palm := _build_palm_tree(h, trunk_mat, frond_mat)
+		var palm := _build_palm_tree(h, trunk_mat, frond_mat, crown)
 		palm.position = Vector3(px, rim_y - 2.5, pz)
 		palm.look_at_from_position(palm.position, Vector3(center.x, rim_y, center.z), Vector3.UP)
 		parent.add_child(palm)
 
 
-static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Material) -> Node3D:
+static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Material, crown: ArrayMesh) -> Node3D:
 	var tree := Node3D.new()
 	var segs := 6
 	var cur_pos := Vector3.ZERO
@@ -271,57 +272,77 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 		tree.add_child(mi)
 		cur_pos = next_pos
 
-	var frond_mesh := _make_frond_mesh()
-	for f in range(8):
-		var fang := (float(f) / 8.0) * TAU
-		var frond := MeshInstance3D.new()
-		frond.mesh = frond_mesh
-		frond.material_override = frond_mat
-		frond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		frond.position = cur_pos + Vector3(0.0, -0.1, 0.0)
-		frond.rotation = Vector3(0.18 + fmod(float(f) * 0.13, 0.25), fang, 0.0)
-		var fscale := 0.90 + fmod(float(f) * 0.19, 0.35)
-		frond.scale = Vector3(fscale, fscale, fscale)
-		tree.add_child(frond)
-
+	# Share one crown mesh across the grove instead of drawing each frond separately.
+	var leaves := MeshInstance3D.new()
+	leaves.mesh = crown
+	leaves.material_override = frond_mat
+	leaves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leaves.position = cur_pos - Vector3.UP * 0.1
+	leaves.rotation.y = height * 1.8
+	leaves.extra_cull_margin = 0.45
+	tree.add_child(leaves)
 	return tree
 
 
-static func _make_frond_mesh() -> ArrayMesh:
+# A folded blade with a raised central rib. UV.x spans the leaf, UV.y controls wind.
+static func _add_leaf(st: SurfaceTool, root: Vector3, reach: Vector3, side: Vector3,
+		arch: Vector3, segments: int, weight := 0.0, tip_weight := 1.0, split := false) -> void:
+	var previous: Array[Vector3] = []
+	var prev_weight := weight
+	for k in range(segments + 1):
+		var t := float(k) / segments
+		var curve := sin(PI * t)
+		var center := root + reach * t + arch * curve
+		var width := 0.10 * (1.0 - t) + 0.94 * curve
+		if split and k % 2 == 0:
+			width *= 0.54
+		var fold := arch.normalized() * side.length() * width * 0.24
+		var row: Array[Vector3] = [center - side * width - fold, center, center + side * width - fold]
+		var flex := lerpf(weight, tip_weight, t)
+		if k > 0:
+			for half in 2:
+				var u := half * 0.5
+				st.set_uv(Vector2(u, prev_weight)); st.add_vertex(previous[half])
+				st.set_uv(Vector2(u + 0.5, prev_weight)); st.add_vertex(previous[half + 1])
+				st.set_uv(Vector2(u, flex)); st.add_vertex(row[half])
+				if k < segments:
+					st.set_uv(Vector2(u + 0.5, prev_weight)); st.add_vertex(previous[half + 1])
+					st.set_uv(Vector2(u + 0.5, flex)); st.add_vertex(row[half + 1])
+					st.set_uv(Vector2(u, flex)); st.add_vertex(row[half])
+		previous = row
+		prev_weight = flex
+
+
+static func _make_palm_crown() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pts: Array[Vector3] = [
-		Vector3(0.0, 0.0, 0.0),
-		Vector3(0.0, 0.42, 1.05),
-		Vector3(0.0, 0.48, 2.25),
-		Vector3(0.0, 0.12, 3.35),
-		Vector3(0.0, -0.65, 4.15),
-	]
-	var widths: Array[float] = [0.08, 0.55, 0.68, 0.42, 0.02]
-	for i in range(pts.size() - 1):
-		var a := pts[i]
-		var b := pts[i + 1]
-		var wa := widths[i]
-		var wb := widths[i + 1]
-		var al := a + Vector3(-wa, -wa * 0.22, 0.0)
-		var ar := a + Vector3(wa, -wa * 0.22, 0.0)
-		var bl := b + Vector3(-wb, -wb * 0.22, 0.0)
-		var br := b + Vector3(wb, -wb * 0.22, 0.0)
-		st.add_vertex(a)
-		st.add_vertex(al)
-		st.add_vertex(b)
-		st.add_vertex(b)
-		st.add_vertex(al)
-		st.add_vertex(bl)
-		st.add_vertex(a)
-		st.add_vertex(b)
-		st.add_vertex(ar)
-		st.add_vertex(b)
-		st.add_vertex(br)
-		st.add_vertex(ar)
-
+	for i in 11:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, i * 2.4)
+		var reach := dir * (3.9 + 0.7 * sin(i * 3.4)) - Vector3.UP * (1.1 + cos(i * 2.1))
+		_add_leaf(st, Vector3.ZERO, reach, dir.cross(Vector3.UP) * 0.69,
+				Vector3.UP * (1.1 + 0.4 * sin(i)), 14, 0.0, 1.0, true)
+	st.index()
 	st.generate_normals()
 	return st.commit()
+
+
+static func _scatter(parent: Node3D, label: String, mesh: Mesh, material: Material,
+		placements: Array[Transform3D]) -> void:
+	if placements.is_empty():
+		return
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = placements.size()
+	for i in placements.size():
+		batch.set_instance_transform(i, placements[i])
+	var scatter := MultiMeshInstance3D.new()
+	scatter.name = label
+	scatter.multimesh = batch
+	scatter.material_override = material
+	scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scatter.extra_cull_margin = 0.15
+	parent.add_child(scatter)
 
 
 static func dress_shoreline(
@@ -394,6 +415,11 @@ static func dress_shoreline(
 	var sx_len := max_xz.x - min_xz.x
 	var sz_len := max_xz.y - min_xz.y
 	var pebbles: Array[Transform3D] = []
+	var reeds: Array[Transform3D] = []
+	var ferns: Array[Transform3D] = []
+	var plant_rng := RandomNumberGenerator.new()
+	plant_rng.seed = hash(max_xz)
+	var plant_scale := clampf(minf(sx_len, sz_len) / 4.0, 0.42, 1.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(min_xz)
 	var edge_pts := _sample_pool_perimeter(min_xz, max_xz, 1.45)
@@ -443,31 +469,27 @@ static func dress_shoreline(
 			flag.position = Vector3(pt.x, surface_y + 0.02, pt.z) + out_dir * bank_dist + Vector3(cos(seed_f) * 0.7, 0.0, sin(seed_f) * 0.7)
 			shore_root.add_child(flag)
 
-		# Graceful swaying sedge + lush broad-leaf oasis ferns tucked near the shore!
+		# Leave clear pockets between groups. Shorter plants flank the main clump.
 		if cluster_val > 0.56:
-			var plant := MeshInstance3D.new()
-			plant.mesh = fern_mesh if (idx % 3 == 0) else sedge_mesh
-			plant.material_override = reed_mat
-			plant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var rsc := 0.58 + fmod(absf(cos(seed_f * 3.7)), 0.52)
-			plant.scale = Vector3(rsc, rsc, rsc)
-			plant.rotation.y = seed_f * 2.1
-			plant.position = Vector3(pt.x, surface_y - 0.01, pt.z) + out_dir * 0.38
-			shore_root.add_child(plant)
+			var along := out_dir.cross(Vector3.UP)
+			for j in plant_rng.randi_range(2, 4):
+				var scale := plant_scale * plant_rng.randf_range(0.76, 1.12)
+				var pos := Vector3(pt.x, surface_y + 0.01, pt.z)
+				if j > 0:
+					scale *= plant_rng.randf_range(0.42, 0.74)
+					pos += along * plant_rng.randf_range(-0.68, 0.68) * plant_scale
+				var broad := j == 0 and plant_rng.randf() < 0.44
+				pos += out_dir * (0.60 if broad else plant_rng.randf_range(0.20, 0.54))
+				var basis := Basis(Vector3.UP, plant_rng.randf_range(0.0, TAU))
+				var placement := Transform3D(basis.scaled(Vector3.ONE * scale), pos)
+				if broad:
+					ferns.append(placement)
+				else:
+					reeds.append(placement)
 
-	if not pebbles.is_empty():
-		var gravel := MultiMesh.new()
-		gravel.transform_format = MultiMesh.TRANSFORM_3D
-		gravel.mesh = rock_mesh_a
-		gravel.instance_count = pebbles.size()
-		for i in pebbles.size():
-			gravel.set_instance_transform(i, pebbles[i])
-		var scatter := MultiMeshInstance3D.new()
-		scatter.name = "RiverPebbles"
-		scatter.multimesh = gravel
-		scatter.material_override = boulder_mat
-		scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		shore_root.add_child(scatter)
+	_scatter(shore_root, "RiverPebbles", rock_mesh_a, boulder_mat, pebbles)
+	_scatter(shore_root, "Reeds", sedge_mesh, reed_mat, reeds)
+	_scatter(shore_root, "Ferns", fern_mesh, reed_mat, ferns)
 
 	# 3. Fine sunlit dust drifts across the basin and fades in shadow.
 	var motes := CPUParticles3D.new()
@@ -582,43 +604,16 @@ static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float
 
 
 static func _make_broad_fern_mesh() -> ArrayMesh:
-	# Lush desert oasis broad-leaf fern rosette (7 arching tapered fronds!)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var fronds := 7
-	for i in range(fronds):
-		var fi := float(i)
-		var ang := (fi / float(fronds)) * TAU + sin(fi * 3.1) * 0.22
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var side := Vector3(-sin(ang), 0.0, cos(ang))
-		var len_s := 0.85 + fmod(fi * 0.21, 0.38)
-		var pts: Array[Vector3] = [
-			dir * 0.05,
-			dir * (0.35 * len_s) + Vector3(0.0, 0.28 * len_s, 0.0),
-			dir * (0.78 * len_s) + Vector3(0.0, 0.34 * len_s, 0.0),
-			dir * (1.18 * len_s) + Vector3(0.0, 0.16 * len_s, 0.0),
-		]
-		var ws: Array[float] = [0.04, 0.16, 0.14, 0.0]
-		var uvs: Array[float] = [0.0, 0.35, 0.72, 1.0]
-		for k in range(3):
-			var a := pts[k]
-			var b := pts[k + 1]
-			var sa := side * ws[k]
-			var sb := side * ws[k + 1]
-			var ua := Vector2(0.5, uvs[k])
-			var ub := Vector2(0.5, uvs[k + 1])
-			if k < 2:
-				st.set_uv(ua); st.add_vertex(a - sa)
-				st.set_uv(ua); st.add_vertex(a + sa)
-				st.set_uv(ub); st.add_vertex(b + sb)
-				st.set_uv(ua); st.add_vertex(a - sa)
-				st.set_uv(ub); st.add_vertex(b + sb)
-				st.set_uv(ub); st.add_vertex(b - sb)
-			else:
-				st.set_uv(ua); st.add_vertex(a - sa)
-				st.set_uv(ua); st.add_vertex(a + sa)
-				st.set_uv(ub); st.add_vertex(b)
-
+	for i in 11:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, i * 2.4)
+		var inner := i >= 7
+		var reach := dir * ((0.55 if inner else 0.96) + 0.14 * cos(i * 1.7))
+		reach.y = (0.48 if inner else 0.12) + 0.09 * sin(i * 3.5)
+		_add_leaf(st, Vector3.ZERO, reach, dir.cross(Vector3.UP) * 0.115,
+				Vector3.UP * (0.27 + 0.08 * sin(i)), 5)
+	st.index()
 	st.generate_normals()
 	return st.commit()
 
@@ -663,49 +658,15 @@ static func _make_river_rock_mesh(seed_val: int) -> ArrayMesh:
 
 
 static func _make_graceful_sedge_mesh() -> ArrayMesh:
-	# 14 slender, arching 4-segment desert oasis sedge/fern blades with UV.y gradient for wind sway!
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var blades := 14
-	for i in range(blades):
-		var fi := float(i)
-		var ang := (fi / float(blades)) * TAU + sin(fi * 2.7) * 0.28
-		var h := 0.55 + fmod(fi * 0.19, 0.48)
-		var reach := 0.42 + fmod(fi * 0.23, 0.42)
-		var droop := 0.12 + fmod(fi * 0.11, 0.18)
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var side := Vector3(-sin(ang), 0.0, cos(ang)) * 0.032
-
-		var pts: Array[Vector3] = [
-			dir * 0.04,
-			dir * (0.04 + reach * 0.22) + Vector3(0.0, h * 0.46, 0.0),
-			dir * (0.04 + reach * 0.52) + Vector3(0.0, h * 0.82, 0.0),
-			dir * (0.04 + reach * 0.80) + Vector3(0.0, h * 0.96, 0.0),
-			dir * (0.04 + reach * 1.05) + Vector3(0.0, h * (0.96 - droop), 0.0),
-		]
-		var widths: Array[float] = [1.0, 0.85, 0.62, 0.34, 0.0]
-		var uvs: Array[float] = [0.0, 0.28, 0.58, 0.82, 1.0]
-
-		for k in range(4):
-			var a := pts[k]
-			var b := pts[k + 1]
-			var sa := side * widths[k]
-			var sb := side * widths[k + 1]
-			var ua := Vector2(0.5, uvs[k])
-			var ub := Vector2(0.5, uvs[k + 1])
-
-			if k < 3:
-				st.set_uv(ua); st.add_vertex(a - sa)
-				st.set_uv(ua); st.add_vertex(a + sa)
-				st.set_uv(ub); st.add_vertex(b + sb)
-				st.set_uv(ua); st.add_vertex(a - sa)
-				st.set_uv(ub); st.add_vertex(b + sb)
-				st.set_uv(ub); st.add_vertex(b - sb)
-			else:
-				st.set_uv(ua); st.add_vertex(a - sa)
-				st.set_uv(ua); st.add_vertex(a + sa)
-				st.set_uv(ub); st.add_vertex(b)
-
+	for i in 14:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, i * 2.4)
+		var reach := dir * (0.48 + 0.24 * sin(i * 1.7))
+		reach.y = 0.58 + 0.26 * cos(i * 2.7)
+		_add_leaf(st, dir * 0.04, reach, dir.cross(Vector3.UP) * 0.026,
+				Vector3.UP * 0.21, 4)
+	st.index()
 	st.generate_normals()
 	return st.commit()
 
@@ -900,12 +861,12 @@ static func _make_hanging_vine_mesh() -> ArrayMesh:
 		var fi := float(i)
 		var ox := (fi - 2.0) * 0.36 + sin(fi * 2.3) * 0.12
 		var vlen := 1.6 + fmod(fi * 0.73, 1.8)
-		var segs := 5
+		var segs := 10
 		for k in range(segs):
 			var t0 := float(k) / float(segs)
 			var t1 := float(k + 1) / float(segs)
-			var w0 := lerpf(0.055, 0.012, t0)
-			var w1 := lerpf(0.055, 0.012, t1)
+			var w0 := lerpf(0.023, 0.008, t0)
+			var w1 := lerpf(0.023, 0.008, t1)
 			var x0 := ox + sin(t0 * 5.0 + fi) * 0.08
 			var x1 := ox + sin(t1 * 5.0 + fi) * 0.08
 			var y0 := -t0 * vlen
@@ -923,5 +884,12 @@ static func _make_hanging_vine_mesh() -> ArrayMesh:
 			st.set_uv(u1); st.add_vertex(b + Vector3(w1, 0, 0))
 			st.set_uv(u1); st.add_vertex(b + Vector3(-w1, 0, 0))
 
+			if k > 0:
+				var sign_x := 1.0 if (i + k) % 2 == 0 else -1.0
+				var reach := Vector3(sign_x * (0.15 + 0.06 * sin(fi + k)), -0.16, 0.08)
+				_add_leaf(st, a, reach, Vector3(0.042, sign_x * 0.039, 0.0),
+						Vector3.BACK * 0.04, 3, t0, t0 + 0.06)
+
+	st.index()
 	st.generate_normals()
 	return st.commit()

@@ -1,32 +1,31 @@
 shader_type spatial;
-render_mode cull_disabled, specular_schlick_ggx;
+render_mode cull_disabled, world_vertex_coords, diffuse_lambert_wrap;
 
-// Natural wind-swaying desert oasis foliage shader (reeds, ferns, palm fronds).
-// Gradient from deep olive-green at the root to warm sunlit desert-sage at the tips!
-
-uniform vec3 root_color : source_color = vec3(0.14, 0.24, 0.10);
-uniform vec3 tip_color : source_color = vec3(0.36, 0.48, 0.20);
+uniform vec3 root_color : source_color = vec3(0.09, 0.20, 0.12);
+uniform vec3 tip_color : source_color = vec3(0.55, 0.64, 0.24);
 uniform float sway_speed = 1.6;
-uniform float sway_amount = 0.08;
+uniform float sway_amount = 0.10;
 
-varying float v_height_t;
+varying float sun_bleach;
 
 void vertex() {
-	// UV.y goes 0 at base -> 1 at leaf tip
-	v_height_t = clamp(UV.y, 0.0, 1.0);
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float wind = sin(TIME * sway_speed + wp.x * 0.7 + wp.z * 0.5) * 0.65
-		+ cos(TIME * sway_speed * 1.7 + wp.z * 1.1) * 0.35;
-	VERTEX.x += wind * sway_amount * v_height_t * v_height_t;
-	VERTEX.z += wind * sway_amount * 0.6 * v_height_t * v_height_t;
+	// Wind travels across the whole bank, independent of each plant's rotation.
+	// UV.y is attachment weight, including on downward-growing vines.
+	vec2 p = VERTEX.xz;
+	float phase = dot(p, vec2(0.67, 0.31));
+	float gust = sin(phase - TIME * 1.45) * 0.58 + sin(phase * 0.43 - TIME * 0.72) * 0.42;
+	float flutter = sin(dot(VERTEX, vec3(3.7, 1.4, -2.1)) - TIME * sway_speed * 2.7);
+	float flex = UV.y * UV.y * sway_amount;
+	VERTEX.xz += (vec2(0.90, 0.43) * gust + vec2(-0.08, 0.17) * flutter) * flex;
+	sun_bleach = 0.5 + 0.5 * sin(phase * 2.3 + MODEL_MATRIX[3].x);
 }
 
 void fragment() {
-	vec3 col = mix(root_color, tip_color, pow(v_height_t, 0.85));
-	ALBEDO = col;
-	// Subtle translucent sunlit glow through thin desert leaves
-	EMISSION = col * 0.12;
-	METALLIC = 0.0;
+	vec3 col = mix(root_color, tip_color, pow(clamp(UV.y, 0.0, 1.0), 0.85));
+	col *= mix(vec3(0.74, 0.94, 1.08), vec3(1.18, 1.04, 0.74), sun_bleach);
+	float rib = 1.0 - smoothstep(0.0, 0.08, abs(UV.x - 0.5));
+	ALBEDO = col * (0.93 + 0.18 * rib);
+	EMISSION = col * 0.11;
 	SPECULAR = 0.12;
 	ROUGHNESS = 0.78;
 }

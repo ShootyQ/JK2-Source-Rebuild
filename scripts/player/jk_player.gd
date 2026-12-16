@@ -77,9 +77,10 @@ var is_third_person: bool = true
 var saber_active: bool = true
 var is_ads: bool = false
 
-# Swimming state (driven by Area3D water volumes calling enter_water / exit_water)
-var _water_zones: int = 0
-var _active_water_surfaces: Array[float] = []
+# The player origin is at the feet. Separate thresholds avoid toggling at the bank.
+const SWIM_ENTER_DEPTH := 0.65
+const SWIM_EXIT_DEPTH := 0.32
+var _water_areas: Array[Area3D] = []
 var _water_surface_y: float = -9999.0
 var is_in_water: bool = false
 var is_submerged: bool = false
@@ -547,46 +548,70 @@ func _play_land_sfx(wav_name: String, vol_db: float = -2.5, pitch: float = 1.0) 
 	_land_player.play()
 
 
-func enter_water(surface_y: float) -> void:
-	var was_in := is_in_water
-	_water_zones += 1
-	_active_water_surfaces.append(surface_y)
-	_recompute_water_surface()
-	is_in_water = true
-	if not was_in and velocity.y < -2.0:
-		_spawn_water_splash(Vector3(global_position.x, surface_y + 0.05, global_position.z), clampf(-velocity.y * 0.12, 0.6, 1.8))
-		_play_sfx("water_splash.wav", -2.0, randf_range(0.92, 1.08))
-	velocity.y *= 0.35
+func enter_water(area: Area3D) -> void:
+	if not _water_areas.has(area):
+		_water_areas.append(area)
 
 
-func exit_water(surface_y: float = -9999.0) -> void:
-	var prev_y := _water_surface_y
-	_water_zones = maxi(0, _water_zones - 1)
-	if surface_y > -9000.0:
-		for i in range(_active_water_surfaces.size()):
-			if absf(_active_water_surfaces[i] - surface_y) < 0.05:
-				_active_water_surfaces.remove_at(i)
-				break
-	elif not _active_water_surfaces.is_empty():
-		_active_water_surfaces.pop_back()
-	if _water_zones == 0 or _active_water_surfaces.is_empty():
-		_water_zones = 0
-		_active_water_surfaces.clear()
-		if velocity.y > 2.5 and prev_y > -9000.0:
-			_spawn_water_splash(Vector3(global_position.x, prev_y + 0.05, global_position.z), 0.9)
-			_play_sfx("water_splash.wav", -5.0, randf_range(1.02, 1.15))
-		is_in_water = false
-		is_submerged = false
-		_water_surface_y = -9999.0
-	else:
-		_recompute_water_surface()
+func exit_water(area: Area3D) -> void:
+	_water_areas.erase(area)
 
 
-func _recompute_water_surface() -> void:
+func _swim_surface() -> float:
+	var point := Vector2(global_position.x, global_position.z)
+	var threshold := SWIM_EXIT_DEPTH if is_in_water else SWIM_ENTER_DEPTH
 	var best := -9999.0
-	for sy in _active_water_surfaces:
-		best = maxf(best, sy)
-	_water_surface_y = best
+	var basin := -9999.0
+	for area in _water_areas:
+		if not is_instance_valid(area):
+			continue
+		var surface: float = area.get_meta("surface_y")
+		if surface <= best or surface - global_position.y < threshold:
+			continue
+		if area.has_meta("tunnel_fallback"):
+			basin = surface
+			continue
+		for footprint in area.get_meta("water_triangles"):
+			if Geometry2D.is_point_in_polygon(point, footprint):
+				# An upper pool can sit above a dry passage or another pool.
+				if not area.has_meta("raised_pool") or not _roof_below_surface(surface):
+					best = surface
+				break
+
+	# Only use the map-wide fallback below head height under a solid roof.
+	if best < -9000.0 and basin > -9000.0 and _roof_below_surface(basin):
+		return basin
+	return best
+
+
+func _roof_below_surface(surface: float) -> bool:
+	if surface - global_position.y <= 1.55:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.5,
+			Vector3(global_position.x, surface, global_position.z), 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.get("collider") is StaticBody3D
+
+
+func _refresh_swimming() -> void:
+	if _water_areas.is_empty() and not is_in_water:
+		return
+	var previous := _water_surface_y
+	var was_in := is_in_water
+	_water_surface_y = _swim_surface()
+	is_in_water = _water_surface_y > -9000.0
+	if is_in_water == was_in:
+		return
+	if is_in_water:
+		if velocity.y < -2.0:
+			_spawn_water_splash(Vector3(global_position.x, _water_surface_y + 0.05, global_position.z), clampf(-velocity.y * 0.12, 0.6, 1.8))
+			_play_sfx("water_splash.wav", -2.0, randf_range(0.92, 1.08))
+		velocity.y *= 0.35
+	else:
+		is_submerged = false
+		if velocity.y > 2.5:
+			_spawn_water_splash(Vector3(global_position.x, previous + 0.05, global_position.z), 0.9)
+			_play_sfx("water_splash.wav", -5.0, randf_range(1.02, 1.15))
 
 
 func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
@@ -710,6 +735,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_dead:
+		_refresh_swimming()
 	# Authoritative server ticks respawn timers for all dead players (host + remote peers!)
 	if multiplayer.is_server() and is_dead:
 		_respawn_timer -= delta
@@ -1437,8 +1464,8 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_hip_bloom = 0.0
 	_damage_flash = 0.0
-	_water_zones = 0
-	_active_water_surfaces.clear()
+	# Keep area membership when respawning within the same broad-phase box.
+	_water_surface_y = -9999.0
 	is_in_water = false
 	is_submerged = false
 	global_position = spawn_pos

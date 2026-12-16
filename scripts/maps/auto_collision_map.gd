@@ -323,15 +323,14 @@ func _spawn_water_volumes(
 		area.add_child(shape_node)
 		area.position = Vector3(cx, bottom_y + height * 0.5, cz)
 
-		area.body_entered.connect(func(body: Node3D) -> void:
-			if body.has_method("enter_water"):
-				body.enter_water(surface_y)
-		)
-		area.body_exited.connect(func(body: Node3D) -> void:
-			if body.has_method("exit_water"):
-				body.exit_water(surface_y)
-		)
-		add_child(area)
+		# The padded box only finds candidates. Retain gaps and concave corners.
+		var footprints: Array[PackedVector2Array] = []
+		for tri in cluster_tris:
+			footprints.append(tri["footprint"])
+		area.set_meta("water_triangles", footprints)
+		if surface_y > main_water_y + 0.45:
+			area.set_meta("raised_pool", true)
+		_register_water_area(area)
 		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
 			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
 			if vista_feat != null and not has_meta("waterfall_spawned"):
@@ -353,9 +352,7 @@ func _spawn_water_volumes(
 				_spawn_waterfall_after_physics(vista_feat, min_xz, max_xz, surface_y, rim_y, rock_shader, outlet)
 		print("Spawned WaterVolume_%d at surface Y=%.2f, floor Y=%.2f (size=%.1fx%.1fx%.1f)" % [idx, surface_y, bottom_y, size_x, height, size_z])
 
-	# Unified lower water table: everything below main_water_y across the canyon (including
-	# roofed underwater tunnels, caves & deep basins with no water-surface polygon overhead!)
-	# is seamlessly flooded and 100% swimmable all the way to the bottom!
+	# Roofed passages can have no visible water polygon above the swimmer.
 	if main_water_y > -900.0:
 		var basin_bottom: float = map_bottom_y - 4.0
 		var basin_h: float = maxf(2.0, main_water_y - basin_bottom)
@@ -374,16 +371,21 @@ func _spawn_water_volumes(
 		var bcenter := map_aabb.get_center()
 		basin.position = Vector3(bcenter.x, basin_bottom + basin_h * 0.5, bcenter.z)
 
-		basin.body_entered.connect(func(body: Node3D) -> void:
-			if body.has_method("enter_water"):
-				body.enter_water(main_water_y)
-		)
-		basin.body_exited.connect(func(body: Node3D) -> void:
-			if body.has_method("exit_water"):
-				body.exit_water(main_water_y)
-		)
-		add_child(basin)
+		basin.set_meta("tunnel_fallback", true)
+		_register_water_area(basin)
 		print("Spawned WaterVolume_Basin (underwater tunnels & floor) Y=%.2f..%.2f" % [basin_bottom, main_water_y])
+
+
+func _register_water_area(area: Area3D) -> void:
+	area.body_entered.connect(func(body: Node3D) -> void:
+		if body.has_method("enter_water"):
+			body.enter_water(area)
+	)
+	area.body_exited.connect(func(body: Node3D) -> void:
+		if body.has_method("exit_water"):
+			body.exit_water(area)
+	)
+	add_child(area)
 
 
 func _spawn_waterfall_after_physics(
@@ -934,6 +936,7 @@ func _build_mesh_from_groups(
 				horiz_tris.append({
 					"y": avg_y,
 					"centroid": (p0 + p1 + p2) / 3.0,
+					"footprint": PackedVector2Array([Vector2(p0.x, p0.z), Vector2(p1.x, p1.z), Vector2(p2.x, p2.z)]),
 					"min_xz": Vector2(min_x, min_z),
 					"max_xz": Vector2(max_x, max_z),
 				})
