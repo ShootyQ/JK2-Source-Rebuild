@@ -163,8 +163,8 @@ static func _build_first_person_hand() -> Node3D:
 		Vector3(1.0, 0.0, 0.0),
 		Vector3(0.0, 1.0, 0.0)
 	)
-	# Natural wrist tilt so forearm drops cleanly off the bottom-right edge of the viewport
-	var wrist_tilt := Basis.from_euler(Vector3(deg_to_rad(-28.0), deg_to_rad(14.0), deg_to_rad(-10.0)))
+	# Angle forearm cleanly down-right-back toward the off-screen elbow anchor
+	var wrist_tilt := Basis.from_euler(Vector3(deg_to_rad(-42.0), deg_to_rad(16.0), deg_to_rad(-10.0)))
 	var final_basis := wrist_tilt * grip_basis
 
 	var arm_pivot := Node3D.new()

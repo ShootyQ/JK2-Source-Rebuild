@@ -603,17 +603,18 @@ func _update_fp_saber_swing(delta: float) -> void:
 
 	if _attack_timer > 0.0:
 		var t := clampf(1.0 - (_attack_timer / 0.55), 0.0, 1.0)
-		# Fast snap-in, smooth follow-through — pivot around wrist so sleeve stays anchored off-screen!
+		# Real elbow-anchored swing: elbow stays permanently off-screen bottom-right while
+		# the hand & lightsaber blade whip cleanly across the crosshair!
 		var swing_arc := sin(pow(t, 0.72) * PI)
-		var target := rest
+		var elbow := Vector3(0.38, -0.52, -0.14)
+		var slash_rot: Basis
 		if _swing_combo == 0:
 			# Right-to-left diagonal Jedi slash across the viewport
-			target.origin += Vector3(-0.20 * swing_arc, -0.06 * swing_arc, -0.08 * swing_arc)
-			target.basis = target.basis.rotated(Vector3(0.28, 1.0, 0.35).normalized(), deg_to_rad(95.0 * swing_arc))
+			slash_rot = Basis(Vector3(0.25, 1.0, 0.30).normalized(), deg_to_rad(68.0 * swing_arc))
 		else:
 			# Left-to-right upward backhand slash
-			target.origin += Vector3(-0.12 * swing_arc, 0.06 * swing_arc, -0.10 * swing_arc)
-			target.basis = target.basis.rotated(Vector3(-0.45, -1.0, 0.30).normalized(), deg_to_rad(88.0 * swing_arc))
+			slash_rot = Basis(Vector3(-0.35, 1.0, -0.25).normalized(), deg_to_rad(56.0 * swing_arc))
+		var target := Transform3D(slash_rot * rest.basis, elbow + slash_rot * (rest.origin - elbow))
 		saber_pivot.transform = saber_pivot.transform.interpolate_with(target, clampf(delta * 24.0, 0.0, 1.0))
 	else:
 		saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
