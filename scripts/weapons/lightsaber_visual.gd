@@ -1,10 +1,15 @@
 extends RefCounted
 
 const SABER_HILT_PATH := "res://assets/models/weapons/shootyq_saber.glb"
-const FP_ARMS_PATH := "res://assets/models/characters/carlson_fp_arms.glb"
+const DEFAULT_FP_ARMS_PATH := "res://assets/models/characters/bearm000_fp_arms.glb"
 
 
-static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36), include_fp_hand: bool = false) -> Dictionary:
+static func build_saber(
+	blade_color: Color = Color(0.18, 1.0, 0.36),
+	include_fp_hand: bool = false,
+	fp_arms_path: String = DEFAULT_FP_ARMS_PATH,
+	palm_bind_pos: Vector3 = Vector3(-0.795, 1.450, 0.053)
+) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "LightsaberAssembly"
 
@@ -35,9 +40,9 @@ static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36), include_fp_
 		fallback.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(fallback)
 
-	# 1b. Optional Carlson-matched 1st-person Jedi hand & forearm gripping the hilt
+	# 1b. Optional character-matched 1st-person Jedi hand & forearm gripping the hilt
 	if include_fp_hand:
-		root.add_child(_build_first_person_hand())
+		root.add_child(_build_first_person_hand(fp_arms_path, palm_bind_pos))
 
 	# 2. Blade pivot seated at the emitter lip (Y = +0.135m on the 28cm centered hilt)
 	# Scaling blade_pivot.scale.y from 0.0 -> 1.0 gives smooth ignition & retraction!
@@ -144,17 +149,17 @@ static func build_saber(blade_color: Color = Color(0.18, 1.0, 0.36), include_fp_
 	}
 
 
-static func _build_first_person_hand() -> Node3D:
+static func _build_first_person_hand(fp_arms_path: String, palm_bind_pos: Vector3) -> Node3D:
 	var hand_root := Node3D.new()
 	hand_root.name = "FirstPersonHand"
 
-	if not ResourceLoader.exists(FP_ARMS_PATH):
+	if not ResourceLoader.exists(fp_arms_path):
 		return hand_root
-	var packed := load(FP_ARMS_PATH) as PackedScene
+	var packed := load(fp_arms_path) as PackedScene
 	if packed == null:
 		return hand_root
 
-	# Exact right-handed orthonormal basis mapping Carlson's T-pose right hand onto the saber grip:
+	# Exact right-handed orthonormal basis mapping T-pose right hand onto the saber grip:
 	#   T-pose +X (fingers->shoulder) -> +Z (back toward camera/shoulder)
 	#   T-pose +Y (back of hand)      -> +X (outward right)
 	#   T-pose +Z (thumb side)        -> +Y (up along saber toward emitter)
@@ -163,32 +168,27 @@ static func _build_first_person_hand() -> Node3D:
 		Vector3(1.0, 0.0, 0.0),
 		Vector3(0.0, 1.0, 0.0)
 	)
-	# Mathematically verified tilt (+32X = downward, +22Y = outward right):
-	#   Palm/Hilt   -> screen (72%, 90%)
-	#   Wrist       -> screen (80%, 96%)
-	#   Elbow       -> screen (127%, 140%) [off-screen bottom-right]
-	#   ShoulderCut -> screen (393%, 364%) [far off-screen behind right shoulder]
 	var wrist_tilt := Basis.from_euler(Vector3(deg_to_rad(32.0), deg_to_rad(22.0), 0.0))
 	var final_basis := wrist_tilt * grip_basis
 
 	var arm_pivot := Node3D.new()
-	arm_pivot.name = "CarlsonRightArm"
+	arm_pivot.name = "FirstPersonRightArm"
 	arm_pivot.basis = final_basis
 	arm_pivot.position = Vector3(0.008, -0.048, 0.006)
 	hand_root.add_child(arm_pivot)
 
 	var arm_model := packed.instantiate()
-	# Shift bind-pose palm center (-0.795, 1.505, -0.055) directly onto arm_pivot origin
-	arm_model.position = -Vector3(-0.795, 1.505, -0.055)
+	arm_model.position = -palm_bind_pos
 	_disable_shadows_recursive(arm_model)
 	arm_pivot.add_child(arm_model)
 
-	# Apply Carlson's exact closed-fist sword-grip finger quaternions from Right_Hand_Sword_Slash!
+	# Apply closed-fist sword-grip finger quaternions (works on both 34-bone & 52-bone Mixamo rigs!)
 	var skel := _find_skeleton(arm_model)
 	if skel != null:
-		_set_bone_quat(skel, "mixamorig:RightHandMiddle1", Quaternion(-0.0574, -0.8841, -0.4388, 0.1499))
-		_set_bone_quat(skel, "mixamorig:RightHandMiddle2", Quaternion(-0.5850, -0.0699, 0.0292, 0.8075))
-		_set_bone_quat(skel, "mixamorig:RightHandMiddle3", Quaternion(-0.2835, -0.0009, 0.0290, 0.9585))
+		for finger in ["Index", "Middle", "Ring", "Pinky"]:
+			_set_bone_quat(skel, "mixamorig:RightHand%s1" % finger, Quaternion(-0.0574, -0.8841, -0.4388, 0.1499))
+			_set_bone_quat(skel, "mixamorig:RightHand%s2" % finger, Quaternion(-0.5850, -0.0699, 0.0292, 0.8075))
+			_set_bone_quat(skel, "mixamorig:RightHand%s3" % finger, Quaternion(-0.2835, -0.0009, 0.0290, 0.9585))
 		_set_bone_quat(skel, "mixamorig:RightHandThumb1", Quaternion(-0.2328, -0.8648, -0.3718, 0.2444))
 		_set_bone_quat(skel, "mixamorig:RightHandThumb2", Quaternion(0.1445, -0.0528, -0.1894, 0.9698))
 		_set_bone_quat(skel, "mixamorig:RightHandThumb3", Quaternion(0.1201, -0.0476, -0.3144, 0.9405))

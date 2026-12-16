@@ -12,16 +12,34 @@ const MAPS_DIR: String = "res://scenes/maps"
 @onready var players_container: Node3D = $Players
 
 var _map_paths: Array[String] = []
+var _char_ids: Array[String] = ["bear", "carlson"]
+var _char_option: OptionButton = null
 var _current_map: Node3D = null
 var _spawn_index: int = 0
 
 
 func _ready() -> void:
 	_populate_map_list()
+	_setup_character_selector()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
+
+
+func _setup_character_selector() -> void:
+	if map_option == null:
+		return
+	var vbox := map_option.get_parent()
+	if vbox == null:
+		return
+	_char_option = OptionButton.new()
+	_char_option.name = "CharacterOption"
+	_char_option.add_item("Character: Bear (bearm000)", 0)
+	_char_option.add_item("Character: Carlson", 1)
+	_char_option.selected = 0
+	vbox.add_child(_char_option)
+	vbox.move_child(_char_option, map_option.get_index() + 1)
 
 
 func _populate_map_list() -> void:
@@ -128,6 +146,8 @@ func _load_map() -> void:
 func _spawn_player(peer_id: int) -> void:
 	var player: Node3D = PLAYER_SCENE.instantiate()
 	player.name = str(peer_id)
+	if _char_option != null and _char_ids.size() > 0:
+		player.set("character_id", _char_ids[clampi(_char_option.selected, 0, _char_ids.size() - 1)])
 	players_container.add_child(player, true)
 
 	var spawn_pos := Vector3(0.0, 1.5, 0.0)

@@ -2,9 +2,25 @@ extends CharacterBody3D
 
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
-const CHARACTER_MODEL_PATH := "res://assets/models/characters/carlson_model.glb"
+const SHARED_ANIM_SOURCE_PATH := "res://assets/models/characters/carlson_model.glb"
+
+const CHARACTER_PROFILES := {
+	"bear": {
+		"label": "Bear (bearm000)",
+		"model": "res://assets/models/characters/bearm000.glb",
+		"fp_arms": "res://assets/models/characters/bearm000_fp_arms.glb",
+		"palm_bind": Vector3(-0.795, 1.450, 0.053),
+	},
+	"carlson": {
+		"label": "Carlson",
+		"model": "res://assets/models/characters/carlson_model.glb",
+		"fp_arms": "res://assets/models/characters/carlson_fp_arms.glb",
+		"palm_bind": Vector3(-0.795, 1.505, -0.055),
+	},
+}
 
 # JK: DF2-inspired fast, snappy movement + Force Jump, Force Speed, 3D Swimming & OG Audio!
+@export var character_id: String = "bear"
 @export var base_speed: float = 8.5
 @export var force_speed_multiplier: float = 1.75
 @export var ground_accel: float = 14.0
@@ -98,6 +114,12 @@ func _ready() -> void:
 	_apply_saber_state(false)
 
 
+func _get_character_profile() -> Dictionary:
+	if CHARACTER_PROFILES.has(character_id):
+		return CHARACTER_PROFILES[character_id]
+	return CHARACTER_PROFILES["bear"]
+
+
 func _setup_first_person_saber() -> void:
 	if saber_pivot == null:
 		return
@@ -110,7 +132,13 @@ func _setup_first_person_saber() -> void:
 	saber_pivot.transform = Transform3D(stance_basis, Vector3(0.30, -0.30, -0.48))
 	_fp_saber_base_transform = saber_pivot.transform
 
-	var parts := LightsaberVisual.build_saber(saber_color, true)
+	var prof := _get_character_profile()
+	var parts := LightsaberVisual.build_saber(
+		saber_color,
+		true,
+		String(prof["fp_arms"]),
+		prof["palm_bind"] as Vector3
+	)
 	var assembly: Node3D = parts["root"]
 	saber_pivot.add_child(assembly)
 	_fp_blade_pivot = parts["blade_pivot"]
@@ -119,12 +147,14 @@ func _setup_first_person_saber() -> void:
 
 
 func _setup_character_model() -> void:
-	if not ResourceLoader.exists(CHARACTER_MODEL_PATH):
-		print("Carlson: model not found at ", CHARACTER_MODEL_PATH)
+	var prof := _get_character_profile()
+	var model_path: String = String(prof["model"])
+	if not ResourceLoader.exists(model_path):
+		print("Character: model not found at ", model_path)
 		return
-	var packed := load(CHARACTER_MODEL_PATH) as PackedScene
+	var packed := load(model_path) as PackedScene
 	if packed == null:
-		print("Carlson: failed to load PackedScene")
+		print("Character: failed to load PackedScene: ", model_path)
 		return
 
 	_char_rig = Node3D.new()
@@ -136,15 +166,53 @@ func _setup_character_model() -> void:
 	var model := packed.instantiate()
 	_char_rig.add_child(model)
 
-	# Hide fallback capsule now that Carlson is loaded
+	# Hide fallback capsule now that character model is loaded
 	if body_mesh != null:
 		body_mesh.visible = false
 
 	_collect_character_nodes(model)
+	_merge_shared_animations(model, model_path)
 	_configure_animations()
 	_attach_third_person_saber()
 	_play_anim("Idle_6", 1.0, 0.0)
-	print("Carlson: ready (meshes=%d, anims=%d)" % [_char_meshes.size(), _anim_player.get_animation_list().size() if _anim_player else 0])
+	print("Character '%s' ready (meshes=%d, anims=%d)" % [character_id, _char_meshes.size(), _anim_player.get_animation_list().size() if _anim_player else 0])
+
+
+func _merge_shared_animations(model: Node, model_path: String) -> void:
+	# Any Mixamo-rigged character automatically inherits all 15 of Carlson's animations!
+	if model_path == SHARED_ANIM_SOURCE_PATH or not ResourceLoader.exists(SHARED_ANIM_SOURCE_PATH):
+		return
+	if _anim_player == null:
+		_anim_player = AnimationPlayer.new()
+		_anim_player.name = "AnimationPlayer"
+		model.add_child(_anim_player)
+
+	var src_packed := load(SHARED_ANIM_SOURCE_PATH) as PackedScene
+	if src_packed == null:
+		return
+	var src_inst := src_packed.instantiate()
+	var src_ap := _find_anim_player(src_inst)
+	if src_ap != null and src_ap.has_animation_library(""):
+		var src_lib := src_ap.get_animation_library("")
+		var shared_lib := AnimationLibrary.new()
+		for anim_name in src_lib.get_animation_list():
+			if not _anim_player.has_animation(anim_name):
+				var anim := src_lib.get_animation(anim_name)
+				if anim != null:
+					shared_lib.add_animation(anim_name, anim)
+		if shared_lib.get_animation_list().size() > 0:
+			_anim_player.add_animation_library("shared", shared_lib)
+	src_inst.free()
+
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child in node.get_children():
+		var found := _find_anim_player(child)
+		if found != null:
+			return found
+	return null
 
 
 func _collect_character_nodes(node: Node) -> void:
@@ -162,26 +230,27 @@ func _configure_animations() -> void:
 	if _anim_player == null:
 		return
 	var loop_names := [
-		"Running", "Walking", "Idle_6", "Alert",
+		"Running", "Walking", "Idle_6", "Idle_03", "Alert",
 		"Swim_Forward", "Swim_Idle", "Jump_Run",
-		"Walk_Left_with_Gun_inplace", "Run_and_Shoot"
+		"Walk_Left_with_Gun_inplace", "Run_and_Shoot", "Rifle_Charge_inplace"
 	]
 	var pin_root_names := [
 		"Swim_Forward", "Thrust_Slash", "Rifle_Charge",
 		"Run_and_Shoot", "Jump_Over_Obstacle_2", "Walk_Left_with_Gun"
 	]
 
-	for anim_name in _anim_player.get_animation_list():
-		var anim := _anim_player.get_animation(anim_name)
+	for full_name in _anim_player.get_animation_list():
+		var anim := _anim_player.get_animation(full_name)
 		if anim == null:
 			continue
-		if anim_name in loop_names:
+		var short_name := String(full_name).get_file()
+		if short_name in loop_names:
 			anim.loop_mode = Animation.LOOP_LINEAR
 		else:
 			anim.loop_mode = Animation.LOOP_NONE
 
 		# Pin horizontal root drift on Hips so visual model stays inside collision capsule
-		if anim_name in pin_root_names:
+		if short_name in pin_root_names:
 			for t in range(anim.get_track_count()):
 				if anim.track_get_type(t) != Animation.TYPE_POSITION_3D:
 					continue
@@ -231,15 +300,29 @@ func _attach_third_person_saber() -> void:
 	_tp_light = parts["light"]
 
 
+func _resolve_anim_name(anim_name: String) -> String:
+	if _anim_player == null:
+		return ""
+	if _anim_player.has_animation(anim_name):
+		return anim_name
+	var shared_name := "shared/" + anim_name
+	if _anim_player.has_animation(shared_name):
+		return shared_name
+	if anim_name == "Idle_6" and _anim_player.has_animation("Idle_03"):
+		return "Idle_03"
+	return ""
+
+
 func _play_anim(anim_name: String, speed: float = 1.0, blend: float = 0.16, force_restart: bool = false) -> void:
-	if _anim_player == null or not _anim_player.has_animation(anim_name):
+	var resolved := _resolve_anim_name(anim_name)
+	if resolved.is_empty():
 		return
 	if _current_anim == anim_name and not force_restart:
 		_anim_player.speed_scale = speed
 		return
 	_current_anim = anim_name
 	_anim_player.speed_scale = speed
-	_anim_player.play(anim_name, blend)
+	_anim_player.play(resolved, blend)
 
 
 func _setup_audio() -> void:
