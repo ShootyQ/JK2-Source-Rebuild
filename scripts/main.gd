@@ -17,12 +17,14 @@ var _char_option: OptionButton = null
 var _ip_input: LineEdit = null
 var _status_label: Label = null
 var _mp_drawer: PanelContainer = null
+var _pause_layer: CanvasLayer = null
 var _current_map: Node3D = null
 var _spawn_index: int = 0
 
 
 func _ready() -> void:
 	_build_jk_home_screen()
+	_build_pause_menu()
 	_populate_map_list()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -31,15 +33,108 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if not lobby_ui.visible and _pause_layer != null:
+			_set_pause_menu(not _pause_layer.visible)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
 		if ke.keycode == KEY_F11 or (ke.keycode == KEY_ENTER and ke.alt_pressed):
-			var win := get_window()
-			if win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
-				win.mode = Window.MODE_WINDOWED
-				win.size = Vector2i(1280, 720)
-			else:
-				win.mode = Window.MODE_FULLSCREEN
+			_toggle_fullscreen()
+
+
+func _toggle_fullscreen() -> void:
+	var win := get_window()
+	if win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
+		win.mode = Window.MODE_WINDOWED
+		win.size = Vector2i(1280, 720)
+	else:
+		win.mode = Window.MODE_FULLSCREEN
+
+
+func _build_pause_menu() -> void:
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.name = "PauseMenuLayer"
+	_pause_layer.layer = 50
+	_pause_layer.visible = false
+	add_child(_pause_layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.03, 0.05, 0.68)
+	_pause_layer.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(420, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.04, 0.02, 0.92)
+	sb.border_color = Color(0.88, 0.58, 0.18, 0.92)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 36
+	sb.content_margin_right = 36
+	sb.content_margin_top = 28
+	sb.content_margin_bottom = 28
+	panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	panel.add_child(vbox)
+
+	var title := _create_jk_label("PAUSED", 38)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	var sep := HSeparator.new()
+	vbox.add_child(sep)
+
+	var resume_btn := _create_jk_menu_button("Resume Game", 30)
+	resume_btn.pressed.connect(func(): _set_pause_menu(false))
+	vbox.add_child(resume_btn)
+
+	var fs_btn := _create_jk_menu_button("Toggle Fullscreen (F11)", 26)
+	fs_btn.pressed.connect(_toggle_fullscreen)
+	vbox.add_child(fs_btn)
+
+	var menu_btn := _create_jk_menu_button("Main Menu", 30)
+	menu_btn.pressed.connect(_return_to_main_menu)
+	vbox.add_child(menu_btn)
+
+	var quit_btn := _create_jk_menu_button("Quit to Desktop", 30)
+	quit_btn.pressed.connect(func(): get_tree().quit())
+	vbox.add_child(quit_btn)
+
+
+func _set_pause_menu(open: bool) -> void:
+	if _pause_layer == null:
+		return
+	_pause_layer.visible = open
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+
+
+func _return_to_main_menu() -> void:
+	_set_pause_menu(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
+
+	for child in players_container.get_children():
+		child.queue_free()
+	if _current_map != null:
+		_current_map.queue_free()
+		_current_map = null
+	_spawn_index = 0
+	if _status_label != null:
+		_status_label.text = "Ready to host or join."
+	lobby_ui.visible = true
 
 
 func _load_menu_texture() -> Texture2D:

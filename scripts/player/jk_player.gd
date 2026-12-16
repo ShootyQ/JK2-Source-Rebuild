@@ -607,11 +607,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045 * sway_mult, -0.045, 0.045)
 		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045 * sway_mult, -0.035, 0.035)
 
+	# Escape (ui_cancel) is handled by main.gd Pause Menu; cancel grenade prime if menu opens
 	if event.is_action_pressed("ui_cancel"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_grenade_charging = false
+		_grenade_charge = 0.0
+		is_ads = false
+		return
 
 	# F1 or V toggles 1st / 3rd person camera
 	var cam_pressed := event.is_action_pressed("toggle_camera")
