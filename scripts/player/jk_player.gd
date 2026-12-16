@@ -868,8 +868,13 @@ func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dm
 	_flash_timer = 0.055
 
 	if is_multiplayer_authority():
-		var wav := "rifle_fire.wav" if weapon_slot == 3 else "bryar_fire.wav"
-		_play_sfx(wav, -3.5, randf_range(0.95, 1.06))
+		if weapon_slot == 3:
+			if JKAudio.load_wav("rifle_fire.wav", false) != null:
+				_play_sfx("rifle_fire.wav", -3.5, randf_range(0.95, 1.06))
+			else:
+				_play_sfx("bryar_fire.wav", -3.0, randf_range(0.76, 0.84))
+		else:
+			_play_sfx("bryar_fire.wav", -3.5, randf_range(0.95, 1.06))
 
 
 func _set_all_muzzle_flashes(vis: bool) -> void:

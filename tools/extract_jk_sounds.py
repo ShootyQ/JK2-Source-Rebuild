@@ -24,7 +24,7 @@ SOUND_MAP: dict[str, list[str]] = {
     "saber_hum.wav":    ["lghtsbrhum", "saberhum", "ltsbrhum", "humloop"],
     "saber_swing.wav":  ["lghtsbrswg", "ltsbrswg", "saberswg", "swg01", "swing1"],
     "bryar_fire.wav":   ["pistol-1", "bryar", "pistolfir", "pistol1", "blaster1"],
-    "rifle_fire.wav":   ["stfire", "rifle-1", "strifle", "rifle1", "blaster2"],
+    "rifle_fire.wav":   ["stfire", "strifle", "rifle-1", "rifle", "strfl", "stlaser", "st_fire", "laser1", "blaster"],
     "step_rock.wav":    ["footstep", "runstone", "stepstone", "walkstone", "dirtstep", "f_stone", "step01"],
     "step_metal.wav":   ["runmetal", "stepmetal", "walkmetal", "f_metal", "metalstep"],
     "force_jump.wav":   ["forcejump", "fjump", "jump01", "jump1"],
