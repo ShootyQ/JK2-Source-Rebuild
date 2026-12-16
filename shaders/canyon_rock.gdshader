@@ -22,6 +22,7 @@ uniform float strata_scale : hint_range(0.05, 2.0) = 0.28;
 uniform float strata_strength : hint_range(0.0, 1.0) = 0.48;
 uniform float sand_slope_blend : hint_range(0.0, 1.0) = 0.72;
 uniform float normal_strength : hint_range(0.0, 1.5) = 0.65;
+uniform bool paved_ledges = false;
 uniform float water_level_y = -999.0;
 uniform float wetness_height : hint_range(0.2, 4.0) = 1.6;
 
@@ -61,6 +62,42 @@ vec3 triplanar_sample(sampler2D tex, vec3 wp, vec3 wn, float sc) {
 	vec3 cy = texture(tex, wp.xz * sc).rgb;
 	vec3 cz = texture(tex, wp.xy * sc).rgb;
 	return cx * w.x + cy * w.y + cz * w.z;
+}
+
+// World-space courses stay aligned across imported triangles and material seams.
+// Distances are in metres so beveled edges keep the same width on every slab.
+void sandstone(vec2 p, float pixel, vec3 stone, out vec3 color, out vec2 tilt, out float polish) {
+	float detail = 1.0 - smoothstep(0.014, 0.085, pixel);
+	float chips = (value_noise(p * 18.0) - 0.5) * detail;
+	p += (vec2(value_noise(p * 2.8), value_noise(p * 3.4)) - 0.5) * 0.034;
+	p += vec2(chips, -chips) * 0.014;
+
+	float row = floor(p.y);
+	float seed = hash21(vec2(row, 3.1));
+	float width = mix(1.28, 1.88, seed);
+	vec2 grid = vec2(p.x / width + seed * 4.0, p.y);
+	vec2 cell = floor(grid);
+	float tone = hash21(cell);
+	vec2 local = fract(grid) - 0.5;
+	vec2 edge = (0.5 - abs(local)) * vec2(width, 1.0);
+
+	// Rounded, chipped corners and shallow joints that collect windblown grit.
+	float radius = 0.045 + 0.055 * tone;
+	vec2 corner = max(vec2(radius) - edge, vec2(0.0));
+	float dist = max(min(edge.x, edge.y), radius) - length(corner);
+	float wear = smoothstep(0.46, 0.86, value_noise(p * 6.5) + chips * 0.35);
+	dist -= wear * 0.028;
+	float aa = max(0.004, pixel * 0.55);
+	float joint = (1.0 - smoothstep(0.012 - aa, 0.012 + aa, dist)) * min(1.0, 0.024 / aa);
+	float bevel = (1.0 - smoothstep(0.012, 0.065 + aa, dist)) * min(1.0, 0.045 / aa);
+	vec2 outward = sign(local) * corner / max(length(corner), 0.001);
+	tilt = outward * bevel * (1.0 - joint) * (0.48 + wear * 0.35) * detail;
+	tilt += (vec2(tone, hash21(cell + 8.0)) - 0.5) * 0.07;
+
+	polish = (1.0 - bevel) * (0.35 + 0.65 * tone);
+	color = stone * mix(vec3(0.80, 0.74, 0.69), vec3(1.16, 1.19, 1.24), tone);
+	color *= 1.0 + bevel * (0.10 + 0.14 * wear);
+	color *= 1.0 - joint * (0.70 - 0.20 * wear);
 }
 
 void vertex() {
@@ -118,6 +155,20 @@ void fragment() {
 	float shore_wet = 1.0 - smoothstep(-0.08, 0.18 + wave_lap, above_water);
 	float damp_band = (1.0 - smoothstep(0.05, 0.85, above_water)) * smoothstep(-0.2, 0.02, above_water);
 
+	float paving = 0.0;
+	float polish = 0.0;
+	vec2 tilt = vec2(0.0);
+	if (paved_ledges) {
+		float pixel = length(fwidth(v_world_pos.xz));
+		paving = smoothstep(0.88, 0.985, wn.y) * smoothstep(0.18, 0.95, above_water);
+		paving *= 1.0 - smoothstep(0.12, 0.42, pixel);
+		if (paving > 0.0) {
+			vec3 slab;
+			sandstone(v_world_pos.xz, pixel, mix(col, cobble_tex, 0.42), slab, tilt, polish);
+			col = mix(col, slab, paving);
+		}
+	}
+
 	// Subtle organic desert-moss accents tucked near the damp bank & rock bases
 	float oasis_grass_noise = fbm2(v_world_pos.xz * 0.34 + vec2(3.1, -5.7));
 	float bank_moss = damp_band * smoothstep(0.46, 0.76, oasis_grass_noise);
@@ -134,10 +185,18 @@ void fragment() {
 	NORMAL_MAP = n_sample;
 	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 1.15, up_mask);
 
+	// Runtime OBJ meshes have no tangent basis. Light bevels in world space.
+	if (paving > 0.0) {
+		tilt += (n_sample.xy * 2.0 - 1.0) * 0.16 * dist_fade;
+		vec3 slab_normal = normalize(wn + vec3(tilt.x, 0.0, tilt.y));
+		NORMAL = normalize(mix(NORMAL, mat3(VIEW_MATRIX) * slab_normal, paving));
+		NORMAL_MAP_DEPTH *= 1.0 - paving;
+	}
+
 	ALBEDO = col;
 	EMISSION = col * 0.05;
 	METALLIC = 0.0;
-	// Completely matte desert sand/gravel (zero harsh specular glare under sconce lights!)
-	SPECULAR = mix(0.05, 0.22, shore_wet);
-	ROUGHNESS = mix(0.95, 0.52, shore_wet * 0.8);
+	// Worn slab faces catch grazing light while sandy joints remain matte.
+	SPECULAR = mix(0.05, 0.22, shore_wet) + 0.16 * paving * polish;
+	ROUGHNESS = mix(0.95, 0.52, shore_wet * 0.8) - 0.27 * paving * polish;
 }

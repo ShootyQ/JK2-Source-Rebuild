@@ -85,6 +85,11 @@ func _ready() -> void:
 		Color(0.88, 0.76, 0.58), Color(0.56, 0.44, 0.30), Color(0.92, 0.82, 0.64),
 		0.15, 0.16, 0.24, 0.88, 0.45, main_water_y
 	)
+	# Imported ledge tops can share a material with their vertical cliff faces.
+	for stone in [mat_floor_rock, mat_cliff_a, mat_cliff_b, mat_cliff_c]:
+		if stone is ShaderMaterial:
+			stone.set_shader_parameter("paved_ledges", true)
+
 	var mat_temple := _make_canyon_rock(
 		rock_shader,
 		"res://assets/materials/oasis/temple_stone_albedo.jpg",
