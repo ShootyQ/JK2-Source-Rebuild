@@ -4,6 +4,7 @@ const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const SCORCH_SHADER := preload("res://shaders/blaster_scorch.gdshader")
 const RIPPLE_SHADER := preload("res://shaders/water_ripple_ring.gdshader")
 const SMOKE_SHADER := preload("res://shaders/soft_smoke_puff.gdshader")
+const BURST_SHADER := preload("res://shaders/plasma_impact_burst.gdshader")
 const MAX_SCORCH_MARKS := 45
 
 static var _active_scorches: Array[Node] = []
@@ -125,71 +126,75 @@ func _spawn_solid_impact(pos: Vector3, normal: Vector3, place_scorch: bool) -> v
 	if place_scorch:
 		_spawn_scorch_mark(root, pos + normal * 0.014, normal)
 
-	# 2. Punchy plasma impact flash + brief dynamic OmniLight3D
+	# 2. Star Wars plasma starburst explosion billboard + brief dynamic OmniLight3D
 	var flash_holder := Node3D.new()
 	root.add_child(flash_holder)
-	flash_holder.global_position = pos + normal * 0.06
+	flash_holder.global_position = pos + normal * 0.08
 
-	var flash_orb := MeshInstance3D.new()
-	var orb_mesh := SphereMesh.new()
-	orb_mesh.radius = 0.14
-	orb_mesh.height = 0.28
-	orb_mesh.radial_segments = 10
-	orb_mesh.rings = 6
-	var orb_mat := StandardMaterial3D.new()
-	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	orb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	orb_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	orb_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	orb_mat.albedo_color = Color(1.0, 0.55, 0.18, 0.95)
-	flash_orb.mesh = orb_mesh
-	flash_orb.material_override = orb_mat
-	flash_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flash_holder.add_child(flash_orb)
+	var burst_quad := MeshInstance3D.new()
+	var bq_mesh := QuadMesh.new()
+	bq_mesh.size = Vector2(0.92, 0.92)
+	burst_quad.mesh = bq_mesh
+	var bq_mat := ShaderMaterial.new()
+	bq_mat.shader = BURST_SHADER
+	bq_mat.set_shader_parameter("progress", 0.0)
+	bq_mat.set_shader_parameter("seed", randf_range(0.0, 50.0))
+	bq_mat.set_shader_parameter("burst_color", Vector3(1.0, 0.44, 0.10))
+	burst_quad.material_override = bq_mat
+	burst_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash_holder.add_child(burst_quad)
 
 	var flash_light := OmniLight3D.new()
-	flash_light.light_color = Color(1.0, 0.42, 0.14, 1.0)
-	flash_light.light_energy = 3.2
-	flash_light.omni_range = 4.2
+	flash_light.light_color = Color(1.0, 0.45, 0.14, 1.0)
+	flash_light.light_energy = 3.6
+	flash_light.omni_range = 4.8
 	flash_light.shadow_enabled = false
 	flash_holder.add_child(flash_light)
 
 	var tw := flash_holder.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(flash_orb, "scale", Vector3(2.2, 2.2, 2.2), 0.10)
-	tw.tween_property(orb_mat, "albedo_color:a", 0.0, 0.10)
-	tw.tween_property(flash_light, "light_energy", 0.0, 0.12)
+	tw.tween_method(func(v: float): bq_mat.set_shader_parameter("progress", v), 0.0, 1.0, 0.18)
+	tw.tween_property(flash_light, "light_energy", 0.0, 0.16)
 	tw.chain().tween_callback(flash_holder.queue_free)
 
-	# 3. Hot orange-gold ricochet sparks
+	# 3. Velocity-aligned elongated glowing plasma spark streaks (no round marbles!)
 	var sparks := CPUParticles3D.new()
 	sparks.one_shot = true
-	sparks.explosiveness = 0.95
-	sparks.amount = 16
-	sparks.lifetime = 0.36
+	sparks.explosiveness = 0.96
+	sparks.amount = 24
+	sparks.lifetime = 0.42
+	sparks.particle_flag_align_y = true
 	sparks.direction = normal
 	sparks.spread = 68.0
-	sparks.initial_velocity_min = 3.2
-	sparks.initial_velocity_max = 9.0
-	sparks.gravity = Vector3(0.0, -15.0, 0.0)
-	sparks.scale_amount_min = 0.025
-	sparks.scale_amount_max = 0.065
+	sparks.initial_velocity_min = 4.2
+	sparks.initial_velocity_max = 12.5
+	sparks.gravity = Vector3(0.0, -16.0, 0.0)
+	sparks.scale_amount_min = 0.65
+	sparks.scale_amount_max = 1.25
 
-	var spark_mesh := SphereMesh.new()
-	spark_mesh.radius = 0.5
-	spark_mesh.height = 1.0
-	spark_mesh.radial_segments = 6
-	spark_mesh.rings = 3
+	var sp_grad := Gradient.new()
+	sp_grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	sp_grad.colors = PackedColorArray([
+		Color(1.0, 0.96, 0.78, 1.0),
+		Color(1.0, 0.52, 0.12, 0.95),
+		Color(0.95, 0.18, 0.02, 0.0),
+	])
+	sparks.color_ramp = sp_grad
+
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.014, 0.16, 0.014)
 	var smat := StandardMaterial3D.new()
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = Color(1.0, 0.72, 0.25, 1.0)
+	smat.vertex_color_use_as_albedo = true
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	spark_mesh.material = smat
 	sparks.mesh = spark_mesh
 
 	root.add_child(sparks)
 	sparks.global_position = pos + normal * 0.04
 	sparks.emitting = true
-	root.get_tree().create_timer(0.65).timeout.connect(sparks.queue_free)
+	root.get_tree().create_timer(0.75).timeout.connect(sparks.queue_free)
 
 	# 4. Soft wispy curling scorch smoke drifting off the hot crater (billboarded fBM puffs!)
 	var smoke := _make_soft_puff_particles(
@@ -251,15 +256,16 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	if root == null:
 		return
 
-	# 1. Expanding foamy water ripple ring flat on the pool surface!
+	# 1. Organic broken-crest expanding multi-wave ripples flat on the pool surface (NOT plain circles!)
 	var ring := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.4, 1.4)
+	quad.size = Vector2(2.3, 2.3)
 	ring.mesh = quad
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rmat := ShaderMaterial.new()
 	rmat.shader = RIPPLE_SHADER
 	rmat.set_shader_parameter("progress", 0.0)
+	rmat.set_shader_parameter("seed", randf_range(0.0, 60.0))
 	ring.material_override = rmat
 
 	root.add_child(ring)
@@ -267,32 +273,39 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	ring.rotation_degrees = Vector3(-90.0, randf_range(0.0, 360.0), 0.0)
 
 	var tw := ring.create_tween()
-	tw.tween_method(func(v: float): rmat.set_shader_parameter("progress", v), 0.0, 1.0, 0.85)
+	tw.tween_method(func(v: float): rmat.set_shader_parameter("progress", v), 0.0, 1.0, 1.25)
 	tw.tween_callback(ring.queue_free)
 
-	# 2. Tall turquoise-white water geyser splash burst
+	# 2a. Velocity-aligned glistening water-droplet streaks arcing up & splashing down (no marbles!)
 	var splash := CPUParticles3D.new()
 	splash.one_shot = true
 	splash.explosiveness = 0.92
-	splash.amount = 22
-	splash.lifetime = 0.65
+	splash.amount = 28
+	splash.lifetime = 0.68
+	splash.particle_flag_align_y = true
 	splash.direction = Vector3.UP
-	splash.spread = 36.0
-	splash.initial_velocity_min = 3.4
-	splash.initial_velocity_max = 7.2
-	splash.gravity = Vector3(0.0, -15.0, 0.0)
-	splash.scale_amount_min = 0.05
-	splash.scale_amount_max = 0.13
+	splash.spread = 34.0
+	splash.initial_velocity_min = 3.8
+	splash.initial_velocity_max = 8.4
+	splash.gravity = Vector3(0.0, -16.5, 0.0)
+	splash.scale_amount_min = 0.7
+	splash.scale_amount_max = 1.35
 
-	var drop_mesh := SphereMesh.new()
-	drop_mesh.radius = 0.5
-	drop_mesh.height = 1.0
-	drop_mesh.radial_segments = 6
-	drop_mesh.rings = 4
+	var drop_grad := Gradient.new()
+	drop_grad.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+	drop_grad.colors = PackedColorArray([
+		Color(0.88, 0.98, 1.0, 0.90),
+		Color(0.70, 0.93, 0.98, 0.65),
+		Color(0.65, 0.92, 0.98, 0.0),
+	])
+	splash.color_ramp = drop_grad
+
+	var drop_mesh := BoxMesh.new()
+	drop_mesh.size = Vector3(0.022, 0.18, 0.022)
 	var dmat := StandardMaterial3D.new()
-	dmat.albedo_color = Color(0.84, 0.96, 1.0, 0.82)
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.vertex_color_use_as_albedo = true
 	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.roughness = 0.1
 	drop_mesh.material = dmat
 	splash.mesh = drop_mesh
 
@@ -300,6 +313,19 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	splash.global_position = pos
 	splash.emitting = true
 	root.get_tree().create_timer(1.1).timeout.connect(splash.queue_free)
+
+	# 2b. Fast frothy seafoam spray crown shooting straight up from the water impact!
+	var crown := _make_soft_puff_particles(
+		10, 0.55, Vector3.UP, 24.0,
+		2.4, 5.2, Vector3(0.0, -9.5, 0.0),
+		0.32, 0.68,
+		Color(0.88, 0.98, 1.0, 0.78),
+		Color(0.80, 0.96, 1.0, 0.0)
+	)
+	root.add_child(crown)
+	crown.global_position = pos + Vector3(0.0, 0.04, 0.0)
+	crown.emitting = true
+	root.get_tree().create_timer(0.9).timeout.connect(crown.queue_free)
 
 	# 3. Soft wispy laser-hits-water steam puff rising cleanly above the splash!
 	var steam := _make_soft_puff_particles(
