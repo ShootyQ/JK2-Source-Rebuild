@@ -47,7 +47,8 @@ const CHARACTER_PROFILES := {
 var health: float = 100.0
 var shields: float = 100.0
 var force_mana: float = 100.0
-var is_third_person: bool = false
+# Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
+var is_third_person: bool = true
 var saber_active: bool = true
 
 # Swimming state (driven by Area3D water volumes calling enter_water / exit_water)
@@ -140,9 +141,9 @@ func _setup_first_person_saber() -> void:
 	saber_color = prof["saber_color"] as Color
 	var parts := LightsaberVisual.build_saber(
 		saber_color,
-		true,
-		String(prof["fp_arms"]),
-		prof["palm_bind"] as Vector3,
+		false,
+		"",
+		Vector3.ZERO,
 		String(prof["saber_hilt"])
 	)
 	var assembly: Node3D = parts["root"]
