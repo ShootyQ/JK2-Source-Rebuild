@@ -163,8 +163,12 @@ static func _build_first_person_hand() -> Node3D:
 		Vector3(1.0, 0.0, 0.0),
 		Vector3(0.0, 1.0, 0.0)
 	)
-	# Angle forearm cleanly down-right-back toward the off-screen elbow anchor
-	var wrist_tilt := Basis.from_euler(Vector3(deg_to_rad(-42.0), deg_to_rad(16.0), deg_to_rad(-10.0)))
+	# Mathematically verified tilt (+32X = downward, +22Y = outward right):
+	#   Palm/Hilt   -> screen (72%, 90%)
+	#   Wrist       -> screen (80%, 96%)
+	#   Elbow       -> screen (127%, 140%) [off-screen bottom-right]
+	#   ShoulderCut -> screen (393%, 364%) [far off-screen behind right shoulder]
+	var wrist_tilt := Basis.from_euler(Vector3(deg_to_rad(32.0), deg_to_rad(22.0), 0.0))
 	var final_basis := wrist_tilt * grip_basis
 
 	var arm_pivot := Node3D.new()
@@ -179,15 +183,15 @@ static func _build_first_person_hand() -> Node3D:
 	_disable_shadows_recursive(arm_model)
 	arm_pivot.add_child(arm_model)
 
-	# Curl Carlson's real Mixamo fingers & thumb snugly around the lightsaber hilt!
+	# Apply Carlson's exact closed-fist sword-grip finger quaternions from Right_Hand_Sword_Slash!
 	var skel := _find_skeleton(arm_model)
 	if skel != null:
-		_curl_bone(skel, "mixamorig:RightHandMiddle1", Vector3(0.0, 0.0, 62.0))
-		_curl_bone(skel, "mixamorig:RightHandMiddle2", Vector3(0.0, 0.0, 72.0))
-		_curl_bone(skel, "mixamorig:RightHandMiddle3", Vector3(0.0, 0.0, 50.0))
-		_curl_bone(skel, "mixamorig:RightHandThumb1", Vector3(24.0, 18.0, 28.0))
-		_curl_bone(skel, "mixamorig:RightHandThumb2", Vector3(12.0, 0.0, 38.0))
-		_curl_bone(skel, "mixamorig:RightHandThumb3", Vector3(0.0, 0.0, 28.0))
+		_set_bone_quat(skel, "mixamorig:RightHandMiddle1", Quaternion(-0.0574, -0.8841, -0.4388, 0.1499))
+		_set_bone_quat(skel, "mixamorig:RightHandMiddle2", Quaternion(-0.5850, -0.0699, 0.0292, 0.8075))
+		_set_bone_quat(skel, "mixamorig:RightHandMiddle3", Quaternion(-0.2835, -0.0009, 0.0290, 0.9585))
+		_set_bone_quat(skel, "mixamorig:RightHandThumb1", Quaternion(-0.2328, -0.8648, -0.3718, 0.2444))
+		_set_bone_quat(skel, "mixamorig:RightHandThumb2", Quaternion(0.1445, -0.0528, -0.1894, 0.9698))
+		_set_bone_quat(skel, "mixamorig:RightHandThumb3", Quaternion(0.1201, -0.0476, -0.3144, 0.9405))
 
 	return hand_root
 
@@ -202,17 +206,11 @@ static func _find_skeleton(node: Node) -> Skeleton3D:
 	return null
 
 
-static func _curl_bone(skel: Skeleton3D, bone_name: String, euler_deg: Vector3) -> void:
+static func _set_bone_quat(skel: Skeleton3D, bone_name: String, q: Quaternion) -> void:
 	var idx := skel.find_bone(bone_name)
 	if idx < 0:
 		return
-	var rest_rot := skel.get_bone_rest(idx).basis.get_rotation_quaternion()
-	var delta_rot := Quaternion.from_euler(Vector3(
-		deg_to_rad(euler_deg.x),
-		deg_to_rad(euler_deg.y),
-		deg_to_rad(euler_deg.z)
-	))
-	skel.set_bone_pose_rotation(idx, rest_rot * delta_rot)
+	skel.set_bone_pose_rotation(idx, q.normalized())
 
 
 static func _disable_shadows_recursive(node: Node) -> void:

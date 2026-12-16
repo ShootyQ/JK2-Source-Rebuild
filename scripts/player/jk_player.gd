@@ -606,7 +606,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 		# Real elbow-anchored swing: elbow stays permanently off-screen bottom-right while
 		# the hand & lightsaber blade whip cleanly across the crosshair!
 		var swing_arc := sin(pow(t, 0.72) * PI)
-		var elbow := Vector3(0.38, -0.52, -0.14)
+		var elbow := Vector3(0.58, -0.38, -0.24)
 		var slash_rot: Basis
 		if _swing_combo == 0:
 			# Right-to-left diagonal Jedi slash across the viewport
