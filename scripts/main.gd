@@ -30,6 +30,18 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var ke := event as InputEventKey
+		if ke.keycode == KEY_F11 or (ke.keycode == KEY_ENTER and ke.alt_pressed):
+			var win := get_window()
+			if win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
+				win.mode = Window.MODE_WINDOWED
+				win.size = Vector2i(1280, 720)
+			else:
+				win.mode = Window.MODE_FULLSCREEN
+
+
 func _load_menu_texture() -> Texture2D:
 	if ResourceLoader.exists(MENU_BG_PATH):
 		var res := load(MENU_BG_PATH)
