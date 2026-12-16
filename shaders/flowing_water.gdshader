@@ -66,106 +66,8 @@ void fragment() {
 	bool is_waterfall = abs(v_world_normal.y) < 0.55;
 	vec2 dir = normalize(flow_direction + vec2(0.0001));
 	vec2 p = v_world_pos.xz * wave_scale;
-	vec2 drift = p - dir * TIME * flow_speed;
-	float eddy, ripple, fine, froth;
-	current_detail(drift, eddy, ripple, fine, froth);
-	// Fade each band before it becomes smaller than a screen pixel.
+	// Evaluate derivatives before separating vertical faces from refractive pools.
 	float footprint = length(fwidth(p));
-	float detail = 1.0 - smoothstep(0.012, 0.065, footprint);
-	float mid = 1.0 - smoothstep(0.055, 0.26, footprint);
-	float broad = 1.0 - smoothstep(0.25, 0.9, footprint);
-	vec2 across = vec2(dir.y, -dir.x);
-	vec2 waves = cos(swell_phase(p, dir, TIME * flow_speed));
-	vec2 slope = (dir * waves.x * 0.405 + (dir + across) * waves.y * 0.342)
-			* wave_scale * wave_height * broad;
-	slope += across * (eddy - 0.5) * 0.16 * broad + dir * (ripple - 0.5) * 0.28 * mid;
-	slope += vec2(fine - 0.5, froth - 0.5) * 0.14 * detail;
-
-	// Open the trailing arcs behind swimmers. Impacts propagate in all directions.
-	float spray = 0.0;
-	if (!is_waterfall && mid > 0.0) {
-		for (int i = 0; i < wave_count; i++) {
-			vec4 origin = wave_points[i];
-			vec2 offset = v_world_pos.xz - origin.xz;
-			if (abs(v_world_pos.y - origin.y) > 0.45 || dot(offset, offset) > 25.0) {
-				continue;
-			}
-			vec3 motion = wave_motion[i].xyz;
-			float age = origin.w;
-			float radius = length(offset);
-			vec2 radial = offset / max(radius, 0.001);
-			float wake = dot(motion.xy, motion.xy);
-			float heading = dot(radial, motion.xy);
-			float sides = 1.0 - smoothstep(0.1, 0.8, abs(heading + 0.16));
-			float arc = mix(1.0, 0.12 + 0.88 * sides, wake);
-			float front = radius - 0.24 - age * mix(3.4, 1.7, wake) + (eddy - 0.5) * 0.14;
-			float fade = motion.z * mid * arc * (1.0 - smoothstep(0.04, 1.25, age));
-			float crest = fade * (1.0 - smoothstep(0.0, 0.32, abs(front)));
-			float echo = fade * (1.0 - smoothstep(0.0, 0.22, abs(front + 0.49)));
-			slope += radial * (crest - echo * 0.5) * 0.23;
-			spray += (crest + echo * 0.32) * (0.16 + 0.36 * froth);
-		}
-	}
-
-	// Reconstruct true scene depth behind the water (Compatibility + Forward+ safe!)
-	float surface_dist = -VERTEX.z;
-	float raw_depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
-	vec3 scene_pos = view_position(raw_depth, SCREEN_UV, INV_PROJECTION_MATRIX);
-	float scene_dist = -scene_pos.z;
-	float water_depth = max(0.0, scene_dist - surface_dist);
-
-	// Screen-space refraction (bend the submerged riverbed/rock with ripple normals!)
-	vec2 refr_offset = slope * 2.5 * refraction_strength * clamp(water_depth * 0.7, 0.0, 1.0);
-	vec2 refr_uv = clamp(SCREEN_UV + refr_offset, vec2(0.002), vec2(0.998));
-
-	// Prevent foreground objects (like the lightsaber!) from bleeding into refraction
-	float refr_raw_depth = textureLod(depth_texture, refr_uv, 0.0).r;
-	vec3 refr_pos = view_position(refr_raw_depth, refr_uv, INV_PROJECTION_MATRIX);
-	if (-refr_pos.z < surface_dist) {
-		refr_uv = SCREEN_UV;
-		refr_pos = scene_pos;
-	}
-	float refr_depth = max(0.0, -refr_pos.z - surface_dist);
-	vec3 bg_col = textureLod(screen_texture, refr_uv, 0.0).rgb;
-
-	// Use the vertical gap for the shoreline so a low camera still sees the shallows.
-	vec3 world_view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
-	float vertical = abs(world_view.y);
-	float depth = water_depth * vertical / max(VIEW.z, 0.001);
-	// Absorb light along the viewing ray. Anchor caustics to the bed
-	// instead of sliding them across the surface as the camera moves.
-	float path = refr_depth / max(VIEW.z, 0.001);
-	float transmit = exp(-path * clarity);
-	vec2 bed_pos = (INV_VIEW_MATRIX * vec4(refr_pos, 1.0)).xz * wave_scale;
-	float caustic = caustic_pattern(bed_pos + slope, TIME) * mid * smoothstep(0.0, 0.25, depth);
-	vec3 bed = bg_col * vec3(0.52, 0.88, 0.83) + vec3(0.11, 0.19, 0.16) * caustic;
-	vec3 water = mix(deep_tint, mix(bed, shallow_tint, 0.48), transmit);
-
-	if (world_view.y > 0.0) {
-		// Approximate a broken canyon rim and sky without another scene render.
-		vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
-		vec3 ray = reflect(-world_view, n);
-		float rim = 0.30 + 0.16 * sin(ray.x * 6.0 + ray.z * 4.0);
-		float sky = smoothstep(rim - 0.11, rim + 0.11, ray.y);
-		vec3 environment = mix(vec3(0.42, 0.23, 0.14), sky_reflect_color, sky);
-		float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.0);
-		water = mix(water, environment, 0.075 + 0.64 * fresnel);
-		float glint = smoothstep(0.055, 0.20, dot(slope, dir));
-		water += vec3(0.16, 0.21, 0.22) * glint * (0.3 + 0.7 * eddy);
-	} else {
-		// Oblique views from below see more of the pool reflected back.
-		float window = smoothstep(0.52, 0.78, vertical + dot(world_view.xz, slope));
-		vec3 underside = mix(deep_tint, shallow_tint, 0.48 + dot(slope, dir));
-		water = mix(underside, bg_col, window * 0.82);
-	}
-
-	float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.035 * broad;
-	float bank = 1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap);
-	float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
-	float foam = bank * smoothstep(0.16, 0.78, churn) * 0.68;
-	ALBEDO = mix(water, foam_color, min(0.85, foam + spray));
-	ALPHA = 0.78 + 0.22 * smoothstep(0.0, 0.095, depth + lap * 0.45);
-
 	if (is_waterfall) {
 		// Imported vertical faces can point along either horizontal axis.
 		vec2 tangent = normalize(vec2(v_world_normal.z, -v_world_normal.x));
@@ -174,5 +76,104 @@ void fragment() {
 		float mist = water_noise(fall * vec2(43.0, 4.0) + streak);
 		ALBEDO = mix(shallow_tint, foam_color, smoothstep(0.2, 0.86, mix(streak, mist, 0.42)));
 		ALPHA = 0.35 + 0.55 * streak;
+	} else {
+		vec2 drift = p - dir * TIME * flow_speed;
+		float eddy, ripple, fine, froth;
+		current_detail(drift, eddy, ripple, fine, froth);
+		// Fade each band before it becomes smaller than a screen pixel.
+		float detail = 1.0 - smoothstep(0.012, 0.065, footprint);
+		float mid = 1.0 - smoothstep(0.055, 0.26, footprint);
+		float broad = 1.0 - smoothstep(0.25, 0.9, footprint);
+		vec2 across = vec2(dir.y, -dir.x);
+		vec2 waves = cos(swell_phase(p, dir, TIME * flow_speed));
+		vec2 slope = (dir * waves.x * 0.405 + (dir + across) * waves.y * 0.342)
+				* wave_scale * wave_height * broad;
+		slope += across * (eddy - 0.5) * 0.16 * broad + dir * (ripple - 0.5) * 0.28 * mid;
+		slope += vec2(fine - 0.5, froth - 0.5) * 0.14 * detail;
+
+		// Open the trailing arcs behind swimmers. Impacts propagate in all directions.
+		float spray = 0.0;
+		if (wave_count > 0 && mid > 0.0) {
+			for (int i = 0; i < wave_count; i++) {
+				vec4 origin = wave_points[i];
+				vec2 offset = v_world_pos.xz - origin.xz;
+				if (abs(v_world_pos.y - origin.y) > 0.45 || dot(offset, offset) > 25.0) {
+					continue;
+				}
+				vec3 motion = wave_motion[i].xyz;
+				float age = origin.w;
+				float radius = length(offset);
+				vec2 radial = offset / max(radius, 0.001);
+				float wake = dot(motion.xy, motion.xy);
+				float heading = dot(radial, motion.xy);
+				float sides = 1.0 - smoothstep(0.1, 0.8, abs(heading + 0.16));
+				float arc = mix(1.0, 0.12 + 0.88 * sides, wake);
+				float front = radius - 0.24 - age * mix(3.4, 1.7, wake) + (eddy - 0.5) * 0.14;
+				float fade = motion.z * mid * arc * (1.0 - smoothstep(0.04, 1.25, age));
+				float crest = fade * (1.0 - smoothstep(0.0, 0.32, abs(front)));
+				float echo = fade * (1.0 - smoothstep(0.0, 0.22, abs(front + 0.49)));
+				slope += radial * (crest - echo * 0.5) * 0.23;
+				spray += (crest + echo * 0.32) * (0.16 + 0.36 * froth);
+			}
+		}
+
+		// Reconstruct true scene depth behind the water (Compatibility + Forward+ safe!)
+		float surface_dist = -VERTEX.z;
+		float raw_depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
+		vec3 scene_pos = view_position(raw_depth, SCREEN_UV, INV_PROJECTION_MATRIX);
+		float scene_dist = -scene_pos.z;
+		float water_depth = max(0.0, scene_dist - surface_dist);
+
+		// Screen-space refraction (bend the submerged riverbed/rock with ripple normals!)
+		vec2 refr_offset = slope * 2.5 * refraction_strength * clamp(water_depth * 0.7, 0.0, 1.0);
+		vec2 refr_uv = clamp(SCREEN_UV + refr_offset, vec2(0.002), vec2(0.998));
+
+		// Prevent foreground objects (like the lightsaber!) from bleeding into refraction
+		float refr_raw_depth = textureLod(depth_texture, refr_uv, 0.0).r;
+		vec3 refr_pos = view_position(refr_raw_depth, refr_uv, INV_PROJECTION_MATRIX);
+		if (-refr_pos.z < surface_dist) {
+			refr_uv = SCREEN_UV;
+			refr_pos = scene_pos;
+		}
+		float refr_depth = max(0.0, -refr_pos.z - surface_dist);
+		vec3 bg_col = textureLod(screen_texture, refr_uv, 0.0).rgb;
+
+		// Use the vertical gap for the shoreline so a low camera still sees the shallows.
+		vec3 world_view = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+		float vertical = abs(world_view.y);
+		float depth = water_depth * vertical / max(VIEW.z, 0.001);
+		// Absorb light along the viewing ray. Anchor caustics to the bed
+		// instead of sliding them across the surface as the camera moves.
+		float path = refr_depth / max(VIEW.z, 0.001);
+		float transmit = exp(-path * clarity);
+		vec2 bed_pos = (INV_VIEW_MATRIX * vec4(refr_pos, 1.0)).xz * wave_scale;
+		float caustic = caustic_pattern(bed_pos + slope, TIME) * mid * smoothstep(0.0, 0.25, depth);
+		vec3 bed = bg_col * vec3(0.52, 0.88, 0.83) + vec3(0.11, 0.19, 0.16) * caustic;
+		vec3 water = mix(deep_tint, mix(bed, shallow_tint, 0.48), transmit);
+
+		if (world_view.y > 0.0) {
+			// Approximate a broken canyon rim and sky without another scene render.
+			vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+			vec3 ray = reflect(-world_view, n);
+			float rim = 0.30 + 0.16 * sin(ray.x * 6.0 + ray.z * 4.0);
+			float sky = smoothstep(rim - 0.11, rim + 0.11, ray.y);
+			vec3 environment = mix(vec3(0.42, 0.23, 0.14), sky_reflect_color, sky);
+			float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.0);
+			water = mix(water, environment, 0.075 + 0.64 * fresnel);
+			float glint = smoothstep(0.055, 0.20, dot(slope, dir));
+			water += vec3(0.16, 0.21, 0.22) * glint * (0.3 + 0.7 * eddy);
+		} else {
+			// Oblique views from below see more of the pool reflected back.
+			float window = smoothstep(0.52, 0.78, vertical + dot(world_view.xz, slope));
+			vec3 underside = mix(deep_tint, shallow_tint, 0.48 + dot(slope, dir));
+			water = mix(underside, bg_col, window * 0.82);
+		}
+
+		float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.035 * broad;
+		float bank = 1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap);
+		float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
+		float foam = bank * smoothstep(0.16, 0.78, churn) * 0.68;
+		ALBEDO = mix(water, foam_color, min(0.85, foam + spray));
+		ALPHA = 0.78 + 0.22 * smoothstep(0.0, 0.095, depth + lap * 0.45);
 	}
 }

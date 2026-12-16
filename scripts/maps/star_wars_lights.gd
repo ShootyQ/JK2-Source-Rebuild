@@ -20,41 +20,12 @@ static func build_wall_sconce(pos: Vector3, wall_normal: Vector3, resources: Dic
 	var true_up := n.cross(right).normalized()
 	sconce.basis = Basis(right, true_up, n)
 
-	# 1. Backplate mounted flush to wall
-	var back := MeshInstance3D.new()
-	back.mesh = resources["back_mesh"]
-	back.material_override = resources["metal_mat"]
-	back.position = Vector3(0.0, 0.0, 0.04)
-	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sconce.add_child(back)
+	# One shared housing and a separate emissive surface per fixture.
+	var housing := MeshInstance3D.new()
+	housing.mesh = resources["housing"]
+	housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sconce.add_child(housing)
 
-	# 2. Angled top & bottom light-shield hoods (iconic OT Star Wars corridor sconce silhouette!)
-	var top_hood := MeshInstance3D.new()
-	top_hood.mesh = resources["hood_mesh"]
-	top_hood.material_override = resources["metal_mat"]
-	top_hood.position = Vector3(0.0, 0.36, 0.14)
-	top_hood.rotation.x = deg_to_rad(18.0)
-	top_hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sconce.add_child(top_hood)
-
-	var bot_hood := MeshInstance3D.new()
-	bot_hood.mesh = resources["hood_mesh"]
-	bot_hood.material_override = resources["metal_mat"]
-	bot_hood.position = Vector3(0.0, -0.36, 0.14)
-	bot_hood.rotation.x = deg_to_rad(-18.0)
-	bot_hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sconce.add_child(bot_hood)
-
-	# 3. Left & right side cheek plates
-	for side_x in [-0.20, 0.20]:
-		var cheek := MeshInstance3D.new()
-		cheek.mesh = resources["cheek_mesh"]
-		cheek.material_override = resources["metal_mat"]
-		cheek.position = Vector3(side_x, 0.0, 0.12)
-		cheek.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sconce.add_child(cheek)
-
-	# 4. Warm golden-amber glowing diffuser core
 	var core := MeshInstance3D.new()
 	core.mesh = resources["core_mesh"]
 	core.material_override = resources["glow_mat"]
@@ -62,16 +33,6 @@ static func build_wall_sconce(pos: Vector3, wall_normal: Vector3, resources: Dic
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sconce.add_child(core)
 
-	# 5. Three horizontal Star Wars louver slats across the glowing core
-	for slat_y in [-0.14, 0.0, 0.14]:
-		var slat := MeshInstance3D.new()
-		slat.mesh = resources["slat_mesh"]
-		slat.material_override = resources["metal_mat"]
-		slat.position = Vector3(0.0, slat_y, 0.17)
-		slat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sconce.add_child(slat)
-
-	# 6. Warm golden-amber OmniLight3D offset into the room so it washes light down the wall!
 	var omni := OmniLight3D.new()
 	omni.position = Vector3(0.0, 0.0, 0.75)
 	omni.light_color = Color(1.0, 0.78, 0.46)
@@ -112,12 +73,19 @@ static func create_shared_resources() -> Dictionary:
 	var slat_mesh := BoxMesh.new()
 	slat_mesh.size = Vector3(0.36, 0.045, 0.06)
 
+	# Bake the eight rigid metal pieces once, retaining per-fixture culling.
+	var metal := SurfaceTool.new()
+	metal.begin(Mesh.PRIMITIVE_TRIANGLES)
+	metal.append_from(back_mesh, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.04)))
+	for side in [-1.0, 1.0]:
+		var tilt := Basis(Vector3.RIGHT, deg_to_rad(18.0 * side))
+		metal.append_from(hood_mesh, 0, Transform3D(tilt, Vector3(0, 0.36 * side, 0.14)))
+		metal.append_from(cheek_mesh, 0, Transform3D(Basis.IDENTITY, Vector3(0.20 * side, 0, 0.12)))
+	for y in [-0.14, 0.0, 0.14]:
+		metal.append_from(slat_mesh, 0, Transform3D(Basis.IDENTITY, Vector3(0, y, 0.17)))
+	metal.set_material(metal_mat)
 	return {
-		"metal_mat": metal_mat,
+		"housing": metal.commit(),
 		"glow_mat": glow_mat,
-		"back_mesh": back_mesh,
-		"hood_mesh": hood_mesh,
-		"cheek_mesh": cheek_mesh,
 		"core_mesh": core_mesh,
-		"slat_mesh": slat_mesh,
 	}

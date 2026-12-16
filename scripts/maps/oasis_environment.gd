@@ -249,6 +249,8 @@ static func _spawn_oasis_palms(parent: Node3D, center: Vector3, diag_r: float, r
 
 static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Material, crown: ArrayMesh) -> Node3D:
 	var tree := Node3D.new()
+	var trunk := SurfaceTool.new()
+	trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segs := 6
 	var cur_pos := Vector3.ZERO
 
@@ -260,17 +262,18 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 		cyl.bottom_radius = lerpf(0.28, 0.13, t)
 		cyl.height = seg_h * 1.08
 		cyl.radial_segments = 6
+		cyl.rings = 0  # Each trunk segment has straight sides.
 
-		var mi := MeshInstance3D.new()
-		mi.mesh = cyl
-		mi.material_override = trunk_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var lean := (t * t) * 1.5
 		var next_pos := Vector3(0.0, (t + 1.0 / float(segs)) * height, -lean)
-		mi.position = (cur_pos + next_pos) * 0.5
-		mi.rotation.x = -t * 0.38
-		tree.add_child(mi)
+		trunk.append_from(cyl, 0, Transform3D(Basis(Vector3.RIGHT, -t * 0.38), (cur_pos + next_pos) * 0.5))
 		cur_pos = next_pos
+
+	var stem := MeshInstance3D.new()
+	stem.mesh = trunk.commit()
+	stem.material_override = trunk_mat
+	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tree.add_child(stem)
 
 	# Share one crown mesh across the grove instead of drawing each frond separately.
 	var leaves := MeshInstance3D.new()
@@ -330,6 +333,28 @@ static func _scatter(parent: Node3D, label: String, mesh: Mesh, material: Materi
 		placements: Array[Transform3D]) -> void:
 	if placements.is_empty():
 		return
+	# Keep small pools together. Split large banks so a glimpse of one corner
+	# doesn't submit all the rocks and vegetation on the other shores.
+	var bounds := AABB(placements[0].origin, Vector3.ZERO)
+	for placement in placements:
+		bounds = bounds.expand(placement.origin)
+	if bounds.get_longest_axis_size() <= 24.0:
+		_scatter_batch(parent, label, mesh, material, placements)
+		return
+	var cells := {}
+	for placement in placements:
+		var offset := placement.origin - bounds.position
+		var key := Vector2i(int(offset.x / 20.0), int(offset.z / 20.0))
+		if not cells.has(key):
+			var group: Array[Transform3D] = []
+			cells[key] = group
+		cells[key].append(placement)
+	for key in cells:
+		_scatter_batch(parent, "%s_%d_%d" % [label, key.x, key.y], mesh, material, cells[key])
+
+
+static func _scatter_batch(parent: Node3D, label: String, mesh: Mesh, material: Material,
+		placements: Array[Transform3D]) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
@@ -422,6 +447,9 @@ static func dress_shoreline(
 	var plant_scale := clampf(minf(sx_len, sz_len) / 4.0, 0.42, 1.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(min_xz)
+	var stones_a: Array[Transform3D] = []
+	var stones_b: Array[Transform3D] = []
+	var flags: Array[Transform3D] = []
 	var edge_pts := _sample_pool_perimeter(min_xz, max_xz, 1.45)
 
 	for idx in range(edge_pts.size()):
@@ -443,31 +471,22 @@ static func dress_shoreline(
 
 		# Low river stones nestled along the curving wet bank (kept low <= 0.24m so you walk right over them!)
 		if cluster_val > 0.30:
-			var b := MeshInstance3D.new()
-			b.mesh = rock_mesh_a if (idx % 2 == 0) else rock_mesh_b
-			b.material_override = boulder_mat
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var sx := 0.45 + fmod(absf(sin(seed_f * 3.1)) * 0.9, 0.75)
 			var sy := 0.12 + fmod(absf(cos(seed_f * 2.7)) * 0.18, 0.16)
 			var sz := 0.42 + fmod(absf(sin(seed_f * 4.3)) * 0.85, 0.70)
-			b.scale = Vector3(sx, sy, sz)
-			b.rotation = Vector3(sin(seed_f) * 0.10, seed_f * 1.7, cos(seed_f) * 0.10)
-			b.position = Vector3(pt.x, surface_y - 0.03, pt.z) + out_dir * 0.12
-			shore_root.add_child(b)
+			var rotation := Basis.from_euler(Vector3(sin(seed_f) * 0.10, seed_f * 1.7, cos(seed_f) * 0.10))
+			var pos := Vector3(pt.x, surface_y - 0.03, pt.z) + out_dir * 0.12
+			var stones := stones_a if idx % 2 == 0 else stones_b
+			stones.append(Transform3D(rotation.scaled_local(Vector3(sx, sy, sz)), pos))
 
 		# Flush weathered sandstone stepping stones scattered across the open sandy basin (zero trip hazard!)
 		if cluster_val > 0.40:
-			var flag := MeshInstance3D.new()
-			flag.mesh = rock_mesh_b
-			flag.material_override = flagstone_mat
-			flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var fsx := 0.65 + fmod(absf(sin(seed_f * 1.9)), 0.85)
 			var fsz := 0.52 + fmod(absf(cos(seed_f * 2.3)), 0.75)
-			flag.scale = Vector3(fsx, 0.045, fsz)
-			flag.rotation = Vector3(0.0, seed_f * 2.9, 0.0)
+			var rotation := Basis(Vector3.UP, seed_f * 2.9)
 			var bank_dist := 1.15 + fmod(absf(sin(seed_f * 3.7)) * 3.8, 3.6)
-			flag.position = Vector3(pt.x, surface_y + 0.02, pt.z) + out_dir * bank_dist + Vector3(cos(seed_f) * 0.7, 0.0, sin(seed_f) * 0.7)
-			shore_root.add_child(flag)
+			var pos := Vector3(pt.x, surface_y + 0.02, pt.z) + out_dir * bank_dist + Vector3(cos(seed_f) * 0.7, 0.0, sin(seed_f) * 0.7)
+			flags.append(Transform3D(rotation.scaled_local(Vector3(fsx, 0.045, fsz)), pos))
 
 		# Leave clear pockets between groups. Shorter plants flank the main clump.
 		if cluster_val > 0.56:
@@ -487,6 +506,9 @@ static func dress_shoreline(
 				else:
 					reeds.append(placement)
 
+	_scatter(shore_root, "StonesA", rock_mesh_a, boulder_mat, stones_a)
+	_scatter(shore_root, "StonesB", rock_mesh_b, boulder_mat, stones_b)
+	_scatter(shore_root, "Flagstones", rock_mesh_b, flagstone_mat, flags)
 	_scatter(shore_root, "RiverPebbles", rock_mesh_a, boulder_mat, pebbles)
 	_scatter(shore_root, "Reeds", sedge_mesh, reed_mat, reeds)
 	_scatter(shore_root, "Ferns", fern_mesh, reed_mat, ferns)
@@ -646,14 +668,18 @@ static func _make_river_rock_mesh(seed_val: int) -> ArrayMesh:
 		var ra: Array[Vector3] = grid[i]
 		var rb: Array[Vector3] = grid[i + 1]
 		for j in range(lon):
-			st.add_vertex(ra[j])
-			st.add_vertex(rb[j])
-			st.add_vertex(ra[j + 1])
-			st.add_vertex(ra[j + 1])
-			st.add_vertex(rb[j])
-			st.add_vertex(rb[j + 1])
+			# Each polar quad collapses to a single triangle.
+			if i > 0:
+				st.add_vertex(ra[j])
+				st.add_vertex(rb[j])
+				st.add_vertex(ra[j + 1])
+			if i < lat - 1:
+				st.add_vertex(ra[j + 1])
+				st.add_vertex(rb[j])
+				st.add_vertex(rb[j + 1])
 
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 

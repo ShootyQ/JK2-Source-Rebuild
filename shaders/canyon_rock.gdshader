@@ -59,7 +59,8 @@ float fbm2(vec2 p) {
 }
 
 vec3 triplanar_sample(sampler2D tex, vec3 wp, vec3 wn, float sc) {
-	vec3 w = pow(abs(wn), vec3(4.0));
+	vec3 w = wn * wn;
+	w *= w;
 	w /= max(w.x + w.y + w.z, 0.0001);
 	vec3 cx = texture(tex, wp.zy * sc).rgb;
 	vec3 cy = texture(tex, wp.xz * sc).rgb;
@@ -137,9 +138,12 @@ void fragment() {
 	float strata = clamp(band1 * 0.52 + band2 * 0.32 + band3 * 0.16, 0.0, 1.0);
 
 	// Iconic Southwest / Tatooine vertical desert-varnish mineral streaks on steep cliff walls!
-	float streak_coord = (v_world_pos.x + v_world_pos.z) * 0.42;
-	float streak_n = fbm2(vec2(streak_coord, v_world_pos.y * 0.045));
-	float varnish = smoothstep(0.56, 0.82, streak_n) * steep_mask;
+	float varnish = 0.0;
+	if (steep_mask > 0.0) {
+		float streak_coord = (v_world_pos.x + v_world_pos.z) * 0.42;
+		float streak_n = fbm2(vec2(streak_coord, v_world_pos.y * 0.045));
+		varnish = smoothstep(0.56, 0.82, streak_n) * steep_mask;
+	}
 
 	vec3 rock_col = blended_rock * base_tint * mix(0.70, 0.98, macro_n);
 	vec3 strata_col = mix(strata_dark, strata_light, strata);
@@ -201,10 +205,12 @@ void fragment() {
 	}
 
 	// Subtle organic desert-moss accents tucked near the damp bank & rock bases
-	float oasis_grass_noise = fbm2(v_world_pos.xz * 0.34 + vec2(3.1, -5.7));
-	float bank_moss = damp_band * smoothstep(0.46, 0.76, oasis_grass_noise);
-	vec3 lush_moss = mix(vec3(0.16, 0.26, 0.12), vec3(0.26, 0.38, 0.16), micro_n);
-	col = mix(col, lush_moss, bank_moss * 0.65);
+	if (damp_band > 0.0) {
+		float oasis_grass_noise = fbm2(v_world_pos.xz * 0.34 + vec2(3.1, -5.7));
+		float bank_moss = damp_band * smoothstep(0.46, 0.76, oasis_grass_noise);
+		vec3 lush_moss = mix(vec3(0.16, 0.26, 0.12), vec3(0.26, 0.38, 0.16), micro_n);
+		col = mix(col, lush_moss, bank_moss * 0.65);
+	}
 
 	// Natural warm dark damp sand right at the water edge
 	col *= mix(vec3(1.0), vec3(0.66, 0.58, 0.48), damp_band * 0.52);

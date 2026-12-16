@@ -575,13 +575,11 @@ func _swim_surface() -> float:
 		if area.has_meta("tunnel_fallback"):
 			basin = surface
 			continue
-		for footprint in area.get_meta("water_triangles"):
-			if Geometry2D.is_point_in_polygon(point, footprint):
-				# An upper pool can sit above a dry passage or another pool.
-				if not area.has_meta("raised_pool") or not _roof_below_surface(surface):
-					best = surface
-					_surface_area = area
-				break
+		if area.contains_surface(point):
+			# An upper pool can sit above a dry passage or another pool.
+			if not area.has_meta("raised_pool") or not _roof_below_surface(surface):
+				best = surface
+				_surface_area = area
 
 	# Only use the map-wide fallback below head height under a solid roof.
 	if best < -9000.0 and basin > -9000.0 and _roof_below_surface(basin):

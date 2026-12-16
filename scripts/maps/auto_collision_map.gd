@@ -14,6 +14,7 @@ var _water_material: ShaderMaterial
 var _wave_points := PackedVector4Array()
 var _wave_motion := PackedVector4Array()
 var _wave_count := 0
+var _waves_changed := false
 
 const DAY_EXPOSURE := 0.88
 const DAY_HAZE := 0.0028
@@ -212,6 +213,39 @@ func _ready() -> void:
 	_polish_atmosphere()
 
 
+# A padded physics box can cover hundreds of triangles and dry gaps. Index
+# footprints once, keeping the exact polygon test for shoreline and seam points.
+class PoolArea extends Area3D:
+	var _cells := {}
+	var _origin: Vector2
+	var _cell_size: Vector2
+
+	func index_surface(tris: Array, minimum: Vector2, maximum: Vector2) -> void:
+		_origin = minimum
+		# Limit the grid even when a few triangles span a whole room.
+		var divisions := clampi(ceili(sqrt(tris.size() / 6.0)), 1, 16)
+		_cell_size = ((maximum - minimum) / divisions).max(Vector2.ONE)
+		for tri in tris:
+			var first := _cell(tri["min_xz"])
+			var last := _cell(tri["max_xz"])
+			for x in range(first.x, last.x + 1):
+				for z in range(first.y, last.y + 1):
+					var key := Vector2i(x, z)
+					if not _cells.has(key):
+						_cells[key] = []
+					_cells[key].append(tri["footprint"])
+
+	func _cell(point: Vector2) -> Vector2i:
+		return Vector2i(((point - _origin) / _cell_size).floor())
+
+	func contains_surface(point: Vector2) -> bool:
+		var candidates: Array = _cells.get(_cell(point), [])
+		for footprint in candidates:
+			if Geometry2D.is_point_in_polygon(point, footprint):
+				return true
+		return false
+
+
 func _spawn_water_volumes(
 	water_tris: Array,
 	map_aabb: AABB,
@@ -291,7 +325,7 @@ func _spawn_water_volumes(
 		var bottom_y := map_bottom_y - 4.0
 		var height: float = maxf(2.0, surface_y - bottom_y)
 
-		var area := Area3D.new()
+		var area := PoolArea.new()
 		area.name = "WaterVolume_%d" % idx
 		area.monitoring = true
 		area.monitorable = true
@@ -305,11 +339,7 @@ func _spawn_water_volumes(
 		area.add_child(shape_node)
 		area.position = Vector3(cx, bottom_y + height * 0.5, cz)
 
-		# The padded box only finds candidates. Retain gaps and concave corners.
-		var footprints: Array[PackedVector2Array] = []
-		for tri in cluster_tris:
-			footprints.append(tri["footprint"])
-		area.set_meta("water_triangles", footprints)
+		area.index_surface(cluster_tris, min_xz, max_xz)
 		if surface_y > main_water_y + 0.45:
 			area.set_meta("raised_pool", true)
 		_register_water_area(area)
@@ -530,6 +560,7 @@ func add_water_wave(pos: Vector3, direction: Vector2, strength: float) -> void:
 		_wave_points[i] = _wave_points[i - 1]
 		_wave_motion[i] = _wave_motion[i - 1]
 	_wave_points[0] = Vector4(pos.x, pos.y, pos.z, 0.0)
+	_waves_changed = true
 	_wave_motion[0] = Vector4(direction.x, direction.y, strength, 0.0)
 
 
@@ -540,11 +571,15 @@ func _physics_process(delta: float) -> void:
 			point.w += delta
 			if point.w >= 1.25:
 				_wave_count = i
+				_waves_changed = true
 				break
 			_wave_points[i] = point
-		_water_material.set_shader_parameter("wave_motion", _wave_motion)
-		_water_material.set_shader_parameter("wave_points", _wave_points)
-		_water_material.set_shader_parameter("wave_count", _wave_count)
+		if _waves_changed:
+			_water_material.set_shader_parameter("wave_motion", _wave_motion)
+			_water_material.set_shader_parameter("wave_count", _wave_count)
+			_waves_changed = false
+		if _wave_count > 0:
+			_water_material.set_shader_parameter("wave_points", _wave_points)
 
 	if _atmosphere == null:
 		return
