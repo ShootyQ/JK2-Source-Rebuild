@@ -51,6 +51,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Lobby map selector (`scenes/main.tscn`) — auto-discovers all `scenes/maps/*.tscn` files
 - [x] Water swimming volumes (`Area3D` per-pool 3D swimming, surface breach/Force-Jump, splash particles, underwater HUD tint, real screen-space refractive water shader with depth clarity & shoreline foam)
 - [x] Shared current detail for imported water and Test Cavern, with rounded and uneven banks along the lower oasis and cavern stream
+- [x] Phase 1 cinematic water with distance filtering, depth tint, simulated reflections and shoreline foam
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
 - [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
@@ -88,6 +89,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-16 — Cinematic water (Codex)
+* [Phase 1 changes and test steps](updates/2026-12-16_codex_cinematic_water.md)
+* Shared pool water now softens distant ripples and reflects a simulated canyon skyline.
+* Check the high ledge and swim view on the local Canyon Oasis conversion before starting sandstone work.
 
 ### 2026-12-15 — ShootyQ: Carlson 3D Character Model + 1st/3rd Person Camera & Saber Swings
 - Moved `carlson_model.glb` into `assets/models/characters/carlson_model.glb` and wired it directly into `scripts/player/jk_player.gd` (replacing the placeholder capsule automatically).
