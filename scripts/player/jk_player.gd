@@ -81,6 +81,9 @@ var is_ads: bool = false
 const SWIM_ENTER_DEPTH := 0.65
 const SWIM_EXIT_DEPTH := 0.32
 var _water_areas: Array[Area3D] = []
+var _surface_area: Area3D
+var _last_wave_pos := Vector3.INF
+var _wake_delay := 0.0
 var _water_surface_y: float = -9999.0
 var is_in_water: bool = false
 var is_submerged: bool = false
@@ -558,6 +561,7 @@ func exit_water(area: Area3D) -> void:
 
 
 func _swim_surface() -> float:
+	_surface_area = null
 	var point := Vector2(global_position.x, global_position.z)
 	var threshold := SWIM_EXIT_DEPTH if is_in_water else SWIM_ENTER_DEPTH
 	var best := -9999.0
@@ -566,7 +570,7 @@ func _swim_surface() -> float:
 		if not is_instance_valid(area):
 			continue
 		var surface: float = area.get_meta("surface_y")
-		if surface <= best or surface - global_position.y < threshold:
+		if surface <= best or surface - global_position.y < 0.04:
 			continue
 		if area.has_meta("tunnel_fallback"):
 			basin = surface
@@ -576,12 +580,13 @@ func _swim_surface() -> float:
 				# An upper pool can sit above a dry passage or another pool.
 				if not area.has_meta("raised_pool") or not _roof_below_surface(surface):
 					best = surface
+					_surface_area = area
 				break
 
 	# Only use the map-wide fallback below head height under a solid roof.
 	if best < -9000.0 and basin > -9000.0 and _roof_below_surface(basin):
 		return basin
-	return best
+	return best if best - global_position.y >= threshold else -9999.0
 
 
 func _roof_below_surface(surface: float) -> bool:
@@ -593,23 +598,55 @@ func _roof_below_surface(surface: float) -> bool:
 	return hit.get("collider") is StaticBody3D
 
 
-func _refresh_swimming() -> void:
+func _surface_wave(delta: float, impact: float) -> void:
+	if not is_instance_valid(_surface_area):
+		_last_wave_pos = Vector3.INF
+		return
+	var surface: float = _surface_area.get_meta("surface_y")
+	var depth := surface - global_position.y
+	var pos := Vector3(global_position.x, surface, global_position.z)
+	var travel := pos - _last_wave_pos
+	_wake_delay -= delta
+	if depth > 1.75 or not travel.is_finite() or travel.length() > 3.0:
+		_last_wave_pos = pos if depth <= 1.75 else Vector3.INF
+		if depth > 1.75 or impact == 0.0:
+			return
+	var map := _surface_area.get_parent()
+	if not map.has_method("add_water_wave"):
+		return
+	if impact > 0.0:
+		map.add_water_wave(pos, Vector2.ZERO, impact)
+	elif _wake_delay <= 0.0 and travel.length() >= 0.48:
+		var strength := smoothstep(0.0, 0.65, depth) * (1.0 - smoothstep(1.25, 1.75, depth))
+		map.add_water_wave(pos, Vector2(travel.x, travel.z).normalized(), 0.24 + 0.52 * strength)
+	else:
+		return
+	_last_wave_pos = pos
+	_wake_delay = 0.13
+
+
+func _refresh_swimming(delta := 0.0) -> void:
 	if _water_areas.is_empty() and not is_in_water:
+		_last_wave_pos = Vector3.INF
 		return
 	var previous := _water_surface_y
 	var was_in := is_in_water
 	_water_surface_y = _swim_surface()
 	is_in_water = _water_surface_y > -9000.0
+	var landing := is_in_water and not was_in and velocity.y < -2.0
+	var breach := was_in and not is_in_water and velocity.y > 2.5
+	var impact := clampf(-velocity.y * 0.12, 0.6, 1.8) if landing else (0.9 if breach else 0.0)
+	_surface_wave(delta, impact)
 	if is_in_water == was_in:
 		return
 	if is_in_water:
-		if velocity.y < -2.0:
-			_spawn_water_splash(Vector3(global_position.x, _water_surface_y + 0.05, global_position.z), clampf(-velocity.y * 0.12, 0.6, 1.8))
+		if landing and _water_surface_y - global_position.y <= 1.75:
+			_spawn_water_splash(Vector3(global_position.x, _water_surface_y + 0.05, global_position.z), impact)
 			_play_sfx("water_splash.wav", -2.0, randf_range(0.92, 1.08))
 		velocity.y *= 0.35
 	else:
 		is_submerged = false
-		if velocity.y > 2.5:
+		if breach and is_instance_valid(_surface_area):
 			_spawn_water_splash(Vector3(global_position.x, previous + 0.05, global_position.z), 0.9)
 			_play_sfx("water_splash.wav", -5.0, randf_range(1.02, 1.15))
 
@@ -626,8 +663,12 @@ func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
 	p.initial_velocity_min = 2.4 * intensity
 	p.initial_velocity_max = 5.2 * intensity
 	p.gravity = Vector3(0.0, -14.0, 0.0)
-	p.scale_amount_min = 0.08
-	p.scale_amount_max = 0.18
+	p.scale_amount_min = 0.025
+	p.scale_amount_max = 0.095
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	p.color_ramp = fade
 
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.5
@@ -635,13 +676,14 @@ func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
 	sphere.radial_segments = 6
 	sphere.rings = 4
 	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color(0.84, 0.95, 0.99, 0.78)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.1
 	sphere.material = mat
 	p.mesh = sphere
 
-	get_tree().current_scene.add_child(p)
+	get_parent().add_child(p)
 	p.global_position = pos
 	p.emitting = true
 	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
@@ -736,7 +778,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_dead:
-		_refresh_swimming()
+		_refresh_swimming(delta)
 	# Authoritative server ticks respawn timers for all dead players (host + remote peers!)
 	if multiplayer.is_server() and is_dead:
 		_respawn_timer -= delta

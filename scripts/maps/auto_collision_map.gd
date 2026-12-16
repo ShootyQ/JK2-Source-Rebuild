@@ -8,6 +8,13 @@ const OasisVistaFeatures := preload("res://scripts/maps/oasis_vista_features.gd"
 # splits solid geometry from water geometry, generates 1:1 Trimesh collision for solids,
 # spawns swimmable Area3D water volumes, applies crisp PBR materials & Star Wars wall sconces.
 
+# Fixed-size shader inputs shared by swimmers on this map, newest first.
+const MAX_WAVES := 10
+var _water_material: ShaderMaterial
+var _wave_points := PackedVector4Array()
+var _wave_motion := PackedVector4Array()
+var _wave_count := 0
+
 const DAY_EXPOSURE := 0.88
 const DAY_HAZE := 0.0028
 var _atmosphere: Environment
@@ -27,7 +34,6 @@ func _ready() -> void:
 	var solid_mesh: ArrayMesh = parsed.get("solid_mesh", null)
 	var water_mesh: ArrayMesh = parsed.get("water_mesh", null)
 	var water_tris: Array = parsed.get("water_tris", [])
-	var solid_tris: Array = parsed.get("solid_tris", [])
 	var light_pts: Array = parsed.get("light_pts", [])
 	var wall_spots: Array = parsed.get("wall_spots", [])
 
@@ -178,10 +184,10 @@ func _ready() -> void:
 		water_inst.mesh = water_mesh
 		water_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-		var mat_water := ShaderMaterial.new()
-		mat_water.shader = load("res://shaders/flowing_water.gdshader")
+		_water_material = ShaderMaterial.new()
+		_water_material.shader = load("res://shaders/flowing_water.gdshader")
 		for wi in range(water_mesh.get_surface_count()):
-			water_inst.set_surface_override_material(wi, mat_water)
+			water_inst.set_surface_override_material(wi, _water_material)
 		add_child(water_inst)
 
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
@@ -197,7 +203,7 @@ func _ready() -> void:
 	# 3b. Spawn water volumes + shoreline + natural cliffside waterfall behind the lower oasis pool!
 	if water_mesh != null and water_mesh.get_surface_count() > 0 and not water_tris.is_empty():
 		var rim_y: float = map_aabb.position.y + map_aabb.size.y
-		_spawn_water_volumes(water_tris, solid_tris, map_aabb, rock_shader, main_water_y, vista_feat, rim_y)
+		_spawn_water_volumes(water_tris, map_aabb, rock_shader, main_water_y, vista_feat, rim_y)
 
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)
@@ -208,7 +214,6 @@ func _ready() -> void:
 
 func _spawn_water_volumes(
 	water_tris: Array,
-	solid_tris: Array,
 	map_aabb: AABB,
 	rock_shader: Shader,
 	main_water_y: float,
@@ -280,33 +285,10 @@ func _spawn_water_volumes(
 		var cx: float = (min_xz.x + max_xz.x) * 0.5
 		var cz: float = (min_xz.y + max_xz.y) * 0.5
 
-		# Sample riverbed depth beneath EVERY water triangle in this pool so deep pits & sloped
-		# canyon basins stay 100% swimmable all the way to the very bottom!
-		var deepest_floor_y: float = surface_y - 2.0
-		var any_floor := false
+		# A shelf under a triangle centroid says nothing about the deep end.
+		# Keep the full column and use the same lower bound as flooded tunnels.
 		var cluster_tris: Array = c["tris"]
-		for wt in cluster_tris:
-			var wc: Vector3 = wt["centroid"]
-			var tri_floor: float = map_bottom_y - 2.0
-			var tri_hit := false
-			for st in solid_tris:
-				var sy: float = st["y"]
-				if sy >= surface_y - 0.25:
-					continue
-				var smin: Vector2 = st["min_xz"]
-				var smax: Vector2 = st["max_xz"]
-				if wc.x >= smin.x - 0.8 and wc.x <= smax.x + 0.8 and wc.z >= smin.y - 0.8 and wc.z <= smax.y + 0.8:
-					if not tri_hit or sy > tri_floor:
-						tri_floor = sy
-						tri_hit = true
-			var sample_y: float = tri_floor if tri_hit else (map_bottom_y - 2.0)
-			if not any_floor or sample_y < deepest_floor_y:
-				deepest_floor_y = sample_y
-				any_floor = true
-
-		# Extend 2.2m below deepest floor & pad XZ by 1.0m so sculpted underwater walls/beds never break swimming
-		var bottom_y: float = (deepest_floor_y - 2.2) if any_floor else (map_bottom_y - 2.2)
-		bottom_y = minf(bottom_y, surface_y - 2.0)
+		var bottom_y := map_bottom_y - 4.0
 		var height: float = maxf(2.0, surface_y - bottom_y)
 
 		var area := Area3D.new()
@@ -537,7 +519,33 @@ func _sample_cover(origin: Vector3) -> float:
 	return covered
 
 
+func add_water_wave(pos: Vector3, direction: Vector2, strength: float) -> void:
+	if _water_material == null:
+		return
+	if _wave_points.is_empty():
+		_wave_points.resize(MAX_WAVES)
+		_wave_motion.resize(MAX_WAVES)
+	_wave_count = mini(_wave_count + 1, MAX_WAVES)
+	for i in range(_wave_count - 1, 0, -1):
+		_wave_points[i] = _wave_points[i - 1]
+		_wave_motion[i] = _wave_motion[i - 1]
+	_wave_points[0] = Vector4(pos.x, pos.y, pos.z, 0.0)
+	_wave_motion[0] = Vector4(direction.x, direction.y, strength, 0.0)
+
+
 func _physics_process(delta: float) -> void:
+	if _wave_count > 0:
+		for i in _wave_count:
+			var point := _wave_points[i]
+			point.w += delta
+			if point.w >= 1.25:
+				_wave_count = i
+				break
+			_wave_points[i] = point
+		_water_material.set_shader_parameter("wave_motion", _wave_motion)
+		_water_material.set_shader_parameter("wave_points", _wave_points)
+		_water_material.set_shader_parameter("wave_count", _wave_count)
+
 	if _atmosphere == null:
 		return
 	_cover_timer -= delta
@@ -626,9 +634,8 @@ func _load_obj_split(path: String) -> Dictionary:
 						arr.append([f_verts[0], f_uvs[0], f_verts[k], f_uvs[k], f_verts[k + 1], f_uvs[k + 1]])
 
 	var light_pts: Array = []
-	var solid_tris: Array = []
 	var wall_spots: Array = []
-	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, solid_tris, wall_spots)
+	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, wall_spots)
 	var water_tris: Array = []
 	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [])
 
@@ -636,7 +643,6 @@ func _load_obj_split(path: String) -> Dictionary:
 		"solid_mesh": solid_mesh,
 		"water_mesh": water_mesh,
 		"water_tris": water_tris,
-		"solid_tris": solid_tris,
 		"light_pts": light_pts,
 		"wall_spots": wall_spots,
 	}
@@ -661,7 +667,6 @@ func _build_solid_mesh_organic(
 	verts: Array[Vector3],
 	uvs: Array[Vector2],
 	light_pts: Array,
-	horiz_tris: Array,
 	wall_spots: Array
 ) -> ArrayMesh:
 	# 1. Pin every vertex touched by man-made (non-rock) geometry or water so zero cracks ever open!
@@ -834,7 +839,7 @@ func _build_solid_mesh_organic(
 	smooth_n = _compute_smooth_normals(indexed_by_mat, pos_by_key)
 
 	# 7. Commit crisp man-made surfaces first, then sculpted organic rock surfaces
-	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, horiz_tris, wall_spots)
+	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, null, wall_spots)
 	for mat_name_var in indexed_by_mat.keys():
 		var mat_name: String = str(mat_name_var)
 		var tris: Array = indexed_by_mat[mat_name]
@@ -854,12 +859,6 @@ func _build_solid_mesh_organic(
 			var fn := cross_v.normalized() if area > 0.0001 else Vector3.UP
 			if absf(fn.y) < 0.25 and area >= 1.8:
 				wall_spots.append({"pos": (p0 + p1 + p2) / 3.0, "normal": fn})
-			if absf(fn.y) > 0.65:
-				horiz_tris.append({
-					"y": (p0.y + p1.y + p2.y) / 3.0,
-					"min_xz": Vector2(minf(p0.x, minf(p1.x, p2.x)), minf(p0.z, minf(p1.z, p2.z))),
-					"max_xz": Vector2(maxf(p0.x, maxf(p1.x, p2.x)), maxf(p0.z, maxf(p1.z, p2.z))),
-				})
 			var n0: Vector3 = smooth_n.get(k0, fn).normalized()
 			var n1: Vector3 = smooth_n.get(k1, fn).normalized()
 			var n2: Vector3 = smooth_n.get(k2, fn).normalized()
@@ -900,7 +899,7 @@ func _build_mesh_from_groups(
 	verts: Array[Vector3],
 	uvs: Array[Vector2],
 	light_pts: Array,
-	horiz_tris: Array,
+	horiz_tris: Variant,
 	wall_spots: Array = []
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
@@ -927,7 +926,7 @@ func _build_mesh_from_groups(
 			elif absf(n.y) < 0.25 and area >= 1.8:
 				wall_spots.append({"pos": (p0 + p1 + p2) / 3.0, "normal": n})
 
-			if absf(n.y) > 0.65:
+			if horiz_tris != null and absf(n.y) > 0.65:
 				var min_x: float = minf(p0.x, minf(p1.x, p2.x))
 				var max_x: float = maxf(p0.x, maxf(p1.x, p2.x))
 				var min_z: float = minf(p0.z, minf(p1.z, p2.z))

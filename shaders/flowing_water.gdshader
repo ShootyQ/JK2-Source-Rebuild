@@ -19,6 +19,11 @@ uniform float clarity : hint_range(0.05, 1.5) = 0.28;
 uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.45;
 
 
+// Match MAX_WAVES on the map. A zero direction marks a splash.
+uniform int wave_count = 0;
+uniform vec4 wave_points[10]; // world position, age in seconds
+uniform vec4 wave_motion[10]; // XZ heading, intensity, reserved
+
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 
@@ -76,6 +81,32 @@ void fragment() {
 	slope += across * (eddy - 0.5) * 0.16 * broad + dir * (ripple - 0.5) * 0.28 * mid;
 	slope += vec2(fine - 0.5, froth - 0.5) * 0.14 * detail;
 
+	// Open the trailing arcs behind swimmers. Impacts propagate in all directions.
+	float spray = 0.0;
+	if (!is_waterfall && mid > 0.0) {
+		for (int i = 0; i < wave_count; i++) {
+			vec4 origin = wave_points[i];
+			vec2 offset = v_world_pos.xz - origin.xz;
+			if (abs(v_world_pos.y - origin.y) > 0.45 || dot(offset, offset) > 25.0) {
+				continue;
+			}
+			vec3 motion = wave_motion[i].xyz;
+			float age = origin.w;
+			float radius = length(offset);
+			vec2 radial = offset / max(radius, 0.001);
+			float wake = dot(motion.xy, motion.xy);
+			float heading = dot(radial, motion.xy);
+			float sides = 1.0 - smoothstep(0.1, 0.8, abs(heading + 0.16));
+			float arc = mix(1.0, 0.12 + 0.88 * sides, wake);
+			float front = radius - 0.24 - age * mix(3.4, 1.7, wake) + (eddy - 0.5) * 0.14;
+			float fade = motion.z * mid * arc * (1.0 - smoothstep(0.04, 1.25, age));
+			float crest = fade * (1.0 - smoothstep(0.0, 0.32, abs(front)));
+			float echo = fade * (1.0 - smoothstep(0.0, 0.22, abs(front + 0.49)));
+			slope += radial * (crest - echo * 0.5) * 0.23;
+			spray += (crest + echo * 0.32) * (0.16 + 0.36 * froth);
+		}
+	}
+
 	// Reconstruct true scene depth behind the water (Compatibility + Forward+ safe!)
 	float surface_dist = -VERTEX.z;
 	float raw_depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
@@ -132,7 +163,7 @@ void fragment() {
 	float bank = 1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap);
 	float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
 	float foam = bank * smoothstep(0.16, 0.78, churn) * 0.68;
-	ALBEDO = mix(water, foam_color, foam);
+	ALBEDO = mix(water, foam_color, min(0.85, foam + spray));
 	ALPHA = 0.78 + 0.22 * smoothstep(0.0, 0.095, depth + lap * 0.45);
 
 	if (is_waterfall) {
@@ -140,8 +171,8 @@ void fragment() {
 		vec2 tangent = normalize(vec2(v_world_normal.z, -v_world_normal.x));
 		vec2 fall = vec2(dot(v_world_pos.xz, tangent), v_world_pos.y + TIME * flow_speed * 9.0);
 		float streak = water_noise(fall * vec2(14.0, 1.1));
-		float spray = water_noise(fall * vec2(43.0, 4.0) + streak);
-		ALBEDO = mix(shallow_tint, foam_color, smoothstep(0.2, 0.86, mix(streak, spray, 0.42)));
+		float mist = water_noise(fall * vec2(43.0, 4.0) + streak);
+		ALBEDO = mix(shallow_tint, foam_color, smoothstep(0.2, 0.86, mix(streak, mist, 0.42)));
 		ALPHA = 0.35 + 0.55 * streak;
 	}
 }
