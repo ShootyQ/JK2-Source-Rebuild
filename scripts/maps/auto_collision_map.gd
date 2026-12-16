@@ -224,6 +224,7 @@ func _spawn_water_volumes(
 					c["max_xz"] = Vector2(maxf(c["max_xz"].x, wmax.x), maxf(c["max_xz"].y, wmax.y))
 					c["y"] = (c["y"] * c["count"] + wy) / float(c["count"] + 1)
 					c["count"] += 1
+					(c["tris"] as Array).append(wt)
 					merged = true
 					break
 		if not merged:
@@ -232,6 +233,7 @@ func _spawn_water_volumes(
 				"min_xz": wmin,
 				"max_xz": wmax,
 				"count": 1,
+				"tris": [wt],
 			})
 
 	# Second pass: merge any clusters at the same Y whose expanded bounds now touch
@@ -252,6 +254,7 @@ func _spawn_water_volumes(
 						a["min_xz"] = Vector2(minf(a["min_xz"].x, b["min_xz"].x), minf(a["min_xz"].y, b["min_xz"].y))
 						a["max_xz"] = Vector2(maxf(a["max_xz"].x, b["max_xz"].x), maxf(a["max_xz"].y, b["max_xz"].y))
 						a["count"] += b["count"]
+						(a["tris"] as Array).append_array(b["tris"] as Array)
 						clusters.remove_at(j)
 						changed = true
 						continue
@@ -265,26 +268,37 @@ func _spawn_water_volumes(
 		var max_xz: Vector2 = c["max_xz"]
 		var size_x: float = maxf(1.0, max_xz.x - min_xz.x)
 		var size_z: float = maxf(1.0, max_xz.y - min_xz.y)
-
-		# Estimate riverbed floor directly below this water island's center
 		var cx: float = (min_xz.x + max_xz.x) * 0.5
 		var cz: float = (min_xz.y + max_xz.y) * 0.5
-		var best_floor_y: float = map_bottom_y - 1.0
-		var found_floor := false
-		for st in solid_tris:
-			var sy: float = st["y"]
-			if sy >= surface_y - 0.15:
-				continue
-			var smin: Vector2 = st["min_xz"]
-			var smax: Vector2 = st["max_xz"]
-			if cx >= smin.x - 1.0 and cx <= smax.x + 1.0 and cz >= smin.y - 1.0 and cz <= smax.y + 1.0:
-				if not found_floor or sy > best_floor_y:
-					best_floor_y = sy
-					found_floor = true
 
-		var bottom_y: float = (best_floor_y - 0.6) if found_floor else (surface_y - 6.0)
-		bottom_y = minf(bottom_y, surface_y - 1.5)
-		var height: float = maxf(1.5, surface_y - bottom_y)
+		# Sample riverbed depth beneath EVERY water triangle in this pool so deep pits & sloped
+		# canyon basins stay 100% swimmable all the way to the very bottom!
+		var deepest_floor_y: float = surface_y - 2.0
+		var any_floor := false
+		var cluster_tris: Array = c["tris"]
+		for wt in cluster_tris:
+			var wc: Vector3 = wt["centroid"]
+			var tri_floor: float = map_bottom_y - 2.0
+			var tri_hit := false
+			for st in solid_tris:
+				var sy: float = st["y"]
+				if sy >= surface_y - 0.25:
+					continue
+				var smin: Vector2 = st["min_xz"]
+				var smax: Vector2 = st["max_xz"]
+				if wc.x >= smin.x - 0.8 and wc.x <= smax.x + 0.8 and wc.z >= smin.y - 0.8 and wc.z <= smax.y + 0.8:
+					if not tri_hit or sy > tri_floor:
+						tri_floor = sy
+						tri_hit = true
+			var sample_y: float = tri_floor if tri_hit else (map_bottom_y - 2.0)
+			if not any_floor or sample_y < deepest_floor_y:
+				deepest_floor_y = sample_y
+				any_floor = true
+
+		# Extend 2.2m below deepest floor & pad XZ by 1.0m so sculpted underwater walls/beds never break swimming
+		var bottom_y: float = (deepest_floor_y - 2.2) if any_floor else (map_bottom_y - 2.2)
+		bottom_y = minf(bottom_y, surface_y - 2.0)
+		var height: float = maxf(2.0, surface_y - bottom_y)
 
 		var area := Area3D.new()
 		area.name = "WaterVolume_%d" % idx
@@ -295,7 +309,7 @@ func _spawn_water_volumes(
 
 		var shape_node := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(size_x, height, size_z)
+		box.size = Vector3(size_x + 1.0, height, size_z + 1.0)
 		shape_node.shape = box
 		area.add_child(shape_node)
 		area.position = Vector3(cx, bottom_y + height * 0.5, cz)
