@@ -653,7 +653,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 		_fp_aura.scale = Vector3(flicker, 1.0, flicker)
 	if _fp_light != null:
 		_fp_light.visible = blade_vis and not show_body
-		_fp_light.light_energy = 1.65 * _blade_extend * flicker
+		_fp_light.light_energy = 1.15 * _blade_extend * flicker
 
 	if _tp_blade_pivot != null:
 		_tp_blade_pivot.visible = blade_vis and show_body
@@ -662,7 +662,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 		_tp_aura.scale = Vector3(flicker, 1.0, flicker)
 	if _tp_light != null:
 		_tp_light.visible = blade_vis and show_body
-		_tp_light.light_energy = 1.55 * _blade_extend * flicker
+		_tp_light.light_energy = 1.10 * _blade_extend * flicker
 
 	if saber_pivot == null:
 		return

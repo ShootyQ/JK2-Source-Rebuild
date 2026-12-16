@@ -408,15 +408,15 @@ func _polish_atmosphere() -> void:
 	# Dial back SunLight energy so OpenGL 3.3 Compatibility doesn't blow out sunlit sandstone to white
 	var sun := get_node_or_null("SunLight") as DirectionalLight3D
 	if sun != null:
-		sun.light_energy = 0.92
-		sun.light_color = Color(1.0, 0.90, 0.76, 1.0)
+		sun.light_energy = 0.78
+		sun.light_color = Color(1.0, 0.88, 0.72, 1.0)
 
 	# Add a soft opposite-angle warm sandstone bounce light so shaded canyon walls are NEVER pitch black!
 	if get_node_or_null("CanyonBounceLight") == null:
 		var bounce := DirectionalLight3D.new()
 		bounce.name = "CanyonBounceLight"
-		bounce.light_color = Color(0.92, 0.72, 0.52, 1.0)
-		bounce.light_energy = 0.28
+		bounce.light_color = Color(0.92, 0.70, 0.50, 1.0)
+		bounce.light_energy = 0.18
 		bounce.shadow_enabled = false
 		bounce.rotation_degrees = Vector3(-32.0, 145.0, 0.0)
 		add_child(bounce)
@@ -426,18 +426,18 @@ func _polish_atmosphere() -> void:
 		return
 	var env := we.environment
 	env.fog_enabled = true
-	env.fog_density = 0.0010
-	env.fog_light_color = Color(0.78, 0.64, 0.50, 1.0)
+	env.fog_density = 0.0011
+	env.fog_light_color = Color(0.76, 0.60, 0.46, 1.0)
 	env.fog_sky_affect = 0.22
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.85
-	env.ambient_light_color = Color(0.50, 0.64, 0.82, 1.0)
-	env.ambient_light_energy = 0.62
-	env.tonemap_exposure = 0.92
+	env.ambient_light_sky_contribution = 0.72
+	env.ambient_light_color = Color(0.42, 0.56, 0.74, 1.0)
+	env.ambient_light_energy = 0.34
+	env.tonemap_exposure = 0.82
 	env.glow_enabled = true
-	env.glow_hdr_threshold = 1.35
-	env.glow_intensity = 0.65
-	env.glow_bloom = 0.16
+	env.glow_hdr_threshold = 1.45
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.12
 	var sky_shader: Shader = load("res://shaders/desert_sky.gdshader")
 	if sky_shader != null:
 		var sky_res := Sky.new()

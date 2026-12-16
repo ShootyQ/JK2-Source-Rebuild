@@ -142,8 +142,8 @@ static func build_saber(
 	light.name = "BladeLight"
 	light.position = Vector3(0.0, 0.62, 0.0)
 	light.light_color = blade_color
-	light.light_energy = 1.65
-	light.omni_range = 7.5
+	light.light_energy = 1.15
+	light.omni_range = 6.5
 	light.shadow_enabled = false
 	root.add_child(light)
 

@@ -135,7 +135,7 @@ void fragment() {
 	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 1.15, up_mask);
 
 	ALBEDO = col;
-	EMISSION = col * 0.16;
+	EMISSION = col * 0.05;
 	METALLIC = 0.0;
 	// Completely matte desert sand/gravel (zero harsh specular glare under sconce lights!)
 	SPECULAR = mix(0.05, 0.22, shore_wet);
