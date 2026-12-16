@@ -33,20 +33,22 @@ const CHARACTER_PROFILES := {
 	},
 }
 
-# JK: DF2-inspired fast, snappy movement + Force Jump, Force Speed, 3D Swimming & OG Audio!
+# Authentic 1997 JK: DF2 physics tuned to 1:1 Canyon Oasis scale (1 JKU = 10m):
+# - Fast athletic run (11.2 m/s), crisp non-floaty gravity (32 m/s^2)
+# - Normal Jump clears ~2.2m ledges; Force Jump (Shift+Space) clears full 10m Canyon Oasis tiers!
 @export var character_id: String = "bear"
-@export var base_speed: float = 8.5
-@export var force_speed_multiplier: float = 1.75
-@export var ground_accel: float = 14.0
-@export var air_accel: float = 5.0
-@export var jump_velocity: float = 6.2
-@export var force_jump_velocity: float = 11.5
-@export var gravity: float = 18.0
+@export var base_speed: float = 11.2
+@export var force_speed_multiplier: float = 1.65
+@export var ground_accel: float = 18.0
+@export var air_accel: float = 7.5
+@export var jump_velocity: float = 11.8
+@export var force_jump_velocity: float = 25.8
+@export var gravity: float = 32.0
 @export var mouse_sensitivity: float = 0.0022
 @export var saber_color: Color = Color(0.18, 1.0, 0.36)
 
-@export var swim_speed: float = 6.5
-@export var swim_accel: float = 8.0
+@export var swim_speed: float = 8.2
+@export var swim_accel: float = 9.0
 @export var water_drag: float = 3.2
 
 @export var max_mana: float = 100.0
