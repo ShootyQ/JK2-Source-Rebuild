@@ -10,6 +10,8 @@ var max_shields: float = 100.0
 var mana: float = 100.0
 var max_mana: float = 100.0
 var ammo: int = 150
+var grenades: int = 5
+var is_ads: bool = false
 var weapon_label: String = "LIGHTSABER"
 var saber_active: bool = true
 var force_speed_active: bool = false
@@ -38,7 +40,9 @@ func update_stats(
 	p_in_water: bool = false,
 	p_submerged: bool = false,
 	p_ammo: int = 150,
-	p_weapon_label: String = "LIGHTSABER"
+	p_weapon_label: String = "LIGHTSABER",
+	p_grenades: int = 5,
+	p_is_ads: bool = false
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -51,6 +55,8 @@ func update_stats(
 	is_submerged = p_submerged
 	ammo = p_ammo
 	weapon_label = p_weapon_label
+	grenades = p_grenades
+	is_ads = p_is_ads
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -73,17 +79,20 @@ func _on_draw_hud() -> void:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.01, 0.14, 0.22, 0.45), false, 28.0)
 
 	# =========================================================================
-	# 1. CENTER CROSSHAIR (minimal 4-tick sci-fi reticle)
+	# 1. CENTER CROSSHAIR (tightens to a crisp precision dot when Aiming Down Sights!)
 	# =========================================================================
 	var c := vp * 0.5
-	var gap := 6.0
-	var tick := 8.0
-	var xcol := Color(0.75, 0.95, 1.0, 0.72)
-	draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.5, true)
-	draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.5, true)
-	draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.5, true)
-	draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
-	draw_layer.draw_circle(c, 1.5, cyan)
+	if is_ads:
+		draw_layer.draw_circle(c, 2.2, Color(1.0, 0.32, 0.22, 0.95))
+	else:
+		var gap := 6.0
+		var tick := 8.0
+		var xcol := Color(0.75, 0.95, 1.0, 0.72)
+		draw_layer.draw_line(c + Vector2(-gap - tick, 0), c + Vector2(-gap, 0), xcol, 1.5, true)
+		draw_layer.draw_line(c + Vector2(gap, 0), c + Vector2(gap + tick, 0), xcol, 1.5, true)
+		draw_layer.draw_line(c + Vector2(0, -gap - tick), c + Vector2(0, -gap), xcol, 1.5, true)
+		draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.5, true)
+		draw_layer.draw_circle(c, 1.5, cyan)
 
 	# =========================================================================
 	# 2. TOP CENTER BRACKET & JEDI CREST
@@ -102,7 +111,7 @@ func _on_draw_hud() -> void:
 
 	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "1: SABER  2: BRYAR  3: E-11  |  F1/V: %s  |  LMB: FIRE" % cam_tag
+	var hint := "1-3: WEAPONS  |  RMB: ADS  |  G: DETONATOR (%d)  |  F1/V: %s" % [grenades, cam_tag]
 	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
 

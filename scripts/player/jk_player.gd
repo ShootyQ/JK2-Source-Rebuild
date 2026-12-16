@@ -4,7 +4,15 @@ const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
 const BlasterVisual := preload("res://scripts/weapons/blaster_visual.gd")
 const BlasterBolt := preload("res://scripts/weapons/blaster_bolt.gd")
+const ThermalDetonator := preload("res://scripts/weapons/thermal_detonator.gd")
 const SHARED_ANIM_SOURCE_PATH := "res://assets/models/characters/carlson_model.glb"
+
+# Heavier weapons reduce movement speed (future heavy guns plug right in here!)
+const WEAPON_SPEED_MULT := {
+	1: 1.00, # Lightsaber — full agile Jedi speed
+	2: 0.94, # Bryar Pistol — light sidearm
+	3: 0.85, # Stormtrooper E-11 Rifle — heavier carbine
+}
 
 const CHARACTER_PROFILES := {
 	"bear": {
@@ -50,11 +58,13 @@ var health: float = 100.0
 var shields: float = 100.0
 var force_mana: float = 100.0
 var ammo: int = 150
+var grenades: int = 5
 # Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
 var current_weapon: int = 1
 # Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
 var is_third_person: bool = true
 var saber_active: bool = true
+var is_ads: bool = false
 
 # Swimming state (driven by Area3D water volumes calling enter_water / exit_water)
 var _water_zones: int = 0
@@ -76,14 +86,17 @@ var _tp_aura: MeshInstance3D
 var _tp_light: OmniLight3D
 var _fp_blasters: Dictionary = {} # 2 -> dict, 3 -> dict
 var _tp_blasters: Dictionary = {} # 2 -> dict, 3 -> dict
-var _fp_blaster_base: Dictionary = {} # 2 -> Transform3D, 3 -> Transform3D
+var _fp_blaster_base: Dictionary = {} # 2 -> Transform3D, 3 -> Transform3D (hip-fire)
+var _fp_blaster_ads: Dictionary = {} # 2 -> Transform3D, 3 -> Transform3D (aim down sights)
 var _blade_extend: float = 1.0
 var _current_anim: String = ""
 var _attack_timer: float = 0.0
 var _swing_combo: int = 0
 var _fire_cooldown: float = 0.0
+var _grenade_cooldown: float = 0.0
 var _recoil_kick: float = 0.0
 var _flash_timer: float = 0.0
+var _ads_blend: float = 0.0
 var _fp_saber_base_transform: Transform3D
 var _sway_offset: Vector2 = Vector2.ZERO
 var _bob_time: float = 0.0
@@ -115,6 +128,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	add_to_group("players")
 	spring_arm.add_excluded_object(get_rid())
 	_setup_audio()
 	_setup_first_person_saber()
@@ -166,7 +180,7 @@ func _setup_first_person_saber() -> void:
 
 
 func _setup_first_person_blasters() -> void:
-	# Slot 2: Bryar Pistol (sleek bottom-right FPS pistol framing)
+	# Slot 2: Bryar Pistol (hip-fire bottom-right + centered ADS sight line!)
 	var bryar := BlasterVisual.build_blaster("bryar")
 	var b_root: Node3D = bryar["root"]
 	b_root.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(2.0), deg_to_rad(2.0), 0.0)), Vector3(0.24, -0.20, -0.44))
@@ -174,8 +188,9 @@ func _setup_first_person_blasters() -> void:
 	head.add_child(b_root)
 	_fp_blasters[2] = bryar
 	_fp_blaster_base[2] = b_root.transform
+	_fp_blaster_ads[2] = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.105, -0.33))
 
-	# Slot 3: Stormtrooper E-11 Rifle (classic carbine FPS framing)
+	# Slot 3: Stormtrooper E-11 Rifle (hip-fire bottom-right + centered ADS sight line!)
 	var rifle := BlasterVisual.build_blaster("rifle")
 	var r_root: Node3D = rifle["root"]
 	r_root.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(1.5), deg_to_rad(2.5), 0.0)), Vector3(0.26, -0.22, -0.48))
@@ -183,6 +198,7 @@ func _setup_first_person_blasters() -> void:
 	head.add_child(r_root)
 	_fp_blasters[3] = rifle
 	_fp_blaster_base[3] = r_root.transform
+	_fp_blaster_ads[3] = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.118, -0.35))
 
 
 func _setup_character_model() -> void:
@@ -483,11 +499,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.relative.length_squared() > 0.25:
 			_idle_timer = 0.0
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		var sens := mouse_sensitivity * (0.58 if is_ads else 1.0)
+		rotate_y(-event.relative.x * sens)
+		head.rotate_x(-event.relative.y * sens)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-82.0), deg_to_rad(82.0))
-		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045, -0.045, 0.045)
-		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045, -0.035, 0.035)
+		var sway_mult := 0.22 if is_ads else 1.0
+		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045 * sway_mult, -0.045, 0.045)
+		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045 * sway_mult, -0.035, 0.035)
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -505,6 +523,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_camera_mode()
 
 	# 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
+	# G = Hot-button Thermal Detonator quick-throw (no need to switch weapons!)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_1:
@@ -513,6 +532,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_weapon(2)
 		elif kc == KEY_3:
 			_select_weapon(3)
+		elif kc == KEY_G and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_try_throw_grenade()
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mb := (event as InputEventMouseButton).button_index
 		if mb == MOUSE_BUTTON_WHEEL_UP:
@@ -532,7 +553,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_try_fire_blaster()
 
-	# Right-Click or Q: toggle lightsaber ignition on/off (when holding saber)
+	# Right-Click or Q: toggle lightsaber ignition on/off (when holding saber; RMB is ADS on guns!)
 	var toggle_saber := false
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1:
 		if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
@@ -608,8 +629,13 @@ func _physics_process(delta: float) -> void:
 			else:
 				velocity.y = jump_velocity
 
+		is_ads = (current_weapon > 1) and not is_third_person and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
+		if is_ads:
+			weight_mult *= 0.65
+
 		var wish_dir := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-		var target_speed := base_speed * (force_speed_multiplier if speed_boost else 1.0)
+		var target_speed := base_speed * weight_mult * (force_speed_multiplier if speed_boost else 1.0)
 		var accel := ground_accel if is_on_floor() else air_accel
 
 		velocity.x = move_toward(velocity.x, wish_dir.x * target_speed, accel * target_speed * delta * 0.25)
@@ -618,7 +644,7 @@ func _physics_process(delta: float) -> void:
 		# Synced footsteps when running on solid ground!
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
 		if is_on_floor() and horiz_speed > 1.8:
-			_step_timer -= delta * (1.45 if speed_boost else 1.0)
+			_step_timer -= delta * (1.45 if speed_boost else 1.0) * weight_mult
 			if _step_timer <= 0.0:
 				_step_timer = 0.34
 				var step_wav := JKAudio.load_wav("step_rock.wav", false)
@@ -636,8 +662,9 @@ func _physics_process(delta: float) -> void:
 		elif not is_submerged and _underwater_player.playing:
 			_underwater_player.stop()
 
-	var target_fov := 96.0 if speed_boost else (78.0 if is_submerged else 84.0)
-	camera.fov = lerpf(camera.fov, target_fov, delta * 8.0)
+	var ads_fov := 56.0 if current_weapon == 3 else 64.0
+	var target_fov := ads_fov if is_ads else (96.0 if speed_boost else (78.0 if is_submerged else 84.0))
+	camera.fov = lerpf(camera.fov, target_fov, delta * 10.0)
 
 	move_and_slide()
 	_update_third_person_idle_orbit(delta, input_dir)
@@ -704,9 +731,12 @@ func _update_character_animation(delta: float, speed_boost: bool) -> void:
 
 
 func _update_fp_saber_swing(delta: float) -> void:
-	# 0. Blaster fire cooldown, full-auto E-11 hold-to-fire, recoil & muzzle flash decay
+	# 0. Blaster fire cooldown, grenade cooldown, ADS blend, full-auto E-11, recoil & muzzle flash decay
 	if _fire_cooldown > 0.0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	if _grenade_cooldown > 0.0:
+		_grenade_cooldown = maxf(0.0, _grenade_cooldown - delta)
+	_ads_blend = move_toward(_ads_blend, 1.0 if is_ads else 0.0, delta * 9.5)
 	_recoil_kick = move_toward(_recoil_kick, 0.0, delta * 7.5)
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
@@ -749,25 +779,26 @@ func _update_fp_saber_swing(delta: float) -> void:
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	var bob_offset := Vector3.ZERO
 	var sway_rot := Vector3.ZERO
+	var ads_damp := lerpf(1.0, 0.18, _ads_blend)
 
 	if is_on_floor() and horiz_speed > 0.6 and not is_in_water:
 		var bob_freq := clampf(horiz_speed * 1.15, 6.0, 15.0)
 		_bob_time += delta * bob_freq
-		var bob_amp := clampf(horiz_speed / 12.0, 0.25, 1.0)
+		var bob_amp := clampf(horiz_speed / 12.0, 0.25, 1.0) * ads_damp
 		bob_offset.x = cos(_bob_time * 0.5) * 0.014 * bob_amp
 		bob_offset.y = absf(sin(_bob_time * 0.5)) * -0.018 * bob_amp
 		sway_rot.z = cos(_bob_time * 0.5) * deg_to_rad(1.8) * bob_amp
 	else:
 		_bob_time += delta * 1.8
-		bob_offset.y = sin(_bob_time) * 0.0045
-		bob_offset.x = cos(_bob_time * 0.5) * 0.003
+		bob_offset.y = sin(_bob_time) * 0.0045 * ads_damp
+		bob_offset.x = cos(_bob_time * 0.5) * 0.003 * ads_damp
 
 	var local_vel := transform.basis.inverse() * velocity
-	sway_rot.z += clampf(-local_vel.x * 0.008, -0.07, 0.07)
+	sway_rot.z += clampf(-local_vel.x * 0.008, -0.07, 0.07) * ads_damp
 	sway_rot.y += _sway_offset.x * 1.8
 	sway_rot.x += _sway_offset.y * 1.5
 
-	# Animate active 1st-person weapon (Saber vs. Bryar/E-11 Blaster with recoil kickback!)
+	# Animate active 1st-person weapon (Saber vs. Hip-Fire / ADS Bryar & E-11 Blaster!)
 	if current_weapon == 1 and saber_pivot != null:
 		var rest := _fp_saber_base_transform
 		rest.origin += Vector3(_sway_offset.x + bob_offset.x, _sway_offset.y + bob_offset.y, 0.0)
@@ -788,21 +819,25 @@ func _update_fp_saber_swing(delta: float) -> void:
 			saber_pivot.transform = saber_pivot.transform.interpolate_with(rest, clampf(delta * 14.0, 0.0, 1.0))
 	elif _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 		var b_root: Node3D = _fp_blasters[current_weapon]["root"]
-		var base_xf: Transform3D = _fp_blaster_base[current_weapon]
+		var hip_xf: Transform3D = _fp_blaster_base[current_weapon]
+		var ads_xf: Transform3D = _fp_blaster_ads.get(current_weapon, hip_xf)
+		var base_xf := hip_xf.interpolate_with(ads_xf, _ads_blend)
 		var target_xf := base_xf
+		var rec_scale := lerpf(1.0, 0.52, _ads_blend)
 		target_xf.origin += Vector3(
 			_sway_offset.x * 0.7 + bob_offset.x,
-			_sway_offset.y * 0.7 + bob_offset.y + _recoil_kick * 0.012,
-			_recoil_kick * 0.065
+			_sway_offset.y * 0.7 + bob_offset.y + _recoil_kick * 0.010 * rec_scale,
+			_recoil_kick * 0.060 * rec_scale
 		)
-		var kick_rot := Vector3(deg_to_rad(_recoil_kick * 9.5), 0.0, 0.0)
+		var kick_rot := Vector3(deg_to_rad(_recoil_kick * 8.5 * rec_scale), 0.0, 0.0)
 		target_xf.basis = target_xf.basis * Basis.from_euler(sway_rot + kick_rot)
-		b_root.transform = b_root.transform.interpolate_with(target_xf, clampf(delta * 18.0, 0.0, 1.0))
+		b_root.transform = b_root.transform.interpolate_with(target_xf, clampf(delta * 20.0, 0.0, 1.0))
 
 
 func _select_weapon(slot: int) -> void:
 	if slot < 1 or slot > 3 or slot == current_weapon:
 		return
+	is_ads = false
 	# Classic Jedi Outcast / Academy feel: Saber -> 3rd-person, Guns -> 1st-person!
 	is_third_person = (slot == 1)
 	_sync_weapon.rpc(slot)
@@ -813,6 +848,28 @@ func _sync_weapon(slot: int) -> void:
 	current_weapon = clampi(slot, 1, 3)
 	_apply_camera_mode()
 	_apply_saber_state(false)
+
+
+func _try_throw_grenade() -> void:
+	if _grenade_cooldown > 0.0 or grenades <= 0:
+		return
+	grenades -= 1
+	_grenade_cooldown = 0.75
+	_idle_timer = 0.0
+
+	var cam_fwd := -camera.global_transform.basis.z
+	var start_pos := camera.global_position + cam_fwd * 0.65 + Vector3(0.0, -0.1, 0.0)
+	var throw_vel := cam_fwd * 17.5 + Vector3(0.0, 4.4, 0.0) + velocity * 0.35
+	_sync_throw_grenade.rpc(start_pos, throw_vel)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3) -> void:
+	var det := ThermalDetonator.new()
+	get_tree().current_scene.add_child(det)
+	det.setup(start_pos, throw_vel, get_rid())
+	if is_multiplayer_authority():
+		_play_sfx("saber_swing.wav", -7.0, 1.45)
 
 
 func _try_fire_blaster() -> void:
@@ -846,9 +903,10 @@ func _try_fire_blaster() -> void:
 		muzzle_pos = (dict["muzzle"] as Node3D).global_position
 
 	var dir := (aim_target - muzzle_pos).normalized()
-	if is_rifle:
-		# Subtle authentic Stormtrooper E-11 spread
-		dir = (dir + Vector3(randf_range(-0.016, 0.016), randf_range(-0.016, 0.016), randf_range(-0.016, 0.016))).normalized()
+	# Hip-fire has slight spread; Aim Down Sights (RMB) tightens to laser precision!
+	var spread := (0.0025 if is_ads else 0.022) if is_rifle else (0.001 if is_ads else 0.008)
+	if spread > 0.0:
+		dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
 
 	var bolt_col := Color(1.0, 0.14, 0.08) if is_rifle else Color(1.0, 0.28, 0.10)
 	var dmg := 16.0 if is_rifle else 24.0
@@ -980,6 +1038,6 @@ func _update_hud(speed_boost: bool) -> void:
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
-			"", is_in_water, is_submerged, ammo, weapon_label
+			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads
 		)
 

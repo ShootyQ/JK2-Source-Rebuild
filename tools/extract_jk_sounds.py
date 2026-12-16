@@ -19,12 +19,13 @@ AUDIO_OUT = REPO_ROOT / "assets" / "audio" / "jk"
 
 # Canonical output filename -> ordered list of substring patterns to match inside JK GOBs
 SOUND_MAP: dict[str, list[str]] = {
-    "saber_on.wav":     ["lghtsbron", "saber_on", "ltsbron", "sbron"],
-    "saber_off.wav":    ["lghtsbroff", "saber_off", "ltsbroff", "sbroff"],
-    "saber_hum.wav":    ["lghtsbrhum", "saberhum", "ltsbrhum", "humloop"],
-    "saber_swing.wav":  ["lghtsbrswg", "ltsbrswg", "saberswg", "swg01", "swing1"],
+    "saber_on.wav":     ["lghtsbron", "ltsaberon", "lt_saber_on", "ltson", "saber_on", "saberon", "ltsbron", "sbron"],
+    "saber_off.wav":    ["lghtsbroff", "ltsaberoff", "lt_saber_off", "ltsoff", "saber_off", "saberoff", "ltsbroff", "sbroff"],
+    "saber_hum.wav":    ["lghtsbrhum", "ltsaberlp", "ltsaberhum", "saberhum", "saberlp", "ltsbrhum", "ltshum", "hum01"],
+    "saber_swing.wav":  ["lghtsbrswg", "ltsabersw", "ltsbrswg", "sabersw", "swng01", "swing01", "swg01", "swing1"],
     "bryar_fire.wav":   ["pistol-1", "bryar", "pistolfir", "pistol1", "blaster1"],
     "rifle_fire.wav":   ["stfire", "strifle", "rifle-1", "rifle", "strfl", "stlaser", "st_fire", "laser1", "blaster"],
+    "explosion.wav":    ["thermdet", "explod", "exp01", "exp1", "deton", "boom"],
     "step_rock.wav":    ["footstep", "runstone", "stepstone", "walkstone", "dirtstep", "f_stone", "step01"],
     "step_metal.wav":   ["runmetal", "stepmetal", "walkmetal", "f_metal", "metalstep"],
     "force_jump.wav":   ["forcejump", "fjump", "jump01", "jump1"],

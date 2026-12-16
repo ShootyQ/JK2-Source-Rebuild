@@ -14,7 +14,10 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 
 	var path := "res://assets/audio/jk/%s" % filename
 	if not FileAccess.file_exists(path):
-		return null
+		var synth := _synth_fallback(filename, loop)
+		if synth != null:
+			_cache[key] = synth
+		return synth
 
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -70,4 +73,86 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 		wav.loop_end = wav.data.size() / bytes_per_frame
 
 	_cache[key] = wav
+	return wav
+
+
+static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
+	# Pure-GDScript Star Wars synthesizer fallback so lightsaber & explosion sounds ALWAYS work
+	# even if an OG .WAV wasn't matched/extracted yet!
+	if filename not in ["saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav", "explosion.wav"]:
+		return null
+
+	var sr: int = 22050
+	var dur: float = 0.55
+	if filename == "saber_hum.wav":
+		dur = 1.0 # exact integer cycles of 82Hz / 164Hz for clickless loop
+	elif filename == "saber_on.wav":
+		dur = 0.65
+	elif filename == "saber_off.wav":
+		dur = 0.48
+	elif filename == "saber_swing.wav":
+		dur = 0.36
+	elif filename == "explosion.wav":
+		dur = 0.95
+
+	var n: int = int(sr * dur)
+	var buf := PackedByteArray()
+	buf.resize(n * 2)
+	var phase1: float = 0.0
+	var phase2: float = 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+
+	for i in range(n):
+		var t: float = float(i) / float(sr)
+		var u: float = float(i) / float(max(1, n - 1))
+		var s: float = 0.0
+
+		if filename == "saber_hum.wav":
+			# Classic twin-oscillator Jedi lightsaber idle hum (82 Hz + 164 Hz + subtle 4 Hz pulse)
+			var pulse := 0.86 + 0.14 * sin(TAU * 4.0 * t)
+			s = (sin(TAU * 82.0 * t) * 0.42 + sin(TAU * 164.0 * t) * 0.24 + sin(TAU * 246.0 * t) * 0.10) * pulse * 0.45
+		elif filename == "saber_on.wav":
+			# Iconic snap-hiss ignition: crisp plasma crackle + rising twin-harmonic hum!
+			var env := clampf(u * 12.0, 0.0, 1.0) * (1.0 - maxf(0.0, (u - 0.65) / 0.35))
+			var freq := lerpf(58.0, 92.0, pow(u, 0.45))
+			phase1 += TAU * freq / float(sr)
+			phase2 += TAU * (freq * 2.02) / float(sr)
+			var hiss := rng.randf_range(-1.0, 1.0) * exp(-t * 9.5) * 0.65
+			s = ((sin(phase1) * 0.55 + sin(phase2) * 0.32) * env + hiss) * 0.65
+		elif filename == "saber_off.wav":
+			# Smooth falling lightsaber power-down retract
+			var env := (1.0 - u) * (1.0 - u * 0.3)
+			var freq := lerpf(92.0, 38.0, u)
+			phase1 += TAU * freq / float(sr)
+			phase2 += TAU * (freq * 1.98) / float(sr)
+			s = (sin(phase1) * 0.55 + sin(phase2) * 0.28) * env * 0.6
+		elif filename == "saber_swing.wav":
+			# Classic Doppler "vwoom!" lightsaber slash swoosh
+			var bell := sin(u * PI)
+			var freq := 84.0 + 78.0 * pow(bell, 1.4)
+			phase1 += TAU * freq / float(sr)
+			phase2 += TAU * (freq * 2.03) / float(sr)
+			var air := rng.randf_range(-1.0, 1.0) * bell * 0.16
+			s = ((sin(phase1) * 0.55 + sin(phase2) * 0.35) * bell + air) * 0.72
+		elif filename == "explosion.wav":
+			# Deep Thermal Detonator seismic boom + high-energy plasma crackle
+			var boom_env := exp(-t * 3.8)
+			var sub_freq := lerpf(95.0, 26.0, pow(u, 0.6))
+			phase1 += TAU * sub_freq / float(sr)
+			var crack := rng.randf_range(-1.0, 1.0) * exp(-t * 6.5) * 0.75
+			s = (sin(phase1) * 0.75 * boom_env + crack) * 0.85
+
+		var sample_i16 := int(clampf(s, -0.98, 0.98) * 32767.0)
+		buf.encode_s16(i * 2, sample_i16)
+
+	var wav := AudioStreamWAV.new()
+	wav.mix_rate = sr
+	wav.stereo = false
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.data = buf
+	if loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = n
 	return wav
