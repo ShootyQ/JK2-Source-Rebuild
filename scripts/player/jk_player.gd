@@ -10,12 +10,16 @@ const CHARACTER_PROFILES := {
 		"model": "res://assets/models/characters/bearm000.glb",
 		"fp_arms": "res://assets/models/characters/bearm000_fp_arms.glb",
 		"palm_bind": Vector3(-0.795, 1.450, 0.053),
+		"saber_hilt": "res://assets/models/weapons/bearm000_saber.glb",
+		"saber_color": Color(0.68, 0.20, 1.0),
 	},
 	"carlson": {
 		"label": "Carlson",
 		"model": "res://assets/models/characters/carlson_model.glb",
 		"fp_arms": "res://assets/models/characters/carlson_fp_arms.glb",
 		"palm_bind": Vector3(-0.795, 1.505, -0.055),
+		"saber_hilt": "res://assets/models/weapons/shootyq_saber.glb",
+		"saber_color": Color(0.18, 1.0, 0.36),
 	},
 }
 
@@ -133,11 +137,13 @@ func _setup_first_person_saber() -> void:
 	_fp_saber_base_transform = saber_pivot.transform
 
 	var prof := _get_character_profile()
+	saber_color = prof["saber_color"] as Color
 	var parts := LightsaberVisual.build_saber(
 		saber_color,
 		true,
 		String(prof["fp_arms"]),
-		prof["palm_bind"] as Vector3
+		prof["palm_bind"] as Vector3,
+		String(prof["saber_hilt"])
 	)
 	var assembly: Node3D = parts["root"]
 	saber_pivot.add_child(assembly)
@@ -292,7 +298,14 @@ func _attach_third_person_saber() -> void:
 	_tp_saber_root.rotation_degrees = Vector3(-75.0, 0.0, -18.0)
 	attach.add_child(_tp_saber_root)
 
-	var parts := LightsaberVisual.build_saber(saber_color)
+	var prof := _get_character_profile()
+	var parts := LightsaberVisual.build_saber(
+		prof["saber_color"] as Color,
+		false,
+		"",
+		Vector3.ZERO,
+		String(prof["saber_hilt"])
+	)
 	var assembly: Node3D = parts["root"]
 	_tp_saber_root.add_child(assembly)
 	_tp_blade_pivot = parts["blade_pivot"]

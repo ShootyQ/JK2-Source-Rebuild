@@ -8,15 +8,16 @@ static func build_saber(
 	blade_color: Color = Color(0.18, 1.0, 0.36),
 	include_fp_hand: bool = false,
 	fp_arms_path: String = DEFAULT_FP_ARMS_PATH,
-	palm_bind_pos: Vector3 = Vector3(-0.795, 1.450, 0.053)
+	palm_bind_pos: Vector3 = Vector3(-0.795, 1.450, 0.053),
+	hilt_path: String = SABER_HILT_PATH
 ) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "LightsaberAssembly"
 
 	# 1. Custom Meshy lightsaber hilt (falls back to metallic cylinder if missing)
 	var hilt_loaded := false
-	if ResourceLoader.exists(SABER_HILT_PATH):
-		var packed := load(SABER_HILT_PATH) as PackedScene
+	if ResourceLoader.exists(hilt_path):
+		var packed := load(hilt_path) as PackedScene
 		if packed != null:
 			var hilt_node := packed.instantiate()
 			hilt_node.name = "CustomHilt"
@@ -124,7 +125,12 @@ static func build_saber(
 	flare_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flare_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	flare_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	flare_mat.albedo_color = Color(0.85, 1.0, 0.90, 0.72)
+	flare_mat.albedo_color = Color(
+		lerpf(blade_color.r, 1.0, 0.65),
+		lerpf(blade_color.g, 1.0, 0.65),
+		lerpf(blade_color.b, 1.0, 0.65),
+		0.76
+	)
 	flare.mesh = flare_mesh
 	flare.material_override = flare_mat
 	flare.position = Vector3(0.0, 0.015, 0.0)
