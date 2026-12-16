@@ -462,6 +462,7 @@ func exit_water() -> void:
 
 func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
 	var p := CPUParticles3D.new()
+	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.92
 	p.amount = int(18 * intensity)

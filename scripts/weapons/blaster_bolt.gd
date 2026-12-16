@@ -159,6 +159,7 @@ func _spawn_solid_impact(pos: Vector3, normal: Vector3, place_scorch: bool) -> v
 
 	# 3. Velocity-aligned elongated glowing plasma spark streaks (no round marbles!)
 	var sparks := CPUParticles3D.new()
+	sparks.emitting = false
 	sparks.one_shot = true
 	sparks.explosiveness = 0.96
 	sparks.amount = 24
@@ -278,6 +279,7 @@ func _spawn_water_impact(pos: Vector3) -> void:
 
 	# 2a. Velocity-aligned glistening water-droplet streaks arcing up & splashing down (no marbles!)
 	var splash := CPUParticles3D.new()
+	splash.emitting = false
 	splash.one_shot = true
 	splash.explosiveness = 0.92
 	splash.amount = 28
@@ -368,6 +370,7 @@ func _make_soft_puff_particles(
 	col_end: Color
 ) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
+	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.68
 	p.amount = count

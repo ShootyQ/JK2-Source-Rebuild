@@ -207,6 +207,7 @@ func _detonate() -> void:
 
 	# 4. Fiery flying spark streaks
 	var sparks := CPUParticles3D.new()
+	sparks.emitting = false
 	sparks.one_shot = true
 	sparks.explosiveness = 0.96
 	sparks.amount = 42
@@ -239,6 +240,7 @@ func _detonate() -> void:
 
 	# 5. Billowing wispy explosion smoke cloud
 	var smoke := CPUParticles3D.new()
+	smoke.emitting = false
 	smoke.one_shot = true
 	smoke.explosiveness = 0.82
 	smoke.amount = 18
