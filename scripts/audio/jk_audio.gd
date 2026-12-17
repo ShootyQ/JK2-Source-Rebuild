@@ -7,18 +7,57 @@ class_name JKAudioLoader
 static var _cache: Dictionary = {}
 
 
+const ROOT := "res://assets/audio/jk/"
+const ORIGINALS := {
+	"td_arm.wav": "thermclick01.wav", "td_beep.wav": "thermclick02.wav",
+	"td_throw.wav": "thermalthrow01.wav", "td_bounce.wav": "thermal1.wav",
+	"explosion.wav": "expl_06.wav", "force_throw.wav": "forcethrow01.wav",
+	"rifle_fire.wav": "trprsht1.wav", "bryar_fire.wav": "pistol-1.wav",
+	"weapon_swap.wav": "putweaponaway01.wav",
+	"saber_on.wav": "ltsaberon01.wav", "saber_off.wav": "ltsaberoff01.wav",
+	"saber_hum.wav": "ltsaberlp01.wav", "saber_swing.wav": "ltsaberswing01.wav",
+}
+static var _library := {}
+static var _indexed := false
+
+
+static func _index_library() -> void:
+	if _indexed:
+		return
+	_indexed = true
+	var path := ROOT + "library/catalog.json"
+	if not FileAccess.file_exists(path):
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary or not data.get("files") is Array:
+		return
+	for row in data.files:
+		if not row is Dictionary:
+			continue
+		var name := str(row.get("source", "")).get_file().to_lower()
+		var file := str(row.get("file", ""))
+		if name.ends_with(".wav") and file.is_valid_filename() and file.ends_with(".wav") and not _library.has(name):
+			_library[name] = ROOT + "library/" + file
+
+
 static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
-	var key := "%s|%s" % [filename, str(loop)]
+	var key := "%s|%s" % [filename, loop]
 	if _cache.has(key):
 		return _cache[key]
+	_index_library()
+	var source: String = ORIGINALS.get(filename, filename)
+	var wav: AudioStreamWAV
+	if _library.has(source):
+		wav = _decode(_library[source], loop)
+	if wav == null and FileAccess.file_exists(ROOT + filename):
+		wav = _decode(ROOT + filename, loop)
+	if wav == null:
+		wav = _synth_fallback(filename, loop)
+	_cache[key] = wav
+	return wav
 
-	var path := "res://assets/audio/jk/%s" % filename
-	if not FileAccess.file_exists(path):
-		var synth := _synth_fallback(filename, loop)
-		if synth != null:
-			_cache[key] = synth
-		return synth
 
+static func _decode(path: String, loop: bool) -> AudioStreamWAV:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return null
@@ -41,6 +80,8 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 		if pos + chunk_sz > bytes.size():
 			chunk_sz = bytes.size() - pos
 		if chunk_id == "fmt " and chunk_sz >= 16:
+			if bytes.decode_u16(pos) != 1:
+				return null
 			channels = bytes.decode_u16(pos + 2)
 			sample_rate = bytes.decode_u32(pos + 4)
 			bits_per_sample = bytes.decode_u16(pos + 14)
@@ -48,7 +89,7 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 			pcm_data = bytes.slice(pos, pos + chunk_sz)
 		pos += chunk_sz + (chunk_sz % 2)
 
-	if pcm_data.is_empty():
+	if pcm_data.is_empty() or channels not in [1, 2] or bits_per_sample not in [8, 16] or sample_rate <= 0:
 		return null
 
 	var wav := AudioStreamWAV.new()
@@ -95,7 +136,6 @@ static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
 		wav.loop_begin = 0
 		wav.loop_end = wav.data.size() / bytes_per_frame
 
-	_cache[key] = wav
 	return wav
 
 

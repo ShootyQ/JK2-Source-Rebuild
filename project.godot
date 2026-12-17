@@ -56,6 +56,10 @@ primary_attack={
 
 driver/output_latency=30
 
+[physics]
+
+jolt_physics_3d/queries/enable_ray_cast_face_index=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

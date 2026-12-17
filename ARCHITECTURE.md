@@ -68,3 +68,5 @@ default_bus_layout.tres routes Music and SFX through Master. scripts/main.gd fad
 tools/oasis_stations.py reads m10 THINGS and sector vertices into a local, ignored assets/models/maps/m10_pickups.json. The m10 converter and the sound extractor with --oasis both generate this file. The host replaces generated placements per recognized supply type. Rack entries share the layout RPC but never consume pickup IDs. Rotation and reappearance affect visual children only.
 
 tools/extract_jk_sounds.py keeps runtime aliases under assets/audio/jk and stores archive variants and a JSON catalog in its library subdirectory. Godot skips importing the library. Both directories are local to the player.
+
+JKAudioLoader indexes the local 8B catalog once, tries exact samples before flat aliases and synthesized fallbacks, and caches by sound name and loop mode. scripts/audio/movement_audio.gd maps ground ray face indices to converted mesh material names. Jolt face indices are enabled for that lookup. Saber contacts reuse server hit confirmation and do not affect damage.

@@ -118,6 +118,7 @@ func _physics_process(delta: float) -> void:
 			if collider != null and collider.has_method("take_damage"):
 				var force := (collider as Node).get_node_or_null("ForceSystem")
 				if force != null and force.deflects_blaster():
+					_impact_sound("ricochet03.wav" if weapon_name == "E-11 Rifle" else "ricochet01.wav", hit_pos, -6.0)
 					_deflected = true
 					_life = 0.09
 					velocity = velocity.bounce(hit_normal)
@@ -142,6 +143,7 @@ func _spawn_solid_impact(pos: Vector3, normal: Vector3, place_scorch: bool) -> v
 
 	# 1. Animated cooling Star Wars blaster scorch crater on walls & floors!
 	if place_scorch:
+		_impact_sound("shothit02.wav", pos, -8.0)
 		_spawn_scorch_mark(root, pos + normal * 0.014, normal)
 
 	# 2. Star Wars plasma starburst explosion billboard + brief dynamic OmniLight3D
@@ -352,13 +354,20 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	root.get_tree().create_timer(1.6).timeout.connect(steam.queue_free)
 
 	# 4. Crisp 3D spatial water splash sound (if OG sounds are extracted)
-	var wav := JKAudio.load_wav("water_splash.wav", false)
+	_impact_sound("water_splash.wav", pos, -6.0, randf_range(1.18, 1.38))
+
+
+func _impact_sound(sound: String, pos: Vector3, gain: float, pitch := 1.0) -> void:
+	var root := get_tree().current_scene
+	if not root:
+		return
+	var wav := JKAudio.load_wav(sound)
 	if wav != null:
 		var sfx := AudioStreamPlayer3D.new()
 		sfx.bus = &"SFX"
 		sfx.stream = wav
-		sfx.volume_db = -6.0
-		sfx.pitch_scale = randf_range(1.18, 1.38)
+		sfx.volume_db = gain
+		sfx.pitch_scale = pitch
 		sfx.max_distance = 32.0
 		root.add_child(sfx)
 		sfx.global_position = pos

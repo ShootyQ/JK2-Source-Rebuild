@@ -710,7 +710,7 @@ func _feedback(pid: String) -> void:
 		"deadly_sight": player.call("_play_sfx", "saber_on.wav", -2.0, 0.62)
 		"pull": player.call("_play_sfx", "force_jump.wav", -4.0, 1.28)
 		"blinding": player.call("_play_sfx", "force_speed.wav", -3.0, 1.65)
-		"throw": player.call("_play_sfx", "td_throw.wav", -3.0, 0.85)
+		"throw": player.call("_play_sfx", "force_throw.wav", -3.0, 1.0)
 		"grip": player.call("_play_sfx", "saber_off.wav", -4.0, 0.72)
 		"destruction": player.call("_play_sfx", "explosion.wav", -4.0, 1.35)
 		"lightning": player.call("_play_sfx", "saber_swing.wav", -5.0, randf_range(1.65, 1.95))

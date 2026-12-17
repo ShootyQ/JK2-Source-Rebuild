@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const WaterFX := preload("res://scripts/water_fx.gd")
+const MovementAudio := preload("res://scripts/audio/movement_audio.gd")
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
 const BlasterVisual := preload("res://scripts/weapons/blaster_visual.gd")
@@ -148,6 +149,11 @@ var _step_player: AudioStreamPlayer
 var _land_player: AudioStreamPlayer
 var _saber_hum_player: AudioStreamPlayer
 var _underwater_player: AudioStreamPlayer
+var _foot := 0
+var _stroke_timer := 0.0
+var _last_swing := 0
+var _check_wall := false
+var _contact_player: AudioStreamPlayer
 var _step_timer: float = 0.0
 
 @onready var body_mesh: MeshInstance3D = $BodyMesh
@@ -504,6 +510,24 @@ func _play_anim(anim_name: String, speed: float = 1.0, blend: float = 0.16, forc
 
 
 func _setup_audio() -> void:
+	_contact_player = AudioStreamPlayer.new()
+	_contact_player.bus = &"SFX"
+	_contact_player.volume_db = -5.0
+	add_child(_contact_player)
+	if is_multiplayer_authority():
+		# Decode the short combat and movement cues while loading the arena.
+		for pair in MovementAudio.STEPS.values():
+			for sound in pair:
+				JKAudio.load_wav(sound)
+		for sound in MovementAudio.JUMPS.values() + MovementAudio.LANDINGS.values() + JKAudio.ORIGINALS.keys():
+			if sound != "saber_hum.wav":
+				JKAudio.load_wav(sound)
+		for i in range(1, 9):
+			JKAudio.load_wav("ltsaberswing%02d.wav" % i)
+		for sound in ["ltsaberbodyhit01.wav", "shothit02.wav", "ricochet01.wav", "ricochet03.wav", "trprsht2.wav", "trprout.wav", "pistout1.wav", "land_hard.wav"]:
+			JKAudio.load_wav(sound)
+		for i in [1, 2, 5, 6, 7]:
+			JKAudio.load_wav("ltsaberhit%02d.wav" % i)
 	_sfx_player = AudioStreamPlayer.new()
 	_sfx_player.bus = &"SFX"
 	_sfx_player.volume_db = -3.0
@@ -558,6 +582,30 @@ func _play_land_sfx(wav_name: String, vol_db: float = -2.5, pitch: float = 1.0) 
 	_land_player.volume_db = vol_db
 	_land_player.pitch_scale = pitch
 	_land_player.play()
+
+
+func _ground_sound() -> String:
+	return MovementAudio.floor_kind(self, is_instance_valid(_surface_area))
+
+
+func _stride(kind: String, running: bool) -> void:
+	var pair: Array = MovementAudio.STEPS[kind]
+	var index := _foot + (2 if running and kind != "swim" else 0)
+	_foot = 1 - _foot
+	var sound := JKAudio.load_wav(pair[index])
+	if sound == null and kind != "swim":
+		sound = JKAudio.load_wav("step_rock.wav")
+	if sound:
+		_step_player.stream = sound
+		_step_player.pitch_scale = randf_range(0.97, 1.03)
+		_step_player.play()
+
+
+func _blade_contact(sound: String) -> void:
+	var clip := JKAudio.load_wav(sound)
+	if clip and _contact_player:
+		_contact_player.stream = clip
+		_contact_player.play()
 
 
 func enter_water(area: Area3D) -> void:
@@ -634,6 +682,7 @@ func _surface_wave(delta: float, impact: float) -> void:
 
 func _refresh_swimming(delta := 0.0) -> void:
 	if _water_areas.is_empty() and not is_in_water:
+		_surface_area = null
 		_last_wave_pos = Vector3.INF
 		return
 	var previous := _water_surface_y
@@ -800,6 +849,14 @@ func _physics_process(delta: float) -> void:
 		_update_hud(false)
 		return
 
+	if _check_wall and _attack_timer <= 0.36:
+		_check_wall = false
+		if saber_active and current_weapon == 1 and _attack_timer > 0.0:
+			var start := global_position + Vector3.UP * 1.15
+			var ray := PhysicsRayQueryParameters3D.create(start, start - global_basis.z * 1.9, collision_mask, [get_rid()])
+			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+			if hit.get("collider") is StaticBody3D:
+				_blade_contact("ltsaberhit%02d.wav" % randi_range(5, 7))
 	var running := Input.is_action_pressed("run")
 	var speed_boost: bool = (_force != null and _force.is_speed_active())
 	var speed_mult: float = (_force.get_speed_multiplier() if _force != null else 1.0)
@@ -826,6 +883,13 @@ func _physics_process(delta: float) -> void:
 		if swim_dir.length_squared() > 0.001:
 			swim_dir = swim_dir.normalized()
 
+		if swim_dir.length_squared() > 0.01:
+			_stroke_timer -= delta
+			if _stroke_timer <= 0.0:
+				_stride("swim", false)
+				_stroke_timer = 0.58
+		else:
+			_stroke_timer = 0.12
 		var target_swim := swim_speed * speed_mult
 		velocity = velocity.lerp(swim_dir * target_swim, clampf(swim_accel * delta, 0.0, 1.0))
 
@@ -846,6 +910,7 @@ func _physics_process(delta: float) -> void:
 
 		if Input.is_action_just_pressed("jump") and is_on_floor() and not _force.charging_jump() and not _force.is_gripped():
 			velocity.y = jump_velocity
+			_play_land_sfx(MovementAudio.JUMPS[_ground_sound()], -5.0)
 
 		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_action_pressed("aim_ads") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
@@ -863,19 +928,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = move_toward(velocity.x, wish_dir.x * target_speed, accel * target_speed * delta * 0.25)
 			velocity.z = move_toward(velocity.z, wish_dir.z * target_speed, accel * target_speed * delta * 0.25)
 
-		# Synced footsteps when running on solid ground!
-		var horiz_speed := Vector2(velocity.x, velocity.z).length()
-		if is_on_floor() and horiz_speed > 1.8:
-			_step_timer -= delta * horiz_speed / base_speed
-			if _step_timer <= 0.0:
-				_step_timer = 0.34
-				var step_wav := JKAudio.load_wav("step_rock.wav", false)
-				if step_wav != null and _step_player != null:
-					_step_player.stream = step_wav
-					_step_player.pitch_scale = randf_range(0.90, 1.12)
-					_step_player.play()
-		else:
-			_step_timer = 0.08
+		_stroke_timer = 0.18
 
 	# Toggle underwater ambient loop smoothly
 	if _underwater_player != null and _underwater_player.stream != null:
@@ -898,12 +951,22 @@ func _physics_process(delta: float) -> void:
 	# Fall / landing thud sound + subtle camera weight dip on touchdown
 	if not is_in_water:
 		var on_floor_now := is_on_floor()
+		var travel := get_position_delta()
+		var speed := Vector2(travel.x, travel.z).length() / maxf(delta, 0.001)
+		if on_floor_now and _was_on_floor and speed > 1.8 and not input_dir.is_zero_approx():
+			_step_timer -= delta * minf(speed / base_speed, 1.8)
+			if _step_timer <= 0.0:
+				_step_timer = 0.34
+				_stride(_ground_sound(), running or speed_boost)
+		else:
+			_step_timer = 0.12
 		if on_floor_now and not _was_on_floor:
 			if _max_fall_speed > 17.0:
 				_play_land_sfx("land_hard.wav", -1.5, randf_range(0.92, 1.04))
 				_land_dip = clampf(_max_fall_speed * 0.008, 0.10, 0.22)
 			elif _max_fall_speed > 5.5:
-				_play_land_sfx("land_soft.wav", -4.5, randf_range(0.92, 1.08))
+				var landing: String = MovementAudio.LANDINGS[_ground_sound()]
+				_play_land_sfx(landing if JKAudio.load_wav(landing) else "land_soft.wav", -4.5, randf_range(0.95, 1.05))
 				_land_dip = clampf(_max_fall_speed * 0.004, 0.03, 0.08)
 			_max_fall_speed = 0.0
 		elif not on_floor_now:
@@ -1010,7 +1073,8 @@ func _update_fp_saber_swing(delta: float) -> void:
 				else:
 					if _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 						(_fp_blasters[current_weapon]["root"] as Node3D).transform = _apply_swap_offset(_fp_blaster_base[current_weapon], 1.0)
-					_play_sfx("weapon_swap.wav", -4.5, 1.08)
+					var draw := "trprout.wav" if current_weapon == 3 else "pistout1.wav"
+					_play_sfx(draw if JKAudio.load_wav(draw) else "weapon_swap.wav", -4.5)
 				_swap_state = 2
 		elif _swap_state == 2:
 			_swap_progress = move_toward(_swap_progress, 0.0, delta * 5.4)
@@ -1450,8 +1514,9 @@ func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dm
 
 	if is_multiplayer_authority():
 		if weapon_slot == 3:
-			if JKAudio.load_wav("rifle_fire.wav", false) != null:
-				_play_sfx("rifle_fire.wav", -3.5, randf_range(0.95, 1.06))
+			var rifle := "trprsht2.wav" if JKAudio.load_wav("trprsht2.wav") and randi() % 2 == 1 else "rifle_fire.wav"
+			if JKAudio.load_wav(rifle):
+				_play_sfx(rifle, -3.5, randf_range(0.97, 1.03))
 			else:
 				_play_sfx("bryar_fire.wav", -3.0, randf_range(0.76, 0.84))
 		else:
@@ -1506,7 +1571,10 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 			if node.get_multiplayer_authority() == attacker_id:
 				attacker_name = String(node.get("player_name"))
 				if node.has_method("_rpc_hitmarker"):
-					node.call("_trigger_hitmarker_for_owner", health <= 0.0)
+					var contact := ""
+					if weapon_name == "Lightsaber":
+						contact = "clash" if current_weapon == 1 and saber_active else "body"
+					node.call("_trigger_hitmarker_for_owner", health <= 0.0, contact)
 				break
 
 	if health <= 0.0:
@@ -1523,21 +1591,26 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 		_rpc_sync_vitals.rpc(health, shields, true)
 
 
-func _trigger_hitmarker_for_owner(is_kill: bool) -> void:
+func _trigger_hitmarker_for_owner(is_kill: bool, contact := "") -> void:
 	var owner_id := get_multiplayer_authority()
 	if owner_id == multiplayer.get_unique_id():
-		_rpc_hitmarker(is_kill)
+		_rpc_hitmarker(is_kill, contact)
 	elif owner_id > 0:
-		_rpc_hitmarker.rpc_id(owner_id, is_kill)
+		_rpc_hitmarker.rpc_id(owner_id, is_kill, contact)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _rpc_hitmarker(is_kill: bool) -> void:
+func _rpc_hitmarker(is_kill: bool, contact := "") -> void:
 	if multiplayer.get_remote_sender_id() > 1:
 		return
 	_hitmarker_timer = 0.28 if is_kill else 0.16
 	_hitmarker_kill = is_kill
 	if is_multiplayer_authority():
+		if contact != "":
+			_check_wall = false
+			_blade_contact("ltsaberhit%02d.wav" % randi_range(1, 2) if contact == "clash" else "ltsaberbodyhit01.wav")
+			if _contact_player.playing:
+				return
 		_play_sfx("td_beep.wav", -6.0 if is_kill else -10.0, 1.55 if is_kill else 1.20)
 
 
@@ -1677,7 +1750,10 @@ func _sync_saber_swing(combo: int) -> void:
 	var slash_anim := "Right_Hand_Sword_Slash" if combo == 0 else "Thrust_Slash"
 	_play_anim(slash_anim, 1.65, 0.08, true)
 	if is_multiplayer_authority():
-		_play_sfx("saber_swing.wav", -3.5, randf_range(0.92, 1.12))
+		_check_wall = true
+		_last_swing = (_last_swing + randi_range(1, 7)) % 8
+		var slash := "ltsaberswing%02d.wav" % (_last_swing + 1)
+		_play_sfx(slash if JKAudio.load_wav(slash) else "saber_swing.wav", -3.5, randf_range(0.97, 1.03))
 
 	# Server-authoritative Lightsaber melee hit check!
 	if multiplayer.is_server() and not is_dead and saber_active:
