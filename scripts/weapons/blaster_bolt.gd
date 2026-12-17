@@ -1,9 +1,8 @@
 extends Node3D
 
+const WaterFX := preload("res://scripts/water_fx.gd")
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const SCORCH_SHADER := preload("res://shaders/blaster_scorch.gdshader")
-const RIPPLE_SHADER := preload("res://shaders/water_ripple_ring.gdshader")
-const SMOKE_SHADER := preload("res://shaders/soft_smoke_puff.gdshader")
 const BURST_SHADER := preload("res://shaders/plasma_impact_burst.gdshader")
 const MAX_SCORCH_MARKS := 45
 
@@ -263,12 +262,10 @@ func _spawn_water_impact(pos: Vector3) -> void:
 
 	# 1. Organic broken-crest expanding multi-wave ripples flat on the pool surface (NOT plain circles!)
 	var ring := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.3, 2.3)
-	ring.mesh = quad
+	ring.mesh = WaterFX.ring()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rmat := ShaderMaterial.new()
-	rmat.shader = RIPPLE_SHADER
+	rmat.shader = WaterFX.RIPPLE_SHADER
 	rmat.set_shader_parameter("progress", 0.0)
 	rmat.set_shader_parameter("seed", randf_range(0.0, 60.0))
 	ring.material_override = rmat
@@ -306,14 +303,7 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	])
 	splash.color_ramp = drop_grad
 
-	var drop_mesh := BoxMesh.new()
-	drop_mesh.size = Vector3(0.022, 0.18, 0.022)
-	var dmat := StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.vertex_color_use_as_albedo = true
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	drop_mesh.material = dmat
-	splash.mesh = drop_mesh
+	splash.mesh = WaterFX.drops()
 
 	root.add_child(splash)
 	splash.global_position = pos
@@ -407,10 +397,5 @@ func _make_soft_puff_particles(
 	])
 	p.color_ramp = grad
 
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.0, 1.0)
-	var mat := ShaderMaterial.new()
-	mat.shader = SMOKE_SHADER
-	quad.material = mat
-	p.mesh = quad
+	p.mesh = WaterFX.mist()
 	return p

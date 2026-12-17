@@ -34,6 +34,7 @@ tools/
 ## 2. Multiplayer Model (ENet)
 
 * **Lobby (`scripts/main.gd`):**
+  * **Loading:** `scripts/ui/loading_screen.gd` covers connection, threaded scene loading, main-thread terrain assembly and player spawning. `scripts/water_fx.gd` warms shared meshes in a private viewport before the overlay fades. Headless runs skip the render waits.
   * **Solo Test:** Starts a local host (peer ID `1`) with no external network traffic—instant 1-click testing.
   * **Host Game:** Creates an `ENetMultiplayerPeer` server on port `7777` (configurable), spawns host player, and listens for joining peers.
   * **Join Game:** Connects to `<IP>:7777` and lets `MultiplayerSpawner` replicate all players automatically.

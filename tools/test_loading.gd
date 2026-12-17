@@ -1,0 +1,48 @@
+# godot --headless --script tools/test_loading.gd
+# Omit --headless to exercise the actual offscreen draws and fade.
+extends SceneTree
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	var lobby := preload("res://scenes/main.tscn").instantiate()
+	root.add_child(lobby)
+	current_scene = lobby
+	for path in ["res://scenes/maps/test_cavern.tscn", "res://scenes/maps/canyon_chasm.tscn"]:
+		var index: int = lobby._map_paths.find(path)
+		if index < 0:
+			push_error("Map missing from lobby")
+			quit(1)
+			return
+		lobby._map_option.select(index)
+		lobby._on_solo_button_pressed()
+		lobby._on_solo_button_pressed()
+		if not lobby._loading.visible or lobby.lobby_ui.visible:
+			push_error("Loading overlay failed to appear")
+			quit(1)
+			return
+		var deadline := Time.get_ticks_msec() + 60000
+		var progress := 0.0
+		while lobby._loading.visible:
+			if Time.get_ticks_msec() > deadline or lobby._loading._progress < progress:
+				push_error("Loading stalled or went backwards")
+				quit(1)
+				return
+			progress = lobby._loading._progress
+			await process_frame
+		if lobby._current_map == null or lobby._current_map.scene_file_path != path \
+				or lobby.players_container.get_child_count() != 1 or root.get_camera_3d() == null \
+				or not lobby.players_container.can_process() or lobby._loading._progress != 1.0:
+			push_error("Arena or player failed to become ready")
+			quit(1)
+			return
+		print("PASS: ", path)
+		lobby._return_to_main_menu()
+		await process_frame
+		if not lobby.lobby_ui.visible or lobby._loading.visible or lobby.players_container.get_child_count() > 0:
+			push_error("Could not return to lobby")
+			quit(1)
+			return
+	quit()

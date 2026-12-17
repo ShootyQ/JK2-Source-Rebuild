@@ -1,5 +1,7 @@
 extends Node3D
 
+const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
+const WaterFX := preload("res://scripts/water_fx.gd")
 const DEFAULT_PORT: int = 7777
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/jk_player.tscn")
 const MAPS_DIR: String = "res://scenes/maps"
@@ -10,6 +12,7 @@ const MENU_BG_PATH: String = "res://assets/ui/jk_menu_bg.jpg"
 @onready var map_container: Node3D = $MapContainer
 @onready var players_container: Node3D = $Players
 
+var _loading: LoadingScreen
 var _map_paths: Array[String] = []
 var _char_ids: Array[String] = ["bear", "carlson"]
 var _map_option: OptionButton = null
@@ -28,6 +31,13 @@ var _spawn_index: int = 0
 
 
 func _ready() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "LoadingLayer"
+	layer.layer = 100
+	add_child(layer)
+	_loading = LoadingScreen.new()
+	layer.add_child(_loading)
+	_loading.hide()
 	_build_jk_home_screen()
 	_build_pause_menu()
 	_build_scoreboard_ui()
@@ -37,9 +47,12 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _loading.visible:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if not lobby_ui.visible and _pause_layer != null:
 			_set_pause_menu(not _pause_layer.visible)
@@ -134,6 +147,8 @@ func _set_pause_menu(open: bool) -> void:
 
 
 func _return_to_main_menu() -> void:
+	_loading.hide()
+	players_container.process_mode = Node.PROCESS_MODE_INHERIT
 	_set_pause_menu(false)
 	if _scoreboard_layer != null:
 		_scoreboard_layer.visible = false
@@ -453,17 +468,19 @@ func _on_host_button_pressed() -> void:
 
 
 func _start_host(max_clients: int) -> void:
+	if _loading.visible or _current_map != null:
+		return
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(DEFAULT_PORT, max_clients)
 	if err != OK:
 		if _status_label != null:
+			_mp_drawer.show()
 			_status_label.text = "Failed to host on port %d (err %d)" % [DEFAULT_PORT, err]
 		return
 
 	multiplayer.multiplayer_peer = peer
+	_begin_loading(max_clients == 1)
 	_load_map()
-	lobby_ui.visible = false
-	_spawn_player(1)
 
 
 func _on_join_button_pressed() -> void:
@@ -471,6 +488,8 @@ func _on_join_button_pressed() -> void:
 	if ip.is_empty():
 		ip = "127.0.0.1"
 
+	if _loading.visible or _current_map != null:
+		return
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(ip, DEFAULT_PORT)
 	if err != OK:
@@ -478,24 +497,40 @@ func _on_join_button_pressed() -> void:
 			_status_label.text = "Failed to connect to %s:%d" % [ip, DEFAULT_PORT]
 		return
 
-	if _status_label != null:
-		_status_label.text = "Connecting to %s:%d..." % [ip, DEFAULT_PORT]
 	multiplayer.multiplayer_peer = peer
+	_begin_loading(false)
+	_loading.stage(0.02, "Connecting to host...")
+
+
+func _begin_loading(solo: bool) -> void:
+	var idx := clampi(_map_option.selected, 0, _map_paths.size() - 1)
+	_loading.begin(_map_paths[idx], solo)
+	lobby_ui.hide()
+	players_container.process_mode = Node.PROCESS_MODE_DISABLED
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
 func _on_connected_to_server() -> void:
 	_load_map()
-	lobby_ui.visible = false
+
+
+func _load_failed(message: String) -> void:
+	_return_to_main_menu()
+	_mp_drawer.show()
+	_status_label.text = message
 
 
 func _on_connection_failed() -> void:
-	if _status_label != null:
-		_status_label.text = "Connection failed. Check IP / firewall (UDP %d)." % DEFAULT_PORT
-	multiplayer.multiplayer_peer = null
+	_load_failed("Connection failed. Check IP / firewall (UDP %d)." % DEFAULT_PORT)
+
+
+func _on_server_disconnected() -> void:
+	_load_failed("Disconnected from host.")
 
 
 func _on_peer_connected(peer_id: int) -> void:
-	if multiplayer.is_server():
+	# Peers arriving before the host spawns are picked up after map setup.
+	if multiplayer.is_server() and players_container.has_node("1"):
 		_spawn_player(peer_id)
 
 
@@ -508,19 +543,83 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		_rpc_sync_scoreboard.rpc(_scores)
 
 
+func _present_stage(value: float, message: String) -> void:
+	_loading.stage(value, message)
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
+
+
 func _load_map() -> void:
-	if _current_map != null:
+	var peer := multiplayer.multiplayer_peer
+	var path := _map_paths[clampi(_map_option.selected, 0, _map_paths.size() - 1)]
+	await _present_stage(0.08, "Loading arena...")
+	if multiplayer.multiplayer_peer != peer:
 		return
-	var idx := 0
-	if _map_option != null and _map_paths.size() > 0:
-		idx = clampi(_map_option.selected, 0, _map_paths.size() - 1)
-	var scene: PackedScene = load(_map_paths[idx])
-	if scene == null:
-		if _status_label != null:
-			_status_label.text = "Failed to load map: %s" % _map_paths[idx]
+	if ResourceLoader.load_threaded_request(path, "PackedScene") != OK:
+		_load_failed("Could not open " + path.get_file())
 		return
-	_current_map = scene.instantiate()
+	var progress := []
+	while ResourceLoader.load_threaded_get_status(path, progress) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		_loading.stage(0.08 + 0.26 * float(progress[0]), "Loading arena...")
+		await get_tree().process_frame
+		if multiplayer.multiplayer_peer != peer:
+			return
+	var scene := ResourceLoader.load_threaded_get(path) as PackedScene
+	if scene == null or not scene.can_instantiate():
+		_load_failed("Could not load " + path.get_file())
+		return
+
+	# Converted maps build meshes and collision in _ready on the main thread.
+	await _present_stage(0.35, "Building terrain...")
+	if multiplayer.multiplayer_peer != peer:
+		return
+	_current_map = scene.instantiate() as Node3D
+	if _current_map == null:
+		_load_failed("Invalid map " + path.get_file())
+		return
 	map_container.add_child(_current_map)
+	var mesh := _current_map.get_node_or_null("MapMesh") as MeshInstance3D
+	if mesh != null and mesh.mesh == null:
+		_load_failed("Missing map geometry for " + path.get_file())
+		return
+
+	await _present_stage(0.65, "Preparing water effects...")
+	if multiplayer.multiplayer_peer != peer:
+		return
+	await WaterFX.prepare(self)
+	if multiplayer.multiplayer_peer != peer:
+		return
+	await _present_stage(0.83, "Loading characters...")
+	if multiplayer.multiplayer_peer != peer:
+		return
+	if multiplayer.is_server():
+		_spawn_player(1)
+		for id in multiplayer.get_peers():
+			_spawn_player(id)
+	else:
+		var deadline := Time.get_ticks_msec() + 30000
+		while not players_container.has_node(str(multiplayer.get_unique_id())):
+			if Time.get_ticks_msec() >= deadline:
+				_load_failed("Timed out waiting for the host to spawn your character.")
+				return
+			await get_tree().process_frame
+			if multiplayer.multiplayer_peer != peer:
+				return
+
+	await _present_stage(1.0, "Ready")
+	if multiplayer.multiplayer_peer != peer:
+		return
+	if DisplayServer.get_name() != "headless":
+		var fade := create_tween()
+		fade.tween_property(_loading, "modulate:a", 0.0, 0.32)
+		await fade.finished
+		if multiplayer.multiplayer_peer != peer:
+			return
+	_loading.hide()
+	players_container.process_mode = Node.PROCESS_MODE_INHERIT
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func get_next_spawn_transform() -> Transform3D:

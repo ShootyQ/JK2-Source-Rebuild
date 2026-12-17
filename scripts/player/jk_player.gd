@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const WaterFX := preload("res://scripts/water_fx.gd")
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
 const BlasterVisual := preload("res://scripts/weapons/blaster_visual.gd")
@@ -668,18 +669,7 @@ func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
 	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
 	p.color_ramp = fade
 
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.5
-	sphere.height = 1.0
-	sphere.radial_segments = 6
-	sphere.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(0.84, 0.95, 0.99, 0.78)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.1
-	sphere.material = mat
-	p.mesh = sphere
+	p.mesh = WaterFX.spray()
 
 	get_parent().add_child(p)
 	p.global_position = pos
