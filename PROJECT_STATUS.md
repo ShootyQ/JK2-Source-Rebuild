@@ -15,7 +15,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 
 | Dev | Task | Branch | Files / Folders Being Edited | ⛔ Do NOT Touch / Wait On | Started |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| *(none)* | *Claim a task here before branching!* | — | — | — |
+| Codex | Force roadmap and Phase 1 | feat/force-network | docs/force_powers.md, scripts/player, tools/test_force_network.gd | Force RPCs and player sync | 2026-12-17 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -67,6 +67,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
+- [x] Publish [15-phase Force roadmap](docs/force_powers.md)
 - [x] Character configuration editor, persistent in-game name and independent model and saber presets
 - [x] Rank-based Force pool, regeneration and star budget with Force Powers preview
 - [x] Individual illustrated icons for all twelve Force powers
@@ -102,6 +103,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Force roadmap (Codex)
+* [Plan and handoff](updates/2026-12-17_codex_force.md)
+* Documented all 15 phases and original values.
+* Ultimate unlocks remain an open decision.
 
 ### 2026-12-17 — Force power icons (Codex)
 * [Artwork and testing](updates/2026-12-17_codex_power_icons.md)
