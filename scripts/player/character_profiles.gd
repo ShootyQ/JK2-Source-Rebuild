@@ -44,7 +44,7 @@ const POWERS := {
 	},
 	"protection": {
 		"label": "Protection", "side": "light", "unlock": 8, "cost": 300, "icon": "protection",
-		"desc": "Rank 8 Light Ultimate (300F): +200 shield & deflects blaster bolts. Free at 16 Light stars.",
+		"desc": "16 Light stars unlock +200 shields and bolt deflection for 50s. Uses up to 300F.",
 	},
 	# Dark Side (unlocked Ranks 4-8)
 	"throw": {

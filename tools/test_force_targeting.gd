@@ -82,9 +82,17 @@ func run() -> void:
 	action(fs, "force_cast", true)
 	check(fs._lock == enemy, "Grip lock")
 	enemy._force.persuasion_timer = 10
+	enemy._force.tick(0)
+	check(not enemy._char_rig.is_visible_in_tree(), "Persuasion hides body")
+	enemy._sync_weapon(1)
+	check(not enemy._tp_saber_root.is_visible_in_tree(), "Persuasion hides saber after swap")
+	enemy._sync_weapon(2)
+	check(not enemy._tp_blasters[2].root.is_visible_in_tree(), "Persuasion hides blaster after swap")
 	action(fs, "force_cast", false)
 	check(host.force_mana == 400, "Hidden target")
 	fs.seeing_timer = 10
+	enemy._force.tick(0)
+	check(enemy._char_rig.is_visible_in_tree() and enemy._tp_blasters[2].root.is_visible_in_tree(), "Seeing restores gear")
 	action(fs, "force_cast", true)
 	check(fs._lock == enemy, "Seeing reveal")
 	enemy._force.reset_life()

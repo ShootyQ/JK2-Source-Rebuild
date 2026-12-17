@@ -763,6 +763,10 @@ func _physics_process(delta: float) -> void:
 		_refresh_swimming(delta)
 	if _force != null:
 		_force.tick(delta)
+		if _force.blinded_timer > 0.0 and _grenade_charging:
+			_grenade_charging = false
+			_grenade_charge = 0.0
+			_grenade_cook_time = 0.0
 	# Authoritative server ticks respawn timers for all dead players (host + remote peers!)
 	if multiplayer.is_server() and is_dead:
 		_respawn_timer -= delta
@@ -1234,7 +1238,7 @@ func _sync_weapon(slot: int) -> void:
 
 
 func _start_grenade_charge() -> void:
-	if _grenade_cooldown > 0.0 or grenades <= 0 or _grenade_charging:
+	if _force.blinded_timer > 0.0 or _grenade_cooldown > 0.0 or grenades <= 0 or _grenade_charging:
 		return
 	is_ads = false
 	_grenade_charging = true
@@ -1264,7 +1268,7 @@ func _overcook_grenade() -> void:
 
 
 func _release_grenade() -> void:
-	if not _grenade_charging:
+	if not _grenade_charging or _force.blinded_timer > 0.0:
 		return
 	_grenade_charging = false
 	var cooked := _grenade_cook_time
@@ -1290,9 +1294,12 @@ func _release_grenade() -> void:
 	_sync_throw_grenade.rpc(start_pos, throw_vel, is_impact, rem_fuse)
 
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bool = false, fuse_override: float = -1.0) -> void:
+	if is_dead or _force.blinded_timer > 0.0:
+		return
 	var det := ThermalDetonator.new()
+	det.visible = not _force.concealed_from_viewer()
 	get_tree().current_scene.add_child(det)
 	det.setup(start_pos, throw_vel, get_rid(), impact_mode, fuse_override, get_multiplayer_authority())
 	if is_multiplayer_authority() and fuse_override != 0.0:
@@ -1317,7 +1324,7 @@ func _get_hip_spread(is_rifle: bool) -> float:
 
 
 func _try_fire_blaster() -> void:
-	if is_dead or _fire_cooldown > 0.0 or ammo <= 0:
+	if is_dead or _force.blinded_timer > 0.0 or _fire_cooldown > 0.0 or ammo <= 0:
 		return
 	var is_rifle := (current_weapon == 3)
 	var cost := 2 if is_rifle else 1
@@ -1367,9 +1374,10 @@ func _try_fire_blaster() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dmg: float, weapon_slot: int) -> void:
-	if is_dead or weapon_slot not in [2, 3] or not has_weapon(weapon_slot) or weapon_slot != current_weapon:
+	if is_dead or _force.blinded_timer > 0.0 or weapon_slot not in [2, 3] or not has_weapon(weapon_slot) or weapon_slot != current_weapon:
 		return
 	var bolt := BlasterBolt.new()
+	bolt.visible = not _force.concealed_from_viewer()
 	get_tree().current_scene.add_child(bolt)
 	var wname := "E-11 Rifle" if weapon_slot == 3 else "Bryar Pistol"
 	bolt.setup(origin, dir, speed, col, dmg, get_rid(), get_multiplayer_authority(), wname)

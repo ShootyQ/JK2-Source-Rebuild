@@ -321,20 +321,21 @@ func deflects_blaster() -> bool:
 
 
 func filter_incoming_damage(amount: float, weapon_name: String) -> float:
-	var is_force_dmg := weapon_name in ["Force Grip", "Force Lightning", "Force Destruction", "Deadly Sight", "Force Throw"]
+	var incoming := amount
+	var is_force_dmg := weapon_name in ["Force Grip", "Force Lightning", "Force Destruction", "Deadly Sight"]
 	# Force Absorb converts 25% / 50% / 75% / 100% of incoming Force damage into your Force meter!
 	if is_force_dmg and absorb_timer > 0.0:
 		var ratio := 0.25 * float(maxi(1, stars("absorb")))
 		var absorbed := amount * ratio
 		player.set("force_mana", minf(float(player.get("max_mana")), float(player.get("force_mana")) + absorbed))
-		_publish()
-		return maxf(0.0, amount - absorbed)
-	# Force Protection absorbs damage into its bonus shield buffer first!
+		amount -= absorbed
+	# Only the remainder reaches Protection, then ordinary shields and health.
 	if protection_timer > 0.0 and protection_shields > 0.0:
 		var blocked := minf(protection_shields, amount)
-		protection_shields = maxf(0.0, protection_shields - blocked)
+		protection_shields -= blocked
+		amount -= blocked
+	if amount != incoming:
 		_publish()
-		return maxf(0.0, amount - blocked)
 	return amount
 
 
@@ -504,6 +505,9 @@ func _update_aim() -> void:
 	var previous := _lock
 	_lock = null
 	_aim_hint = "AIM AT TARGET"
+	if blinded_timer > 0.0:
+		_aim_hint = "BLINDED"
+		return
 	if _aim_power == "pull" and absorb_timer > 0.0:
 		_aim_hint = "ABSORB ACTIVE"
 		return
@@ -556,7 +560,10 @@ func _cost(pid: String) -> float:
 func _can_cast(pid: String) -> bool:
 	if bool(player.get("is_dead")) or not equipped_list.has(pid) or stars(pid) <= 0:
 		return false
-	if float(player.get("force_mana")) < (20.0 if pid == "protection" else _cost(pid)):
+	if blinded_timer > 0.0 and pid in ["grip", "throw", "lightning", "destruction", "deadly_sight", "blinding", "pull"]:
+		return false
+	var energy := float(player.get("force_mana"))
+	if energy <= 0.0 or (pid != "protection" and energy < _cost(pid)):
 		return false
 	if _cast_cooldown > 0.0 and pid != "lightning" and pid != "jump":
 		return false
@@ -784,17 +791,30 @@ func _update_visual_auras(delta: float) -> void:
 		if _absorb_ring.visible:
 			_absorb_ring.rotate_y(delta * 3.8)
 			_absorb_ring.rotate_x(delta * 1.6)
-	# Persuasion invisibility: hide character mesh from other players who don't have Seeing active!
-	var rig: Node3D = player.get("_char_rig")
-	if rig != null and not player.is_multiplayer_authority() and not bool(player.get("is_dead")):
-		var local_seeing := false
-		for n in get_tree().get_nodes_in_group("players"):
-			if n.is_multiplayer_authority():
-				var fs: Node = n.get_node_or_null("ForceSystem")
-				if fs != null and float(fs.get("seeing_timer")) > 0.0:
-					local_seeing = true
-				break
-		rig.visible = (persuasion_timer <= 0.0) or local_seeing
+	# Hide the whole remote hierarchy, including weapon mounts, lights and
+	# shadow casters. Camera and weapon changes still update child visibility.
+	if not player.is_multiplayer_authority():
+		player.visible = not concealed_from_viewer()
+
+
+func concealed_from_viewer() -> bool:
+	if persuasion_timer <= 0.0 or player.is_multiplayer_authority():
+		return false
+	for viewer in get_tree().get_nodes_in_group("players"):
+		if viewer.multiplayer == multiplayer and viewer.is_multiplayer_authority():
+			var system := viewer.get_node_or_null("ForceSystem")
+			return system == null or system.seeing_timer <= 0.0
+	return true
+
+
+func _release_grip_by(attacker: int) -> void:
+	if gripped_timer <= 0.0 or _grip_attacker != attacker:
+		return
+	gripped_timer = 0.0
+	_grip_attacker = 0
+	_grip_tick = 0.0
+	_grip_dps = 0.0
+	_publish()
 
 
 func get_hud_summary() -> Dictionary:
@@ -822,6 +842,8 @@ func get_hud_summary() -> Dictionary:
 	if not pid.is_empty() and Profiles.POWERS.has(pid):
 		label = String(Profiles.POWERS[pid]["label"]).to_upper()
 		cost = int(Profiles.POWERS[pid]["cost"])
+		if pid == "protection":
+			cost = mini(cost, ceili(player.force_mana))
 		st = stars(pid)
 	return {
 		"power_id": pid,
@@ -912,6 +934,12 @@ func _impulse(impulse: Vector3) -> void:
 func _apply_debuff(kind: String, dur: float, dps: float, attacker_id: int) -> void:
 	if kind == "blind" and seeing_timer <= 0.0:
 		blinded_timer = maxf(blinded_timer, dur)
+		deadly_sight_active = false
+		# Being blinded breaks the caster's outgoing Grip, not the victim's.
+		for pawn in get_tree().get_nodes_in_group("players"):
+			var system := pawn.get_node_or_null("ForceSystem")
+			if system != null and pawn.multiplayer == multiplayer:
+				system._release_grip_by(player.get_multiplayer_authority())
 	elif kind == "grip":
 		gripped_timer = maxf(gripped_timer, dur)
 		_grip_dps = dps
@@ -971,7 +999,7 @@ func _target(kind: String, locked: Node3D = null) -> void:
 		var max_r := 30.0 + float(star_clamped) * 10.0 # 40, 50, 60, 70m
 		var tick_dmg := float(star_clamped) * 6.5
 		for n in get_tree().get_nodes_in_group("players"):
-			if n == player or not (n is Node3D) or bool(n.get("is_dead")):
+			if not (n is Node3D) or not _available("deadly_sight", n):
 				continue
 			var tp := (n as Node3D).global_position + Vector3.UP * 1.1
 			var to_t := tp - origin
@@ -1015,7 +1043,7 @@ func _find_target_player(origin: Vector3, dir: Vector3, max_dist: float, min_dot
 	var best: CharacterBody3D = null
 	var best_dot := min_dot
 	for n in get_tree().get_nodes_in_group("players"):
-		if n == player or not (n is CharacterBody3D) or bool(n.get("is_dead")):
+		if not (n is CharacterBody3D) or not _available("lightning", n):
 			continue
 		var tp := (n as Node3D).global_position + Vector3.UP * 1.1
 		var to_t := tp - origin

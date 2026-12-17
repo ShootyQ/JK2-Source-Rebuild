@@ -17,6 +17,7 @@ var shooter_rid: RID
 var attacker_peer_id: int = 0
 var weapon_name: String = "Blaster"
 var _life: float = 2.6
+var _deflected := false
 
 
 func setup(start_pos: Vector3, dir: Vector3, speed: float, p_color: Color, p_damage: float, p_shooter_rid: RID, p_attacker_id: int = 0, p_weapon_name: String = "Blaster") -> void:
@@ -86,6 +87,10 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
+	# The reflected tail is cosmetic. It cannot deal damage a second time.
+	if _deflected:
+		global_position += velocity * delta
+		return
 	var from_pos := global_position
 	var to_pos := from_pos + velocity * delta
 
@@ -111,6 +116,15 @@ func _physics_process(delta: float) -> void:
 
 			var hit_player := false
 			if collider != null and collider.has_method("take_damage"):
+				var force := (collider as Node).get_node_or_null("ForceSystem")
+				if force != null and force.deflects_blaster():
+					_deflected = true
+					_life = 0.09
+					velocity = velocity.bounce(hit_normal)
+					global_position = hit_pos
+					var dir := velocity.normalized()
+					look_at(hit_pos + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
+					return
 				collider.call("take_damage", damage, attacker_peer_id, weapon_name)
 				hit_player = true
 

@@ -75,6 +75,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 2 — alignment, refundable stars, rank warnings and automatic bonuses
 - [x] Force roadmap phase 3 — hold to target, animated rings and host lock validation
 - [x] Force roadmap phase 4 — Neutral movement, impacts, disarm and Seeing
+- [x] Force roadmap phase 5 — Light mechanics, concealment, blind attacks and bolt deflection
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [x] Force Jump (client-predicted high jump + hold-to-charge)
@@ -107,6 +108,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Light powers (Codex)
+* [Phase 5 interactions, tests and limits](updates/2026-12-17_codex_light.md)
+* Blinding releases outgoing Grip. Seeing reveals concealed weapons.
+* Absorb processes Force damage before Protection. Bolts ricochet even after the bonus is depleted.
 
 ### 2026-12-17 — Movement controls (Codex)
 * [Run and jump controls and tests](updates/2026-12-17_codex_run_jump.md)
