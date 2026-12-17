@@ -364,7 +364,7 @@ func _powers(status_hint: String = "") -> void:
 		["Neutral", ICE, ["jump", "speed", "pull", "seeing"]],
 		["Dark", Color("ff8c78"), ["throw", "grip", "lightning", "destruction"]],
 	]
-	var panel_h := 482 if _draft.rank >= 8 else 422
+	var panel_h: int = 482 if int(_draft.rank) >= 8 else 422
 	for i in groups.size():
 		var x := 380 + i * 580
 		var group: Array = groups[i]
@@ -377,7 +377,7 @@ func _powers(status_hint: String = "") -> void:
 			var pid: String = pids[j]
 			var pinfo: Dictionary = Profiles.POWERS[pid]
 			var stars_val := int(pdict.get(pid, 0))
-			var unlocked := _draft.rank >= int(pinfo["unlock"])
+			var unlocked: bool = int(_draft.rank) >= int(pinfo["unlock"])
 			var y := 354 + 84 * j
 
 			var icon := TextureRect.new()
