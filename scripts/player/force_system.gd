@@ -583,12 +583,12 @@ func _rpc_server_targeted_power(kind: String, origin: Vector3, fwd: Vector3, s: 
 		if t_fs != null:
 			t_fs.rpc("_rpc_apply_debuff", "pull_vel", 0.5, 0.0, attacker_id)
 	elif kind == "blinding":
-		var b_dur := [0.0, 5.0, 8.0, 12.0, 16.0][star_clamped]
+		var b_dur: float = float([0.0, 5.0, 8.0, 12.0, 16.0][star_clamped])
 		if t_fs != null:
 			t_fs.rpc("_rpc_apply_debuff", "blind", b_dur, 0.0, attacker_id)
 	elif kind == "grip":
 		var g_dur := float(star_clamped + 1) # 2, 3, 4, 5s
-		var g_total := [0.0, 15.0, 50.0, 105.0, 180.0][star_clamped]
+		var g_total: float = float([0.0, 15.0, 50.0, 105.0, 180.0][star_clamped])
 		if t_fs != null:
 			t_fs.rpc("_rpc_apply_debuff", "grip", g_dur, g_total / g_dur, attacker_id)
 

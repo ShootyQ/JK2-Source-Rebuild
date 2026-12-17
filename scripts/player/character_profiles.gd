@@ -97,7 +97,7 @@ var entries: Array[Dictionary] = [
 static func rank_text(rank: int, powers: Dictionary = {}) -> String:
 	var r := clampi(rank, 0, TITLES.size() - 1)
 	var use_dark := (r >= 7 and side_stars(powers, "dark") > side_stars(powers, "light"))
-	var title := DARK_TITLES[r] if use_dark else TITLES[r]
+	var title: String = String(DARK_TITLES[r] if use_dark else TITLES[r])
 	return "%d – %s" % [r, title]
 
 
