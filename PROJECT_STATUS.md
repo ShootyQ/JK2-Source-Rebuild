@@ -73,6 +73,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Rank-based Force pool, regeneration and star budget with Force Powers preview
 - [x] Individual illustrated icons for all twelve Force powers
 - [x] Force roadmap phase 2 — alignment, refundable stars, rank warnings and automatic bonuses
+- [x] Force roadmap phase 3 — hold to target, animated rings and host lock validation
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [ ] Force Jump (client-predicted high jump + hold-to-charge)
 - [ ] Force Speed (client-predicted speed boost + FOV kick + trail)
@@ -104,6 +105,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Force targeting (Codex)
+* [Controls and tests](updates/2026-12-17_codex_force_targeting.md)
+* Hold F or direct Pull and release on a valid lock. Hosts validate the specific target before spending energy.
+* Update both peers. Next up is Neutral mechanics.
 
 ### 2026-12-17 — Force stars and alignment (Codex)
 * [Phase 2 preview and tests](updates/2026-12-17_codex_force_stars.md)

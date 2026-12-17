@@ -43,7 +43,7 @@ tools/
   * Each spawned `JKPlayer` has its node name set to its `peer_id` and `set_multiplayer_authority(peer_id)` called in `_enter_tree()`.
   * Only the owning client processes local input and activates its `Camera3D`.
   * `MultiplayerSynchronizer` replicates body position, rotation and head rotation across peers.
-  * The server owns the ForceSystem child on every replica. Owners request powers by ID, sequence and life. The host checks the build and resolves effects using the replicated head pose. Reliable snapshots reconcile energy and timers. The movement owner applies server impulses. See [Force phase 1](updates/2026-12-17_codex_force.md).
+  * The server owns the ForceSystem child on every replica. Owners request powers by ID, sequence and life. Targeted requests also identify the locked peer and target life. The server revalidates sight and range before spending Force. The host checks the build and resolves effects using the replicated head pose. Reliable snapshots reconcile energy and timers. The movement owner applies server impulses. See [Force phase 1](updates/2026-12-17_codex_force.md).
 
 ---
 

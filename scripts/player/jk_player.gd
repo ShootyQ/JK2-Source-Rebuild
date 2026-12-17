@@ -682,6 +682,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# Escape (ui_cancel) is handled by main.gd Pause Menu; cancel grenade prime if menu opens
 	if event.is_action_pressed("ui_cancel"):
+		_force.cancel_aim()
 		_grenade_charging = false
 		_grenade_charge = 0.0
 		is_ads = false
@@ -908,7 +909,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_third_person_idle_orbit(delta: float, input_dir: Vector2) -> void:
-	var active_input := input_dir.length_squared() > 0.01 or _attack_timer > 0.0 or Input.is_action_pressed("jump")
+	var active_input := _force.is_aiming() or input_dir.length_squared() > 0.01 or _attack_timer > 0.0 or Input.is_action_pressed("jump")
 	if not is_third_person or active_input:
 		_idle_timer = 0.0
 		_orbit_yaw = lerp_angle(_orbit_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))

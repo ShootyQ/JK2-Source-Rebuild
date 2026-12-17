@@ -45,6 +45,13 @@ var _absorb_ring: MeshInstance3D
 # after the movement synchronizer has applied the latest body and head transforms.
 const COOLDOWNS := {"healing": 0.45, "pull": 0.4, "blinding": 0.5, "throw": 0.45,
 	"grip": 0.55, "destruction": 0.65}
+const TARGETED := ["pull", "grip", "blinding", "throw"]
+var _aim_power := ""
+var _aim_action := ""
+var _released := false
+var _lock: CharacterBody3D
+var _lock_life := -1
+var _aim_hint := ""
 var _pending: Dictionary = {}
 var _serial := 0
 var _processed := 0
@@ -146,12 +153,14 @@ func current_power_id() -> String:
 
 
 func cycle_power(step: int) -> void:
+	cancel_aim()
 	if equipped_list.is_empty():
 		return
 	equipped_index = posmod(equipped_index + step, equipped_list.size())
 
 
 func reset_life() -> void:
+	cancel_aim()
 	_life += 1
 	_pending.clear()
 	_predict_jump = 0
@@ -230,7 +239,11 @@ func handle_input(event: InputEvent) -> bool:
 	if player == null or not player.is_multiplayer_authority() or bool(player.get("is_dead")):
 		return false
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		cancel_aim()
 		return false
+	if is_aiming() and event.is_action_released(_aim_action):
+		_released = true
+		return true
 	if event.is_action_pressed("force_prev"):
 		cycle_power(-1)
 		return true
@@ -238,7 +251,9 @@ func handle_input(event: InputEvent) -> bool:
 		cycle_power(1)
 		return true
 	elif event.is_action_pressed("force_cast"):
-		if current_power_id() != "lightning":
+		if current_power_id() in TARGETED:
+			_begin_aim(current_power_id(), "force_cast")
+		elif current_power_id() != "lightning":
 			cast_power(current_power_id())
 		return true
 	elif event.is_action_pressed("force_jump_key"):
@@ -252,9 +267,143 @@ func handle_input(event: InputEvent) -> bool:
 		cast_power("seeing")
 		return true
 	elif event.is_action_pressed("force_pull_key"):
-		cast_power("pull")
+		_begin_aim("pull", "force_pull_key")
 		return true
 	return false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_aim()
+
+
+func is_aiming() -> bool:
+	return not _aim_power.is_empty()
+
+
+func cancel_aim() -> void:
+	_aim_power = ""
+	_aim_action = ""
+	_lock = null
+	_lock_life = -1
+	_released = false
+	_aim_hint = ""
+
+
+func _begin_aim(pid: String, action: String) -> void:
+	cancel_aim()
+	if pid in TARGETED and stars(pid) > 0:
+		_aim_power = pid
+		_aim_action = action
+
+
+func _range_for(pid: String) -> float:
+	match pid:
+		"pull": return 5.0 + stars(pid) * 5.0
+		"blinding": return 10.0 + stars(pid) * 10.0
+		"throw": return 40.0
+		"grip": return 10.0
+	return 0.0
+
+
+# Keep range independent of camera offsets and landing head bob.
+func _aim_point(body: Node3D) -> Vector3:
+	return body.global_position + Vector3.UP * 1.1
+
+
+# The shoulder camera ranks candidates. Both peers require a clear shot from
+# the head, so seeing around a corner never grants a cast through cover.
+func _eligible(pid: String, target: CharacterBody3D, life: int) -> bool:
+	if target == player or target.is_queued_for_deletion() or bool(target.get("is_dead")):
+		return false
+	var victim := target.get_node_or_null("ForceSystem")
+	if victim == null or victim.get("_life") != life:
+		return false
+	if float(victim.get("persuasion_timer")) > 0.0 and seeing_timer <= 0.0:
+		return false
+	var head := player.get_node("Head") as Node3D
+	var point := _aim_point(target)
+	var offset := point - head.global_position
+	var reach := _range_for(pid)
+	if not offset.is_finite() or player.global_position.distance_squared_to(target.global_position) > reach * reach:
+		return false
+	var threshold := 0.86 if pid == "throw" else 0.84
+	if offset.normalized().dot(-head.global_basis.z) < threshold:
+		return false
+	return _visible_target(head.global_position, point, target)
+
+
+func _confirmed_target(pid: String, id: int, life: int) -> CharacterBody3D:
+	for candidate in get_tree().get_nodes_in_group("players"):
+		if candidate is CharacterBody3D and candidate.get_multiplayer_authority() == id:
+			if _eligible(pid, candidate, life):
+				return candidate
+			break
+	return null
+
+
+func _camera_score(camera: Camera3D, candidate: CharacterBody3D) -> float:
+	var point := _aim_point(candidate)
+	if not camera.is_position_in_frustum(point):
+		return -1.0
+	var direction := camera.global_position.direction_to(point)
+	return direction.dot(-camera.global_basis.z)
+
+
+func _update_aim() -> void:
+	var camera: Camera3D = player.get("camera")
+	# On release never substitute a new opponent for the last displayed lock.
+	if _released:
+		if is_instance_valid(_lock) and _camera_score(camera, _lock) >= 0.94 \
+				and _eligible(_aim_power, _lock, _lock_life) \
+				and _visible_target(camera.global_position, _aim_point(_lock), _lock):
+			cast_power(_aim_power, _lock.get_multiplayer_authority(), _lock_life)
+		cancel_aim()
+		return
+	var previous := _lock
+	_lock = null
+	_aim_hint = "AIM AT TARGET"
+	if not _can_cast(_aim_power):
+		_aim_hint = "LOW FORCE" if float(player.get("force_mana")) < _cost(_aim_power) else "RECOVERING"
+		return
+	var best := 0.94
+	for candidate in get_tree().get_nodes_in_group("players"):
+		if not candidate is CharacterBody3D or candidate == player or bool(candidate.get("is_dead")):
+			continue
+		var score := _camera_score(camera, candidate)
+		if score < 0.94:
+			continue
+		# A small preference keeps adjacent moving targets from flickering.
+		if candidate == previous:
+			score += 0.003
+		if score <= best:
+			continue
+		var victim := candidate.get_node_or_null("ForceSystem")
+		if victim == null or (float(victim.get("persuasion_timer")) > 0.0 and seeing_timer <= 0.0):
+			continue
+		var life := int(victim.get("_life"))
+		var point: Vector3 = _aim_point(candidate)
+		if not _visible_target(camera.global_position, point, candidate):
+			continue
+		if not _eligible(_aim_power, candidate, life):
+			if _lock == null and player.global_position.distance_to(candidate.global_position) > _range_for(_aim_power):
+				_aim_hint = "OUT OF RANGE"
+			continue
+		best = score
+		_lock = candidate
+		_lock_life = life
+		_aim_hint = "RELEASE"
+
+
+func _aim_hud() -> Dictionary:
+	if not is_aiming():
+		return {}
+	var camera: Camera3D = player.get("camera")
+	var info: Dictionary = Profiles.POWERS[_aim_power]
+	var result := {"label": String(info.label).to_upper(), "side": info.side, "hint": _aim_hint}
+	if is_instance_valid(_lock):
+		result.point = camera.unproject_position(_aim_point(_lock))
+	return result
 
 
 func _cost(pid: String) -> float:
@@ -283,11 +432,11 @@ func _can_cast(pid: String) -> bool:
 	return true
 
 
-func cast_power(pid: String) -> bool:
+func cast_power(pid: String, target_id := 0, target_life := -1) -> bool:
 	if not player.is_multiplayer_authority() or not _can_cast(pid):
 		return false
 	if multiplayer.is_server():
-		return _resolve(pid)
+		return _resolve(pid, target_id, target_life)
 	_serial += 1
 	if pid == "jump":
 		_predict_jump = _serial
@@ -296,12 +445,12 @@ func cast_power(pid: String) -> bool:
 	elif pid == "speed":
 		_predict_speed = _serial
 		speed_timer = 5.5 + stars(pid) * 2.5
-	_request_cast.rpc_id(1, pid, _serial, _life)
+	_request_cast.rpc_id(1, pid, _serial, _life, target_id, target_life)
 	return true
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_cast(pid: String, serial: int, life: int) -> void:
+func _request_cast(pid: String, serial: int, life: int, target_id := 0, target_life := -1) -> void:
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != player.get_multiplayer_authority():
 		return
 	if life != _life or bool(player.get("is_dead")) or serial <= _last_request or not equipped_list.has(pid):
@@ -309,7 +458,7 @@ func _request_cast(pid: String, serial: int, life: int) -> void:
 	# Bound work per physics frame, including repeated button presses.
 	_last_request = serial
 	if not _pending.has(pid):
-		_pending[pid] = serial
+		_pending[pid] = {"serial": serial, "target": target_id, "life": target_life}
 
 
 func _can_launch() -> bool:
@@ -322,11 +471,16 @@ func _can_launch() -> bool:
 	return _ground_grace > 0.0
 
 
-func _resolve(pid: String) -> bool:
+func _resolve(pid: String, target_id: int, target_life: int) -> bool:
 	if not multiplayer.is_server() or not _can_cast(pid):
 		return false
 	if pid == "jump" and not _can_launch():
 		return false
+	var locked: CharacterBody3D
+	if pid in TARGETED:
+		locked = _confirmed_target(pid, target_id, target_life)
+		if locked == null:
+			return false
 	var s := stars(pid)
 	var cost := 100.0 if pid == "deadly_sight" else _cost(pid)
 	player.set("force_mana", maxf(0.0, float(player.get("force_mana")) - cost))
@@ -354,7 +508,7 @@ func _resolve(pid: String) -> bool:
 		_:
 			if pid == "lightning":
 				_lightning_tick = 0.32
-			_target(pid)
+			_target(pid, locked)
 	if player.is_multiplayer_authority():
 		_feedback(pid)
 	else:
@@ -420,6 +574,11 @@ func tick(delta: float) -> void:
 
 
 func _tick_casts(delta: float) -> void:
+	if is_aiming():
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			cancel_aim()
+		else:
+			_update_aim()
 	_jump_delay = maxf(0.0, _jump_delay - delta)
 	_lightning_tick = maxf(0.0, _lightning_tick - delta)
 	_local_lightning = maxf(0.0, _local_lightning - delta)
@@ -436,8 +595,8 @@ func _tick_casts(delta: float) -> void:
 		var batch := _pending
 		_pending = {}
 		for pid in batch:
-			_processed = batch[pid]
-			if not _resolve(pid):
+			_processed = batch[pid].serial
+			if not _resolve(pid, batch[pid].target, batch[pid].life):
 				if pid == "jump":
 					_reject_jump.rpc_id(player.get_multiplayer_authority(), _processed)
 				_publish()
@@ -515,6 +674,7 @@ func get_hud_summary() -> Dictionary:
 		st = stars(pid)
 	return {
 		"power_id": pid,
+		"aim": _aim_hud(),
 		"power_label": label,
 		"power_stars": st,
 		"power_cost": cost,
@@ -607,7 +767,7 @@ func _apply_debuff(kind: String, dur: float, dps: float, attacker_id: int) -> vo
 	_publish()
 
 
-func _target(kind: String) -> void:
+func _target(kind: String, locked: CharacterBody3D = null) -> void:
 	var head := player.get_node("Head") as Node3D
 	var origin := head.global_position
 	var dir := -head.global_basis.z.normalized()
@@ -633,11 +793,9 @@ func _target(kind: String) -> void:
 		return
 
 	if kind == "throw":
-		var target := _find_target_player(origin, dir, 40.0, 0.86)
-		var end_pos := target.global_position + Vector3.UP if target != null else _raycast_world(origin, dir, 40.0)
-		if target != null and target.has_method("take_damage"):
-			target.call("take_damage", 16.0 + float(star_clamped) * 8.0, attacker_id, "Force Throw")
-			_push(target, dir * 9.0 + Vector3.UP * 3.0)
+		var end_pos := locked.global_position + Vector3.UP
+		locked.call("take_damage", 16.0 + float(star_clamped) * 8.0, attacker_id, "Force Throw")
+		_push(locked, origin.direction_to(end_pos) * 9.0 + Vector3.UP * 3.0)
 		_rpc_spawn_vfx.rpc("throw", origin + dir * 0.9, end_pos)
 		return
 
@@ -664,23 +822,12 @@ func _target(kind: String) -> void:
 				_rpc_spawn_vfx.rpc("deadly_sight", origin + dir * 0.4, tp)
 		return
 
-	var range_m := 10.0
-	if kind == "pull":
-		range_m = 5.0 + float(star_clamped) * 5.0 # 10, 15, 20, 25m
-	elif kind == "blinding":
-		range_m = 10.0 + float(star_clamped) * 10.0 # 20, 30, 40, 50m
-	elif kind == "grip":
-		range_m = 10.5
-
-	var target := _find_target_player(origin, dir, range_m, 0.84)
-	if target == null:
-		return
-	var t_fs: Node = target.get_node_or_null("ForceSystem")
+	var t_fs: Node = locked.get_node_or_null("ForceSystem")
 	if kind == "pull":
 		if t_fs != null and float(t_fs.get("absorb_timer")) > 0.0:
 			return
-		var pull_dir := (player.global_position - target.global_position).normalized()
-		_push(target, pull_dir * 13.5 + Vector3.UP * 4.0)
+		var pull_dir := (player.global_position - locked.global_position).normalized()
+		_push(locked, pull_dir * 13.5 + Vector3.UP * 4.0)
 	elif kind == "blinding":
 		var b_dur: float = float([0.0, 5.0, 8.0, 12.0, 16.0][star_clamped])
 		if t_fs != null:

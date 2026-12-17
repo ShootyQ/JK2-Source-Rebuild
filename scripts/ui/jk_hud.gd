@@ -186,6 +186,9 @@ func _on_draw_hud() -> void:
 			draw_layer.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + tick), xcol, 1.6, true)
 			draw_layer.draw_circle(c, 1.5, cyan)
 
+	if not is_dead and not force_info.get("aim", {}).is_empty():
+		_draw_force_lock(force_info.aim, c, vp)
+
 	# Crisp hitmarker X (white on hit, crimson on kill!)
 	if hitmarker_active:
 		var hm_col := Color(1.0, 0.20, 0.14, 0.98) if hitmarker_kill else Color(1.0, 0.98, 0.92, 0.95)
@@ -353,3 +356,43 @@ func _on_draw_hud() -> void:
 		var ty := br.y - r_dial - 18.0 - float(ti) * 22.0
 		draw_layer.draw_rect(Rect2(tx - 8.0, ty - 13.0, tw + 16.0, 18.0), Color(0.05, 0.12, 0.20, 0.80))
 		draw_layer.draw_string(font, Vector2(tx, ty), tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.42, 0.96, 1.0, 0.96))
+
+
+func _draw_force_lock(aim: Dictionary, center: Vector2, viewport: Vector2) -> void:
+	var locked := aim.has("point")
+	var point: Vector2 = aim.get("point", center)
+	var tint := Color("53dcff")
+	if aim.side == "light":
+		tint = Color("90ff95")
+	elif aim.side == "dark":
+		tint = Color("ff6650")
+	var t := Time.get_ticks_msec() * 0.001
+	var pulse := 0.5 + 0.5 * sin(t * 6.0)
+	var scale_factor := clampf(viewport.y / 900.0, 0.8, 1.6)
+	var radius := (31.0 + pulse * 3.0 if locked else 43.0) * scale_factor
+	var shadow := Color("020713d9")
+	var ink := tint if locked else Color(tint, 0.58)
+	if locked:
+		draw_layer.draw_arc(point, radius, 0, TAU, 64, shadow, 3.5, true)
+		draw_layer.draw_arc(point, radius, 0, TAU, 64, Color(tint, 0.45 + pulse * 0.5), 1.6, true)
+	for i in 4:
+		var angle := i * PI * 0.5 + t * (0.55 if locked else -0.28)
+		var span := 0.48 if locked else 0.24
+		var outer := radius + 5.0
+		draw_layer.draw_arc(point, outer, angle - span, angle + span, 20, shadow, 5.0, true)
+		draw_layer.draw_arc(point, outer, angle - span, angle + span, 20, ink, 2.5, true)
+		if locked:
+			var axis := Vector2.from_angle(i * PI * 0.5)
+			draw_layer.draw_line(point + axis * (radius - 7), point + axis * radius, Color.WHITE, 2, true)
+	var font := ThemeDB.fallback_font
+	var caption := "%s  ·  %s" % [aim.label, aim.hint]
+	var pixels := roundi(14 * scale_factor)
+	var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x + 24
+	var left := clampf(point.x - width * 0.5, 4, viewport.x - width - 4)
+	var top := point.y + radius + 12
+	if top + pixels + 16 > viewport.y:
+		top = point.y - radius - pixels - 28
+	var box := Rect2(left, top, width, pixels + 12)
+	draw_layer.draw_rect(box, shadow)
+	draw_layer.draw_line(box.position, box.position + Vector2(width, 0), ink, 1.5)
+	draw_layer.draw_string(font, box.position + Vector2(12, pixels + 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, tint)
