@@ -1,0 +1,163 @@
+# godot --headless --script tools/test_force_network.gd
+# Two ENet peers in one tree. Step the Force clocks explicitly for exact comparisons.
+extends SceneTree
+
+const PLAYER := preload("res://scenes/player/jk_player.tscn")
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, description: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(description)
+
+
+func spawn(parent: Node, id: int, powers: Dictionary) -> Node:
+	var pawn := PLAYER.instantiate()
+	pawn.name = str(id)
+	pawn.force_rank = 8
+	pawn.force_powers = powers
+	# Spawn manually without the lobby spawner. Avoid sending movement before
+	# the other subtree exists, and keep the real player collision shapes.
+	pawn.get_node("MultiplayerSynchronizer").free()
+	if id != 1:
+		pawn.position.z = -6
+		pawn.rotation.y = PI
+	parent.add_child(pawn)
+	pawn.set_physics_process(false)
+	pawn.set_process(false)
+	# Only server replicas belong in this shared physics world's target list.
+	if not pawn.multiplayer.is_server():
+		pawn.remove_from_group("players")
+		pawn.collision_layer = 0
+		pawn.collision_mask = 0
+	return pawn
+
+
+func settle() -> void:
+	for i in 6:
+		await physics_frame
+
+
+func run() -> void:
+	var server := ENetMultiplayerPeer.new()
+	var client := ENetMultiplayerPeer.new()
+	server.set_bind_ip("127.0.0.1")
+	if server.create_server(0) != OK:
+		quit(1)
+		return
+	var arena := Node3D.new()
+	var replica := Node3D.new()
+	root.add_child(arena)
+	root.add_child(replica)
+	var remote := SceneMultiplayer.new()
+	var authority := SceneMultiplayer.new()
+	set_multiplayer(authority, arena.get_path())
+	set_multiplayer(remote, replica.get_path())
+	authority.multiplayer_peer = server
+	var host = spawn(arena, 1, {"pull": 4, "lightning": 4, "speed": 4, "grip": 4})
+	host._force.cast_power("speed")
+	if client.create_client("127.0.0.1", server.host.get_local_port()) != OK:
+		quit(1)
+		return
+	remote.multiplayer_peer = client
+	for i in 180:
+		await physics_frame
+		if remote.get_unique_id() in authority.get_peers():
+			break
+	var id := remote.get_unique_id()
+	if not id in authority.get_peers():
+		push_error("ENet connection timed out")
+		quit(1)
+		return
+	var light := {"absorb": 4, "healing": 4, "blinding": 4, "speed": 4}
+	var guest = spawn(arena, id, light)
+	var observer = spawn(replica, 1, host.force_powers)
+	var local = spawn(replica, id, light)
+	await settle()
+	check(observer._force.speed_timer == 15.5 and observer.force_mana == 380, "Late join missed Speed")
+	observer._force._request_cast.rpc_id(1, "pull", 1, 0)
+	local._force._request_cast.rpc_id(1, "grip", 1, 0)
+	await settle()
+	host._force.tick(0.0)
+	guest._force.tick(0.0)
+	check(host.force_mana == 380 and guest.force_mana == 400, "Invalid caster or build")
+	host._force.cast_power("pull")
+	await settle()
+	check(local.velocity.z > 10 and local.velocity.y == 4, "Missing or doubled Pull")
+	local._force.cast_power("absorb")
+	await settle()
+	guest._force.tick(0.0)
+	await settle()
+	check(guest.force_mana == 200 and local._force.absorb_timer == 20, "Remote Absorb")
+	host._force.cast_power("lightning")
+	await settle()
+	check(guest.force_mana == 213 and local.force_mana == 213 and local.health == 100, "Absorb refund")
+	check(not host._force.cast_power("lightning"), "Lightning rate")
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(5, 5, 1)
+	wall.add_child(shape)
+	wall.position.z = -3
+	arena.add_child(wall)
+	await settle()
+	host._force.tick(0.5)
+	host._force.cast_power("lightning")
+	await settle()
+	check(guest.force_mana == 213, "Lightning passed through cover")
+	wall.free()
+	await settle()
+	local._force.cast_power("blinding")
+	await settle()
+	guest._force.tick(0.0)
+	await settle()
+	check(observer._force.blinded_timer == 16 and host._force.blinded_timer == 16, "Remote Blind")
+	local._force._request_cast.rpc_id(1, "blinding", 2, 0)
+	await settle()
+	guest._force.tick(1.0)
+	check(guest.force_mana == 117, "Replay or regeneration")
+	local._force._serial = 3  # Count the manually submitted request in the owner sequence.
+	local._force._request_cast.rpc_id(1, "healing", 3, 0)
+	await settle()
+	guest._force.tick(0.0)
+	check(guest.force_mana == 117, "Insufficient energy")
+	guest.take_damage(1000)
+	await settle()
+	check(local.is_dead and local._force.absorb_timer == 0, "Death cleanup")
+	guest._rpc_respawn.rpc(Vector3.ZERO, Vector3.ZERO)
+	await settle()
+	check(not local.is_dead and local.force_mana == 400, "Respawn")
+	local._force._request_cast.rpc_id(1, "speed", 4, 0)
+	await settle()
+	guest._force.tick(0.0)
+	check(guest.force_mana == 400, "Previous-life request")
+	guest.take_damage(80)
+	await settle()
+	local._force.cast_power("healing")
+	await settle()
+	guest._force.tick(0.0)
+	await settle()
+	check(guest.health == 100 and local.health == 100 and local.force_mana == 200, "Remote heal")
+	check(local._force.cast_power("speed") and local._force.speed_timer > 0, "Speed prediction")
+	await settle()
+	guest._force.tick(0.0)
+	await settle()
+	check(local._force.speed_timer == 0 and local.force_mana == 200, "Cooldown must correct prediction")
+	guest._force.tick(0.5)
+	local._force.cast_power("speed")
+	await settle()
+	guest._force.tick(0.0)
+	await settle()
+	check(guest._force.speed_timer == 15.5 and local.force_mana == 182, "Speed confirmation")
+	arena.free()
+	replica.free()
+	client.close()
+	server.close()
+	if failures == 0:
+		print("PASS: Force ENet authority, late join, movement, costs, effects and respawn")
+	quit(1 if failures else 0)

@@ -15,7 +15,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 
 | Dev | Task | Branch | Files / Folders Being Edited | ⛔ Do NOT Touch / Wait On | Started |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Codex | Force roadmap and Phase 1 | feat/force-network | docs/force_powers.md, scripts/player, tools/test_force_network.gd | Force RPCs and player sync | 2026-12-17 |
+| *(none)* | *Claim a task here before branching!* | — | — | — |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -68,6 +68,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
 - [x] Publish [15-phase Force roadmap](docs/force_powers.md)
+- [x] Force roadmap phase 1 — host cast checks, energy, effects and owner impulses
 - [x] Character configuration editor, persistent in-game name and independent model and saber presets
 - [x] Rank-based Force pool, regeneration and star budget with Force Powers preview
 - [x] Individual illustrated icons for all twelve Force powers
@@ -103,6 +104,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Force multiplayer foundation (Codex)
+* [Phase 1 tests and limitations](updates/2026-12-17_codex_force.md)
+* Host resolves casts and syncs the Force meter, active effects and movement impulses.
+* Both peers need this revision. Phase 2 covers alignment and stars.
 
 ### 2026-12-17 — Force roadmap (Codex)
 * [Plan and handoff](updates/2026-12-17_codex_force.md)

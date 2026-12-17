@@ -785,9 +785,6 @@ func _physics_process(delta: float) -> void:
 		_update_hud(false)
 		return
 
-	# OG JK: DF2 Force Regen (1% max Force per second = 0.5 * rank)
-	force_mana = minf(max_mana, force_mana + mana_regen_rate * delta)
-
 	# Pressing Shift activates Force Speed (if stars > 0) and enables Shift+Space Force Jump!
 	var shift_held := Input.is_action_pressed("force_speed")
 	if shift_held and not _was_speed_boost and _force != null and not _force.is_speed_active():
@@ -1457,6 +1454,8 @@ func _rpc_on_killed(attacker_name: String, weapon_name: String) -> void:
 	health = 0.0
 	shields = 0.0
 	is_dead = true
+	if _force != null:
+		_force.reset_life()
 	_respawn_timer = 3.0
 	is_ads = false
 	_grenade_charging = false
@@ -1499,7 +1498,7 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	global_position = spawn_pos
 	global_rotation = spawn_rot
 	if _force != null:
-		_force.reset_on_respawn()
+		_force.reset_life()
 	_apply_camera_mode()
 	_apply_saber_state(false)
 

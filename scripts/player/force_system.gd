@@ -41,8 +41,29 @@ var _protection_bubble: MeshInstance3D
 var _absorb_ring: MeshInstance3D
 
 
+# Reliable ordered requests carry intent only. Resolve remote casts in physics,
+# after the movement synchronizer has applied the latest body and head transforms.
+const COOLDOWNS := {"healing": 0.45, "pull": 0.4, "blinding": 0.5, "throw": 0.45,
+	"grip": 0.55, "destruction": 0.65}
+var _pending: Dictionary = {}
+var _serial := 0
+var _processed := 0
+var _last_request := 0
+var _life := 0
+var _predict_jump := 0
+var _predict_speed := 0
+var _jump_delay := 0.0
+var _ground_grace := 0.0
+var _local_lightning := 0.0
+var _refresh := 0.0
+
+
 func setup(p_player: CharacterBody3D) -> void:
 	player = p_player
+	# Movement belongs to the player's peer, but only peer 1 publishes combat results.
+	set_multiplayer_authority(1)
+	if not multiplayer.is_server():
+		_request_state.rpc_id(1)
 	_rebuild_equipped_list()
 	_build_aura_nodes()
 
@@ -130,7 +151,20 @@ func cycle_power(step: int) -> void:
 	equipped_index = posmod(equipped_index + step, equipped_list.size())
 
 
-func reset_on_respawn() -> void:
+func reset_life() -> void:
+	_life += 1
+	_pending.clear()
+	_predict_jump = 0
+	_predict_speed = 0
+	_cast_cooldown = 0.0
+	_jump_delay = 0.0
+	_ground_grace = 0.0
+	_lightning_tick = 0.0
+	_local_lightning = 0.0
+	_ds_tick = 0.0
+	_grip_tick = 0.0
+	_grip_attacker = 0
+	_grip_dps = 0.0
 	speed_timer = 0.0
 	seeing_timer = 0.0
 	persuasion_timer = 0.0
@@ -159,13 +193,7 @@ func get_jump_velocity() -> float:
 
 
 func try_force_jump() -> bool:
-	var s := stars("jump")
-	if s <= 0 or float(player.get("force_mana")) < 20.0:
-		return false
-	player.set("force_mana", maxf(0.0, float(player.get("force_mana")) - 20.0))
-	player.velocity.y = get_jump_velocity()
-	player.call("_play_sfx", "force_jump.wav", -3.0, 0.92 + float(s) * 0.05)
-	return true
+	return cast_power("jump")
 
 
 func is_speed_active() -> bool:
@@ -187,11 +215,13 @@ func filter_incoming_damage(amount: float, weapon_name: String) -> float:
 		var ratio := 0.25 * float(maxi(1, stars("absorb")))
 		var absorbed := amount * ratio
 		player.set("force_mana", minf(float(player.get("max_mana")), float(player.get("force_mana")) + absorbed))
+		_publish()
 		return maxf(0.0, amount - absorbed)
 	# Force Protection absorbs damage into its bonus shield buffer first!
 	if protection_timer > 0.0 and protection_shields > 0.0:
 		var blocked := minf(protection_shields, amount)
 		protection_shields = maxf(0.0, protection_shields - blocked)
+		_publish()
 		return maxf(0.0, amount - blocked)
 	return amount
 
@@ -208,7 +238,8 @@ func handle_input(event: InputEvent) -> bool:
 		cycle_power(1)
 		return true
 	elif event.is_action_pressed("force_cast"):
-		cast_power(current_power_id())
+		if current_power_id() != "lightning":
+			cast_power(current_power_id())
 		return true
 	elif event.is_action_pressed("force_jump_key"):
 		if player.is_on_floor():
@@ -226,119 +257,129 @@ func handle_input(event: InputEvent) -> bool:
 	return false
 
 
-func cast_power(pid: String) -> void:
-	if pid.is_empty() or _cast_cooldown > 0.0:
-		return
-	var s := stars(pid)
-	if s <= 0:
-		return
-	var mana := float(player.get("force_mana"))
+func _cost(pid: String) -> float:
+	if pid == "lightning":
+		return 45.0 - stars(pid) * 5.0
+	return float(Profiles.POWERS[pid].cost)
 
+
+func _can_cast(pid: String) -> bool:
+	if bool(player.get("is_dead")) or not equipped_list.has(pid) or stars(pid) <= 0:
+		return false
+	if float(player.get("force_mana")) < (20.0 if pid == "protection" else _cost(pid)):
+		return false
+	if _cast_cooldown > 0.0 and pid != "lightning" and pid != "jump":
+		return false
+	match pid:
+		"jump": return _jump_delay <= 0.0
+		"speed": return speed_timer <= 0.0
+		"seeing": return seeing_timer <= 0.0
+		"healing": return float(player.get("health")) < 100.0
+		"persuasion": return persuasion_timer <= 0.0
+		"absorb": return absorb_timer <= 0.0
+		"protection": return protection_timer <= 0.0
+		"deadly_sight": return not deadly_sight_active
+		"lightning": return _lightning_tick <= 0.0
+	return true
+
+
+func cast_power(pid: String) -> bool:
+	if not player.is_multiplayer_authority() or not _can_cast(pid):
+		return false
+	if multiplayer.is_server():
+		return _resolve(pid)
+	_serial += 1
 	if pid == "jump":
-		if player.is_on_floor():
-			try_force_jump()
-		return
+		_predict_jump = _serial
+		_jump_delay = 0.25
+		player.velocity.y = get_jump_velocity()
 	elif pid == "speed":
-		if speed_timer > 0.0 or mana < 20.0:
-			return
-		player.set("force_mana", mana - 20.0)
-		speed_timer = 5.5 + float(s) * 2.5 # 8, 10.5, 13, 15.5s
-		player.call("_play_sfx", "force_speed.wav", -4.0, 1.0)
+		_predict_speed = _serial
+		speed_timer = 5.5 + stars(pid) * 2.5
+	_request_cast.rpc_id(1, pid, _serial, _life)
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_cast(pid: String, serial: int, life: int) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != player.get_multiplayer_authority():
 		return
-	elif pid == "seeing":
-		if seeing_timer > 0.0 or mana < 30.0:
-			return
-		player.set("force_mana", mana - 30.0)
-		seeing_timer = 5.0 + float(s) * 5.0 # 10, 15, 20, 25s
-		player.call("_play_sfx", "force_speed.wav", -6.0, 1.35)
+	if life != _life or bool(player.get("is_dead")) or serial <= _last_request or not equipped_list.has(pid):
 		return
-	elif pid == "healing":
-		if mana < 200.0 or float(player.get("health")) >= 100.0:
-			return
-		player.set("force_mana", mana - 200.0)
-		_heal_flash = 1.0
-		_cast_cooldown = 0.45
-		player.call("_play_sfx", "force_speed.wav", -3.0, 1.48)
-		_rpc_server_heal.rpc_id(1, float(s * 20))
-		return
-	elif pid == "persuasion":
-		if persuasion_timer > 0.0 or mana < 250.0:
-			return
-		player.set("force_mana", mana - 250.0)
-		var dur := float(s) * 10.0 # 10, 20, 30, 40s
-		player.call("_play_sfx", "force_speed.wav", -5.0, 1.25)
-		_rpc_sync_buff.rpc("persuasion", dur, s)
-		return
-	elif pid == "absorb":
-		if absorb_timer > 0.0 or mana < 200.0:
-			return
-		player.set("force_mana", mana - 200.0)
-		var dur := float(s) * 5.0 # 5, 10, 15, 20s
-		player.call("_play_sfx", "force_speed.wav", -4.0, 1.15)
-		_rpc_sync_buff.rpc("absorb", dur, s)
-		return
-	elif pid == "protection":
-		# OG DF2: Protection can be cast even under 300 Force, draining pool to 0!
-		if protection_timer > 0.0 or mana < 20.0:
-			return
-		player.set("force_mana", maxf(0.0, mana - 300.0))
-		var dur := 50.0 if s >= 4 else 42.0
-		player.call("_play_sfx", "saber_on.wav", -3.0, 1.25)
-		_rpc_sync_buff.rpc("protection", dur, s)
-		return
-	elif pid == "deadly_sight":
-		if deadly_sight_active or mana < 300.0:
-			return
-		player.set("force_mana", maxf(0.0, mana - 100.0))
-		deadly_sight_active = true
-		_ds_tick = 0.0
-		player.call("_play_sfx", "saber_on.wav", -2.0, 0.62)
-		return
-	elif pid == "pull":
-		if mana < 20.0:
-			return
-		player.set("force_mana", mana - 20.0)
-		_cast_cooldown = 0.40
-		var cam: Camera3D = player.get("camera")
-		player.call("_play_sfx", "force_jump.wav", -4.0, 1.28)
-		_rpc_server_targeted_power.rpc_id(1, "pull", cam.global_position, -cam.global_transform.basis.z, s)
-		return
-	elif pid == "blinding":
-		if mana < 100.0:
-			return
-		player.set("force_mana", mana - 100.0)
-		_cast_cooldown = 0.50
-		var cam: Camera3D = player.get("camera")
-		player.call("_play_sfx", "force_speed.wav", -3.0, 1.65)
-		_rpc_server_targeted_power.rpc_id(1, "blinding", cam.global_position, -cam.global_transform.basis.z, s)
-		return
-	elif pid == "throw":
-		if mana < 30.0:
-			return
-		player.set("force_mana", mana - 30.0)
-		_cast_cooldown = 0.45
-		var cam: Camera3D = player.get("camera")
-		player.call("_play_sfx", "td_throw.wav", -3.0, 0.85)
-		_rpc_server_targeted_power.rpc_id(1, "throw", cam.global_position, -cam.global_transform.basis.z, s)
-		return
-	elif pid == "grip":
-		if mana < 50.0:
-			return
-		player.set("force_mana", mana - 50.0)
-		_cast_cooldown = 0.55
-		var cam: Camera3D = player.get("camera")
-		player.call("_play_sfx", "saber_off.wav", -4.0, 0.72)
-		_rpc_server_targeted_power.rpc_id(1, "grip", cam.global_position, -cam.global_transform.basis.z, s)
-		return
-	elif pid == "destruction":
-		if mana < 200.0:
-			return
-		player.set("force_mana", mana - 200.0)
-		_cast_cooldown = 0.65
-		var cam: Camera3D = player.get("camera")
-		player.call("_play_sfx", "explosion.wav", -4.0, 1.35)
-		_rpc_server_targeted_power.rpc_id(1, "destruction", cam.global_position, -cam.global_transform.basis.z, s)
-		return
+	# Bound work per physics frame, including repeated button presses.
+	_last_request = serial
+	if not _pending.has(pid):
+		_pending[pid] = serial
+
+
+func _can_launch() -> bool:
+	if bool(player.get("is_in_water")):
+		return player.global_position.y + 1.7 >= float(player.get("_water_surface_y"))
+	if player.is_multiplayer_authority():
+		return player.is_on_floor()
+	# Remote bodies never run move_and_slide on the server. Allow a short
+	# window for predicted movement to arrive before the jump request.
+	return _ground_grace > 0.0
+
+
+func _resolve(pid: String) -> bool:
+	if not multiplayer.is_server() or not _can_cast(pid):
+		return false
+	if pid == "jump" and not _can_launch():
+		return false
+	var s := stars(pid)
+	var cost := 100.0 if pid == "deadly_sight" else _cost(pid)
+	player.set("force_mana", maxf(0.0, float(player.get("force_mana")) - cost))
+	if COOLDOWNS.has(pid):
+		_cast_cooldown = COOLDOWNS[pid]
+	match pid:
+		"jump":
+			_jump_delay = 0.25
+			_ground_grace = 0.0
+			if player.is_multiplayer_authority():
+				player.velocity.y = get_jump_velocity()
+		"speed": speed_timer = 5.5 + s * 2.5
+		"seeing": seeing_timer = 5.0 + s * 5.0
+		"healing":
+			_heal_flash = 1.0
+			player.rpc("_rpc_sync_vitals", minf(100.0, float(player.get("health")) + s * 20.0), float(player.get("shields")), false)
+		"persuasion": persuasion_timer = s * 10.0
+		"absorb": absorb_timer = s * 5.0
+		"protection":
+			protection_timer = 50.0 if s == 4 else 42.0
+			protection_shields = [0.0, 75.0, 150.0, 200.0, 200.0][s]
+		"deadly_sight":
+			deadly_sight_active = true
+			_ds_tick = 0.0
+		_:
+			if pid == "lightning":
+				_lightning_tick = 0.32
+			_target(pid)
+	if player.is_multiplayer_authority():
+		_feedback(pid)
+	else:
+		_feedback.rpc_id(player.get_multiplayer_authority(), pid)
+	_publish()
+	return true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _feedback(pid: String) -> void:
+	match pid:
+		"jump": player.call("_play_sfx", "force_jump.wav", -3.0, 0.92 + stars(pid) * 0.05)
+		"speed": player.call("_play_sfx", "force_speed.wav", -4.0, 1.0)
+		"seeing": player.call("_play_sfx", "force_speed.wav", -6.0, 1.35)
+		"healing": player.call("_play_sfx", "force_speed.wav", -3.0, 1.48)
+		"persuasion": player.call("_play_sfx", "force_speed.wav", -5.0, 1.25)
+		"absorb": player.call("_play_sfx", "force_speed.wav", -4.0, 1.15)
+		"protection": player.call("_play_sfx", "saber_on.wav", -3.0, 1.25)
+		"deadly_sight": player.call("_play_sfx", "saber_on.wav", -2.0, 0.62)
+		"pull": player.call("_play_sfx", "force_jump.wav", -4.0, 1.28)
+		"blinding": player.call("_play_sfx", "force_speed.wav", -3.0, 1.65)
+		"throw": player.call("_play_sfx", "td_throw.wav", -3.0, 0.85)
+		"grip": player.call("_play_sfx", "saber_off.wav", -4.0, 0.72)
+		"destruction": player.call("_play_sfx", "explosion.wav", -4.0, 1.35)
+		"lightning": player.call("_play_sfx", "saber_swing.wav", -5.0, randf_range(1.65, 1.95))
 
 
 func tick(delta: float) -> void:
@@ -373,35 +414,56 @@ func tick(delta: float) -> void:
 				_grip_tick = 0.50
 				player.call("take_damage", _grip_dps * 0.50, _grip_attacker, "Force Grip")
 
-	# Local authority continuous powers (Force Lightning hold F, Deadly Sight until Force empty!)
-	if player.is_multiplayer_authority() and not bool(player.get("is_dead")):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("force_cast") and current_power_id() == "lightning":
-			var ls := stars("lightning")
-			var lcost := float(45 - ls * 5) # 40, 35, 30, 25 per tick
-			_lightning_tick -= delta
-			if ls > 0 and _lightning_tick <= 0.0 and float(player.get("force_mana")) >= lcost:
-				_lightning_tick = 0.32
-				player.set("force_mana", float(player.get("force_mana")) - lcost)
-				var cam: Camera3D = player.get("camera")
-				player.call("_play_sfx", "saber_swing.wav", -5.0, randf_range(1.65, 1.95))
-				_rpc_server_targeted_power.rpc_id(1, "lightning", cam.global_position, -cam.global_transform.basis.z, ls)
-		else:
-			_lightning_tick = 0.0
-
-		if deadly_sight_active:
-			var ds := stars("deadly_sight")
-			var mana := float(player.get("force_mana"))
-			if ds <= 0 or mana <= 1.0:
-				deadly_sight_active = false
-			else:
-				player.set("force_mana", maxf(0.0, mana - 46.0 * delta))
-				_ds_tick -= delta
-				if _ds_tick <= 0.0:
-					_ds_tick = 0.40
-					var cam: Camera3D = player.get("camera")
-					_rpc_server_targeted_power.rpc_id(1, "deadly_sight", cam.global_position, -cam.global_transform.basis.z, ds)
-
+	if not bool(player.get("is_dead")):
+		_tick_casts(delta)
 	_update_visual_auras(delta)
+
+
+func _tick_casts(delta: float) -> void:
+	_jump_delay = maxf(0.0, _jump_delay - delta)
+	_lightning_tick = maxf(0.0, _lightning_tick - delta)
+	_local_lightning = maxf(0.0, _local_lightning - delta)
+	if player.is_multiplayer_authority() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and Input.is_action_pressed("force_cast") and current_power_id() == "lightning" and _local_lightning <= 0.0:
+		if cast_power("lightning"):
+			_local_lightning = 0.32
+
+	if multiplayer.is_server():
+		if not player.is_multiplayer_authority() and stars("jump") > 0 and _jump_delay <= 0.0:
+			var feet := player.global_position + Vector3.UP * 0.15
+			var floor_hit := _raycast_world(feet, Vector3.DOWN, 0.55)
+			_ground_grace = 0.18 if feet.y - floor_hit.y < 0.54 else maxf(0.0, _ground_grace - delta)
+		var batch := _pending
+		_pending = {}
+		for pid in batch:
+			_processed = batch[pid]
+			if not _resolve(pid):
+				if pid == "jump":
+					_reject_jump.rpc_id(player.get_multiplayer_authority(), _processed)
+				_publish()
+			if bool(player.get("is_dead")):
+				return
+
+	var mana := float(player.get("force_mana"))
+	if deadly_sight_active:
+		if stars("deadly_sight") <= 0 or mana <= 1.0:
+			deadly_sight_active = false
+			_publish()
+		else:
+			mana = maxf(0.0, mana - 46.0 * delta)
+			_ds_tick -= delta
+			if multiplayer.is_server() and _ds_tick <= 0.0:
+				_ds_tick = 0.40
+				_target("deadly_sight")
+	# All peers interpolate between authoritative updates, including observers.
+	var cap := float(player.get("max_mana"))
+	player.set("force_mana", minf(cap, mana + float(player.get("mana_regen_rate")) * delta))
+	if multiplayer.is_server():
+		_refresh -= delta
+		if _refresh <= 0.0 and (mana < cap or deadly_sight_active or speed_timer > 0.0 or seeing_timer > 0.0
+				or persuasion_timer > 0.0 or absorb_timer > 0.0 or protection_timer > 0.0
+				or blinded_timer > 0.0 or gripped_timer > 0.0):
+			_publish()
 
 
 func _update_visual_auras(delta: float) -> void:
@@ -468,52 +530,91 @@ func get_hud_summary() -> Dictionary:
 # MULTIPLAYER RPCs (Server-Authoritative Combat & Synced VFX)
 # =============================================================================
 
-@rpc("any_peer", "call_local", "reliable")
-func _rpc_sync_buff(buff_name: String, dur: float, s: int) -> void:
-	if buff_name == "persuasion":
-		persuasion_timer = dur
-	elif buff_name == "absorb":
-		absorb_timer = dur
-	elif buff_name == "protection":
-		protection_timer = dur
-		protection_shields = [0.0, 75.0, 150.0, 200.0, 200.0][clampi(s, 1, 4)]
+# One reliable stream keeps snapshots ordered with deaths, respawns and impulses.
+# A newly spawned replica asks for the current state even if the caster is idle.
+@rpc("any_peer", "call_remote", "reliable")
+func _request_state() -> void:
+	if multiplayer.is_server():
+		var peer := multiplayer.get_remote_sender_id()
+		if bool(player.get("is_dead")):
+			player.rpc_id(peer, "_rpc_on_killed", "", "")
+		else:
+			player.rpc_id(peer, "_rpc_sync_vitals", player.get("health"), player.get("shields"), false)
+		_receive.rpc_id(peer, _snapshot(), _life, _processed)
 
 
-@rpc("any_peer", "call_local", "reliable")
-func _rpc_server_heal(amount: float) -> void:
-	if not multiplayer.is_server() or bool(player.get("is_dead")):
+func _snapshot() -> PackedFloat32Array:
+	return PackedFloat32Array([player.get("force_mana"), speed_timer, seeing_timer,
+		persuasion_timer, absorb_timer, protection_timer, protection_shields,
+		blinded_timer, gripped_timer, float(deadly_sight_active), _heal_flash])
+
+
+func _publish() -> void:
+	if multiplayer.is_server():
+		_refresh = 1.0
+		if not multiplayer.get_peers().is_empty():
+			_receive.rpc(_snapshot(), _life, _processed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive(state: PackedFloat32Array, life: int, ack: int) -> void:
+	_life = life
+	player.set("force_mana", state[0])
+	if ack >= _predict_speed:
+		speed_timer = state[1]
+		_predict_speed = 0
+	seeing_timer = state[2]
+	persuasion_timer = state[3]
+	absorb_timer = state[4]
+	protection_timer = state[5]
+	protection_shields = state[6]
+	blinded_timer = state[7]
+	gripped_timer = state[8]
+	deadly_sight_active = state[9] > 0.0
+	_heal_flash = state[10]
+
+
+@rpc("authority", "call_remote", "reliable")
+func _reject_jump(serial: int) -> void:
+	if _predict_jump == serial:
+		player.velocity.y = minf(player.velocity.y, float(player.get("jump_velocity")))
+
+
+func _push(target: CharacterBody3D, impulse: Vector3) -> void:
+	var system := target.get_node_or_null("ForceSystem")
+	if system == null or bool(target.get("is_dead")):
 		return
-	var new_hp := minf(100.0, float(player.get("health")) + clampf(amount, 0.0, 80.0))
-	player.set("health", new_hp)
-	player.call("_rpc_sync_vitals", new_hp, float(player.get("shields")), false)
-	if multiplayer.get_peers().size() > 0:
-		player.rpc("_rpc_sync_vitals", new_hp, float(player.get("shields")), false)
+	if target.is_multiplayer_authority():
+		target.velocity += impulse
+	else:
+		system.rpc_id(target.get_multiplayer_authority(), "_impulse", impulse)
 
 
-@rpc("any_peer", "call_local", "reliable")
-func _rpc_apply_debuff(kind: String, dur: float, extra_f: float, attacker_id: int) -> void:
-	if multiplayer.get_remote_sender_id() > 1:
-		return
-	if kind == "blind":
-		if seeing_timer <= 0.0:
-			blinded_timer = maxf(blinded_timer, dur)
+@rpc("authority", "call_remote", "reliable")
+func _impulse(impulse: Vector3) -> void:
+	if player.is_multiplayer_authority() and not bool(player.get("is_dead")):
+		player.velocity += impulse
+
+
+func _apply_debuff(kind: String, dur: float, dps: float, attacker_id: int) -> void:
+	if kind == "blind" and seeing_timer <= 0.0:
+		blinded_timer = maxf(blinded_timer, dur)
 	elif kind == "grip":
 		gripped_timer = maxf(gripped_timer, dur)
-		_grip_dps = extra_f
+		_grip_dps = dps
 		_grip_attacker = attacker_id
 		_grip_tick = 0.25
-	elif kind == "pull_vel":
-		if absorb_timer <= 0.0:
-			player.velocity += Vector3(0.0, 3.2, 0.0)
+	_publish()
 
 
-@rpc("any_peer", "call_local", "reliable")
-func _rpc_server_targeted_power(kind: String, origin: Vector3, fwd: Vector3, s: int) -> void:
-	if not multiplayer.is_server() or bool(player.get("is_dead")):
+func _target(kind: String) -> void:
+	var head := player.get_node("Head") as Node3D
+	var origin := head.global_position
+	var dir := -head.global_basis.z.normalized()
+	if not origin.is_finite() or not dir.is_finite() or dir.is_zero_approx():
 		return
 	var attacker_id := player.get_multiplayer_authority()
-	var dir := fwd.normalized()
-	var star_clamped := clampi(s, 1, 4)
+	var star_clamped := stars(kind)
 
 	if kind == "destruction":
 		var end_pos := _raycast_world(origin, dir, 48.0)
@@ -527,7 +628,7 @@ func _rpc_server_targeted_power(kind: String, origin: Vector3, fwd: Vector3, s: 
 						n.call("take_damage", dmg * f, attacker_id, "Force Destruction")
 					if n is CharacterBody3D:
 						var push := ((n as Node3D).global_position + Vector3.UP - end_pos).normalized()
-						(n as CharacterBody3D).velocity += push * (15.0 * f)
+						_push(n, push * (15.0 * f))
 		_rpc_spawn_vfx.rpc("destruction", origin + dir * 0.8, end_pos)
 		return
 
@@ -536,7 +637,7 @@ func _rpc_server_targeted_power(kind: String, origin: Vector3, fwd: Vector3, s: 
 		var end_pos := target.global_position + Vector3.UP if target != null else _raycast_world(origin, dir, 40.0)
 		if target != null and target.has_method("take_damage"):
 			target.call("take_damage", 16.0 + float(star_clamped) * 8.0, attacker_id, "Force Throw")
-			target.velocity += dir * 9.0 + Vector3.UP * 3.0
+			_push(target, dir * 9.0 + Vector3.UP * 3.0)
 		_rpc_spawn_vfx.rpc("throw", origin + dir * 0.9, end_pos)
 		return
 
@@ -557,7 +658,7 @@ func _rpc_server_targeted_power(kind: String, origin: Vector3, fwd: Vector3, s: 
 			var tp := (n as Node3D).global_position + Vector3.UP * 1.1
 			var to_t := tp - origin
 			var dist := to_t.length()
-			if dist <= max_r and to_t.normalized().dot(dir) > 0.55:
+			if dist <= max_r and to_t.normalized().dot(dir) > 0.55 and _visible_target(origin, tp, n):
 				if n.has_method("take_damage"):
 					n.call("take_damage", tick_dmg, attacker_id, "Deadly Sight")
 				_rpc_spawn_vfx.rpc("deadly_sight", origin + dir * 0.4, tp)
@@ -579,18 +680,16 @@ func _rpc_server_targeted_power(kind: String, origin: Vector3, fwd: Vector3, s: 
 		if t_fs != null and float(t_fs.get("absorb_timer")) > 0.0:
 			return
 		var pull_dir := (player.global_position - target.global_position).normalized()
-		target.velocity += pull_dir * 13.5 + Vector3.UP * 4.0
-		if t_fs != null:
-			t_fs.rpc("_rpc_apply_debuff", "pull_vel", 0.5, 0.0, attacker_id)
+		_push(target, pull_dir * 13.5 + Vector3.UP * 4.0)
 	elif kind == "blinding":
 		var b_dur: float = float([0.0, 5.0, 8.0, 12.0, 16.0][star_clamped])
 		if t_fs != null:
-			t_fs.rpc("_rpc_apply_debuff", "blind", b_dur, 0.0, attacker_id)
+			t_fs.call("_apply_debuff", "blind", b_dur, 0.0, attacker_id)
 	elif kind == "grip":
 		var g_dur := float(star_clamped + 1) # 2, 3, 4, 5s
 		var g_total: float = float([0.0, 15.0, 50.0, 105.0, 180.0][star_clamped])
 		if t_fs != null:
-			t_fs.rpc("_rpc_apply_debuff", "grip", g_dur, g_total / g_dur, attacker_id)
+			t_fs.call("_apply_debuff", "grip", g_dur, g_total / g_dur, attacker_id)
 
 
 func _raycast_world(origin: Vector3, dir: Vector3, max_dist: float) -> Vector3:
@@ -601,6 +700,13 @@ func _raycast_world(origin: Vector3, dir: Vector3, max_dist: float) -> Vector3:
 	q.exclude = [player.get_rid()]
 	var hit := space.intersect_ray(q)
 	return hit["position"] if not hit.is_empty() else (origin + dir * max_dist)
+
+
+func _visible_target(origin: Vector3, point: Vector3, target: Node3D) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(origin, point)
+	query.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or hit.collider == target
 
 
 func _find_target_player(origin: Vector3, dir: Vector3, max_dist: float, min_dot: float) -> CharacterBody3D:
@@ -615,13 +721,13 @@ func _find_target_player(origin: Vector3, dir: Vector3, max_dist: float, min_dot
 		if dist > max_dist or dist < 0.2:
 			continue
 		var d := to_t.normalized().dot(dir)
-		if d > best_dot:
+		if d > best_dot and _visible_target(origin, tp, n):
 			best_dot = d
 			best = n as CharacterBody3D
 	return best
 
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func _rpc_spawn_vfx(kind: String, start_pos: Vector3, end_pos: Vector3) -> void:
 	var root := get_tree().current_scene
 	if root == null:
