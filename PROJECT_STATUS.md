@@ -79,6 +79,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 6 — Dark mechanics and projectile collisions (Sight cadence provisional)
 - [x] Force roadmap phase 7 — Oasis debris, supplies, dropped blasters, switches and multiplayer state
 - [x] Meshy ammo pickups, looping menu and arena music, independent sound controls
+- [x] Phase 8A/B — import m10 supply racks, animate pickups and catalog local WAV/SND files
 - [x] Remove extra blank line at end of player script
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
@@ -112,6 +113,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Original supply racks and audio library (Codex)
+* [Phase 8A/B setup and testing](updates/2026-12-17_codex_stations.md)
+* Run the local sound extractor with --oasis to refresh default-scale stations and audio together.
+* Verify retail rack counts and review sound aliases before 8C.
 
 ### 2026-12-17 — Ammo and sound (Codex)
 * [Model mapping and sound settings](updates/2026-12-17_codex_ammo_music.md)

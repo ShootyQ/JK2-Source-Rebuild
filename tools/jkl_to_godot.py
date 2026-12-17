@@ -370,6 +370,9 @@ def main():
 
     write_obj_and_mtl(map_slug, materials, verts, uvs, surfaces, args.scale)
     write_godot_scene(map_slug, spawns, args.scale)
+    if (Path(chosen) if inp.suffix.lower() == ".gob" else inp).stem.lower() == "m10":
+        from oasis_stations import write_pickups
+        write_pickups(jkl_text, args.scale)
     print(f"\nDone! Open scenes/maps/{map_slug}.tscn in Godot 4 (or add it to MAPS in scripts/main.gd)!")
 
 

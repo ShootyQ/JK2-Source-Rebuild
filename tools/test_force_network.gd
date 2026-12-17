@@ -231,8 +231,8 @@ func run() -> void:
 	world.name = "Props"
 	mirror.name = "Props"
 	arena.add_child(world)
-	world.pickup_respawn = 1.0
-	world.build([["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)]])
+	world.ammo_respawn = 1.0
+	world.build([["rack",Vector3(0,0.7,-5),0.0,4.0,0.8,1.2],["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)]])
 	world.bodies[0].gravity_scale = 0
 	world.items[2].force_pull(guest)
 	replica.add_child(mirror)

@@ -62,3 +62,9 @@ scripts/player/force_debris.gd simulates managed bodies on the host. scripts/map
 ## Audio mix
 
 default_bus_layout.tres routes Music and SFX through Master. scripts/main.gd fades a single local music player between lobby and arena. Route new gameplay and ambience players to SFX before playback. JKUserSettings saves linear gains locally in settings.json and mutes each bus at zero.
+
+## Original supply stations and audio inventory
+
+tools/oasis_stations.py reads m10 THINGS and sector vertices into a local, ignored assets/models/maps/m10_pickups.json. The m10 converter and the sound extractor with --oasis both generate this file. The host replaces generated placements per recognized supply type. Rack entries share the layout RPC but never consume pickup IDs. Rotation and reappearance affect visual children only.
+
+tools/extract_jk_sounds.py keeps runtime aliases under assets/audio/jk and stores archive variants and a JSON catalog in its library subdirectory. Godot skips importing the library. Both directories are local to the player.

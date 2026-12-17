@@ -1,12 +1,43 @@
 extends RefCounted
 
 # Sample actual map surfaces on the host. The converted OBJ is local to each PC.
-static func generate(map: Node3D) -> Array:
+const ORIGINAL := "res://assets/models/maps/m10_pickups.json"
+
+
+static func original_layout() -> Dictionary:
+	if not FileAccess.file_exists(ORIGINAL):
+		return {}
+	var data = JSON.parse_string(FileAccess.get_file_as_string(ORIGINAL))
+	if data is Dictionary and data.has("items") and data.has("racks"):
+		return data
+	push_warning("Invalid Oasis pickup file. Using generated supplies.")
+	return {}
+
+
+static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	var mesh: ArrayMesh = map.get_node("MapMesh").mesh
 	var center: Vector3 = map.get_meta("plunge_center", mesh.get_aabb().get_center())
 	var space := map.get_world_3d().direct_space_state
 	var seeds: Array[Vector3] = []
 	var reserved: Array[Vector3] = []
+	var entries := []
+	var imported := {}
+	for row in original.get("items", []):
+		var pos := Vector3(row[1][0], row[1][1], row[1][2])
+		reserved.append(pos)
+		if row[0] not in ["power","energy","rail","rifle","bryar"]:
+			continue # Keep original repeater and rail detonator positions clear.
+		if row[2] != null:
+			pos.y = row[2] + 0.31
+		else:
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 0.4))
+			if not ground.is_empty() and ground.normal.y > 0.7:
+				pos.y = maxf(pos.y, ground.position.y + 0.31)
+		entries.append([row[0], pos])
+		imported[row[0]] = true
+	for rack in original.get("racks", []):
+		var base: Array = rack[0]
+		entries.append(["rack", Vector3(base[0], base[1], base[2]), rack[1], rack[2], rack[3], rack[4]])
 	var water := []
 	for child in map.get_children():
 		if child.has_method("contains_surface"):
@@ -72,9 +103,10 @@ static func generate(map: Node3D) -> Array:
 		reserved.append(point)
 		if sites.size() >= 160:
 			break
-	var entries := []
 	# Alternate supplies and debris so even small layouts get a mix.
 	for kind in ["rock","health","cargo","energy","scrap","shield","rock","switch","rifle","cargo","power","scrap","rail","rock","bryar","energy","cargo","shield","rock","health","scrap","energy","rock","power","cargo","energy","rock","scrap"]:
+		if imported.has(kind):
+			continue
 		if sites.is_empty():
 			break
 		var best := 0

@@ -23,3 +23,5 @@ __pycache__/
 
 # Locally extracted OG JK: DF2 audio (each dev runs tools/extract_jk_sounds.py locally)
 assets/audio/jk/
+# Local multiplayer object positions from JK1MP.GOB
+assets/models/maps/m10_pickups.json

@@ -10,6 +10,8 @@ Usage (from the repo root):
 """
 
 import argparse
+import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -43,88 +45,119 @@ SOUND_MAP: dict[str, list[str]] = {
 }
 
 
-def read_gob_wavs(gob_path: Path) -> dict[str, bytes]:
-    data = gob_path.read_bytes()
-    if len(data) < 16 or data[:4] != b"GOB ":
-        return {}
-    _, _ver, tbl_off = struct.unpack_from("<4sLL", data, 0)
-    (num_files,) = struct.unpack_from("<L", data, tbl_off)
-    wavs: dict[str, bytes] = {}
-    pos = tbl_off + 4
-    for _ in range(num_files):
-        off, sz, raw_name = struct.unpack_from("<LL128s", data, pos)
-        pos += 136
-        name = raw_name.split(b"\x00", 1)[0].decode("latin-1").replace("\\", "/").lower()
-        if name.endswith(".wav"):
-            wavs[name] = data[off : off + sz]
-    return wavs
+def entries(path):
+    """Read only relevant files, including the optional original multiplayer map."""
+    with path.open("rb") as f:
+        magic, _, table = struct.unpack("<4sLL", f.read(12))
+        if magic != b"GOB ":
+            raise ValueError("bad GOB header")
+        size = path.stat().st_size
+        f.seek(table)
+        count, = struct.unpack("<L", f.read(4))
+        if table + 4 + count * 136 > size:
+            raise ValueError("truncated GOB directory")
+        for i in range(count):
+            f.seek(table + 4 + i * 136)
+            off, length, raw = struct.unpack("<LL128s", f.read(136))
+            name = raw.split(b"\0", 1)[0].decode("latin1").replace(chr(92), "/").lower()
+            if not name.endswith((".wav", ".snd")) and name.split("/")[-1] != "m10.jkl":
+                continue
+            if off + length > size:
+                raise ValueError("truncated " + name)
+            f.seek(off)
+            yield name, f.read(length)
 
 
-def collect_gobs(target: Path) -> list[Path]:
-    if target.is_file() and target.suffix.lower() == ".gob":
-        return [target]
-    gobs: list[Path] = []
-    for sub in ["Resource", "Episode", "."]:
-        d = target / sub
-        if d.is_dir():
-            for p in sorted(d.glob("*.gob")) + sorted(d.glob("*.GOB")):
-                if p not in gobs:
-                    gobs.append(p)
-    return gobs
+def collect_gobs(target):
+    if target.is_file():
+        return [target] if target.suffix.lower() == ".gob" else []
+    dirs = {p.name.lower(): p for p in target.iterdir() if p.is_dir()}
+    return [p for d in [dirs.get("resource"), dirs.get("episode"), target] if d
+            for p in sorted(d.iterdir(), key=lambda p: p.name.lower())
+            if p.is_file() and p.suffix.lower() == ".gob"]
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Extract classic JK: DF2 sounds from local GOB archives")
-    ap.add_argument("path", type=Path, help="Path to your Star Wars Jedi Knight install folder (or a single .gob)")
-    ap.add_argument("--list", action="store_true", help="List all .wav filenames found inside the GOBs")
+def sound_events(data):
+    events = []
+    for line in data.decode("latin1").splitlines():
+        fields = line.partition("#")[0].split()
+        if len(fields) >= 2 and fields[1].lower().endswith(".wav"):
+            events.append({"event": fields[0], "wav": fields[1].lower().replace(chr(92), "/"),
+                           "parameters": fields[2:]})
+    return events
+
+
+def extract(gobs, out, listing=False, oasis=False):
+    catalog = {"files": [], "aliases": {}, "missing": []}
+    wavs = {}
+    level = None
+    library = out / "library"
+    if not listing:
+        library.mkdir(parents=True, exist_ok=True)
+        (library / ".gdignore").touch()
+    for index, path in enumerate(gobs):
+        try:
+            for i, (name, data) in enumerate(entries(path)):
+                if name.endswith(".jkl"):
+                    if path.name.lower() == "jk1mp.gob" or len(gobs) == 1:
+                        level = data
+                    continue
+                if listing:
+                    print(path.name, name)
+                    continue
+                # Never use archive paths as filesystem paths. Keep duplicate variants.
+                base = re.sub("[^a-z0-9_.-]", "_", name.split("/")[-1])
+                dest = library / f"{index:03}_{i:05}_{base}"
+                dest.write_bytes(data)
+                row = {"archive": path.name, "source": name, "file": dest.name}
+                if name.endswith(".snd"):
+                    row["events"] = sound_events(data)
+                else:
+                    wavs.setdefault(name, dest)
+                catalog["files"].append(row)
+        except (ValueError, struct.error) as error:
+            print(f"Skipping damaged archive {path}: {error}", file=sys.stderr)
+    if listing:
+        return
+    if catalog["files"]:
+        names = sorted(wavs)
+        for alias, patterns in SOUND_MAP.items():
+            source = next((n for pat in patterns for n in names if pat in n.split("/")[-1]), None)
+            if source:
+                (out / alias).write_bytes(wavs[source].read_bytes())
+                catalog["aliases"][alias] = wavs[source].name
+            else:
+                catalog["missing"].append(alias)
+        (library / "catalog.json").write_text(json.dumps(catalog, indent=2), encoding="utf-8")
+        classes = sum("events" in row for row in catalog["files"])
+        print(f"{len(catalog['files'])-classes} WAV, {classes} SND, {len(catalog['aliases'])} aliases")
+        print("Catalog:", library / "catalog.json")
+    else:
+        print("No audio found in selected archives.", file=sys.stderr)
+    if oasis:
+        if not level:
+            raise ValueError("Could not find m10.jkl in Episode/JK1MP.GOB")
+        from oasis_stations import write_pickups
+        write_pickups(level.decode("latin1"))
+    if not catalog["files"]:
+        raise ValueError("Check your Resource folder")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Index local JK sounds and sound classes")
+    ap.add_argument("path", type=Path, help="JK install directory or GOB")
+    ap.add_argument("--list", action="store_true", help="List WAV and SND entries without writing")
+    ap.add_argument("--oasis", action="store_true", help="Also import m10 pickups for existing maps")
     args = ap.parse_args()
-
     if not args.path.exists():
         sys.exit(f"Path not found: {args.path}")
-
     gobs = collect_gobs(args.path)
     if not gobs:
-        sys.exit(f"No .gob archives found in {args.path}")
-
-    all_wavs: dict[str, bytes] = {}
-    for g in gobs:
-        found = read_gob_wavs(g)
-        if found:
-            print(f"Scanned {g.name}: {len(found)} .wav files")
-            for k, v in found.items():
-                if k not in all_wavs:
-                    all_wavs[k] = v
-
-    if args.list:
-        for name in sorted(all_wavs.keys()):
-            print(f"  {name}")
-        print(f"\nTotal: {len(all_wavs)} .wav files")
-        return
-
-    AUDIO_OUT.mkdir(parents=True, exist_ok=True)
-    wav_names = sorted(all_wavs.keys())
-    extracted = 0
-
-    for out_name, patterns in SOUND_MAP.items():
-        match_key = None
-        for pat in patterns:
-            for wn in wav_names:
-                base = Path(wn).name
-                if pat in base:
-                    match_key = wn
-                    break
-            if match_key:
-                break
-        if match_key:
-            out_path = AUDIO_OUT / out_name
-            out_path.write_bytes(all_wavs[match_key])
-            print(f"  [OK] {out_name:18s} <- {match_key} ({len(all_wavs[match_key]) // 1024} KB)")
-            extracted += 1
-        else:
-            print(f"  [--] {out_name:18s} (no match found; run with --list to inspect names)")
-
-    print(f"\nExtracted {extracted}/{len(SOUND_MAP)} sounds into {AUDIO_OUT.relative_to(REPO_ROOT)}!")
-    print("Just press F5 in Godot — sounds load automatically!")
+        sys.exit("No GOB archives found")
+    try:
+        extract(gobs, AUDIO_OUT, args.list, args.oasis)
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))
 
 
 if __name__ == "__main__":

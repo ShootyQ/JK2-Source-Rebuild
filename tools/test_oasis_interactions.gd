@@ -53,6 +53,22 @@ func run() -> void:
 	check(arena.bodies.size() == 14 and arena.items.size() == 20, "Mixed props and pickups")
 	arena.queue_free()
 	await physics_frame
+	var imported := Layout.generate(map, {
+		"items": [["rail", [4,1,2], 0.8], ["detonator", [5,1,2], 0.8], ["rifle", [6,1,2], 0.8]],
+		"racks": [[[5,0.8,2], 0.0, 4.0, 0.8, 1.2]]
+	})
+	arena = Arena.new()
+	map.add_child(arena)
+	arena.build(imported)
+	check(arena.items.size() == 20, "Replace generated items and reserve missing guns")
+	var pack := arena.items[0]
+	check(pack.kind == "rail" and pack.position.is_equal_approx(Vector3(4,1.11,2)), "Shelf clearance")
+	var anchor := pack.position
+	pack._process(1.5)
+	check(is_equal_approx(pack._display.rotation.y, PI / 2) and pack.position == anchor, "Visual spin only")
+	check(arena.ammo_respawn == 10 and arena.weapon_respawn == 20, "Supply cooldowns")
+	arena.queue_free()
+	await physics_frame
 	arena = Arena.new()
 	arena.pickup_respawn = 0.35
 	arena.debris_respawn = 1.2

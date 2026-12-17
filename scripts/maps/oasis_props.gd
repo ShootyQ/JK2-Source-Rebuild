@@ -117,3 +117,39 @@ static func _ammo(root: Node3D, mesh: Mesh, pack_type: int, length: float) -> vo
 	finish.set_shader_parameter("box_size", bounds.size)
 	model.material_override = finish
 	root.add_child(model)
+
+
+# Local X runs along the original sector. Cladding covers the old luminous strips.
+static func rack(parent: Node3D, entry: Array) -> void:
+	var frame := Node3D.new()
+	frame.position = entry[1]
+	frame.rotation.y = entry[2]
+	parent.add_child(frame)
+	var width: float = entry[3]
+	var depth: float = entry[4]
+	var height: float = entry[5]
+	var deck := part(frame, Vector3(width, 0.035, depth), Vector3.UP * 0.01, STEEL)
+	var metal := deck.material_override as StandardMaterial3D
+	metal.albedo_texture = preload("res://assets/materials/chasm/blast_door_albedo.jpg")
+	metal.uv1_triplanar = true
+	metal.metallic = 0.65
+	part(frame, Vector3(width, 0.06, depth), Vector3.UP * (height - 0.025), DARK)
+	var gold := Color("ffd45b")
+	for side in [-1, 1]:
+		var x: float = side * (width / 2 - 0.025)
+		part(frame, Vector3(0.06, height, depth), Vector3(x, height / 2, 0), DARK)
+		for j in 3:
+			part(frame, Vector3(0.07, 0.07, depth * 0.65), Vector3(x, height * (j + 1) / 4, 0), gold, true)
+	var count := clampi(roundi(width / 0.45), 4, 24)
+	for i in count:
+		var x := width * ((i + 0.5) / count - 0.5)
+		part(frame, Vector3(width / count * 0.57, 0.024, depth * 0.88), Vector3(x, height - 0.06, 0), gold, true)
+	for side in [-1, 1]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(width * side * 0.25, height - 0.16, 0)
+		lamp.light_color = gold
+		lamp.light_energy = 0.65
+		lamp.omni_range = width * 0.34 + 0.5
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 18.0
+		frame.add_child(lamp)

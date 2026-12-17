@@ -7,14 +7,34 @@ var dropped := false
 var timer := 0.0
 var lit := false
 var index: int
+var _display: Node3D
+var _phase := 0.0
+var _appear := 1.0
 
 
 func _ready() -> void:
 	add_to_group("force_pullable")
-	Visual.pickup(self, kind)
+	set_process(kind != "switch" and not dropped)
+	if is_processing():
+		_display = Node3D.new()
+		add_child(_display)
+		_phase = index * 0.83
+	Visual.pickup(_display if _display else self, kind)
 	set_meta("pull_id", -1 - index)
 	set_meta("pull_version", 0)
 	apply_state(global_position, active, lit, 0)
+
+
+# Only move the visual. Keep network state and Force Pull anchors stationary.
+func _process(delta: float) -> void:
+	if not active:
+		return
+	_phase = fmod(_phase + delta * TAU / 6.0, TAU)
+	_display.rotation.y = _phase
+	_display.position.y = sin(_phase * 2.0) * 0.02
+	if _appear < 1.0:
+		_appear = minf(1.0, _appear + delta / 0.2)
+		_display.scale = Vector3.ONE * smoothstep(0.0, 1.0, _appear)
 
 
 func apply_state(point: Vector3, available: bool, powered: bool, version: int) -> void:
@@ -22,6 +42,9 @@ func apply_state(point: Vector3, available: bool, powered: bool, version: int) -
 	active = available
 	lit = powered
 	set_meta("pull_version", version)
+	if _display and available and not visible:
+		_appear = 0.0
+		_display.scale = Vector3.ONE * 0.001
 	visible = active or kind == "switch"
 	if kind == "switch":
 		$Beacon.visible = lit
@@ -50,6 +73,13 @@ func force_pull(pawn: Node) -> void:
 		timer = 0.75
 	else:
 		pawn.collect_supply(kind, get_parent().energy_per_box)
-		timer = 0.0 if dropped else get_parent().pickup_respawn
+		if dropped:
+			timer = 0.0
+		elif kind in ["energy", "rail", "power"]:
+			timer = get_parent().ammo_respawn
+		elif kind in ["bryar", "rifle"]:
+			timer = get_parent().weapon_respawn
+		else:
+			timer = get_parent().pickup_respawn
 	active = false
 	get_parent().publish_item(self)

@@ -1,0 +1,104 @@
+"""Run python tools/test_local_import.py without a game install."""
+import json
+from pathlib import Path
+import struct
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import extract_jk_sounds as audio
+import oasis_stations
+
+
+def archive(path, files):
+    body = bytearray()
+    directory = bytearray()
+    for name, content in files.items():
+        directory.extend(struct.pack("<LL128s", 12 + len(body), len(content), name))
+        body.extend(content)
+    path.write_bytes(struct.pack("<4sLL", b"GOB ", 20, 12+len(body)) +
+                     body + struct.pack("<L", len(files)) + directory)
+
+
+class TestImport(unittest.TestCase):
+    def test_rail_rack(self):
+        level = """section: georesource
+world vertices 4
+0: 0 0 0
+1: 0 0.5 0
+2: 0.1 0.5 0.12
+3: 0.1 0 0.12
+section: sectors
+sector 6
+vertices 4
+0: 0
+1: 1
+2: 2
+3: 3
+section: templates
+custompack _powerup class=item_railcharge.cog
+section: things
+0: custompack item .05 .1 .03 0 0 0 6
+1: railcharge item .05 .2 .03 0 0 0 6
+2: railcharges item .05 .3 .03 0 0 0 6
+3: railgun item .05 .4 .03 0 0 0 6
+"""
+        data = oasis_stations.recover(level, 10)
+        self.assertEqual([row[0] for row in data["items"]], ["rail"]*3 + ["detonator"])
+        self.assertAlmostEqual(data["racks"][0][2], 5.0)
+
+    def test_combined(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = root / "assets"
+            (root / "episode").mkdir()
+            (root / "Resource").mkdir()
+            archive(root / "Resource/Res2.gob", {
+                b"sound\\saberon.wav": b"first",
+                b"misc\\hero.SND": b"jump sound\\jump.wav 0x10 0.5 # comment\n",
+                b"../../jump.wav": b"jump",
+            })
+            jkl = """section: georesource
+world vertices 4
+0: 0 0 0.08
+1: 0.5 0 0.08
+2: 0.5 0.1 0.2
+3: 0 0.1 0.2
+section: sectors
+Sector 5
+vertices 4
+0: 0
+1: 1
+2: 2
+3: 3
+section: things
+World things 4
+0: +powercell thing 0.05 0.05 .1 0 0 0 5
+1: +repeater thing 0.15 0.05 .1 0 0 0 5
+2: +energycell thing 0.25 0.05 .1 0 0 0 5
+3: +strifle thing 0.35 0.05 .1 0 0 0 5
+"""
+            archive(root / "episode/JK1MP.GOB", {
+                b"JKL\\M10.JKL": jkl.encode(),
+                b"sound\\saberon.wav": b"second",
+            })
+            gobs = audio.collect_gobs(root)
+            audio.extract(gobs, out, listing=True)
+            self.assertFalse(out.exists())
+            layout = root / "items.json"
+            write = oasis_stations.write_pickups
+            with patch.object(oasis_stations, "write_pickups", lambda text: write(text, output=layout)):
+                audio.extract(gobs, out, oasis=True)
+            data = json.loads(layout.read_text())
+            self.assertEqual(data["items"][0], ["power", [0.5, 1, -0.5], 0.8])
+            self.assertEqual([row[0] for row in data["items"]], ["power","repeater","energy","rifle"])
+            self.assertEqual(data["racks"][0][2:4], [5, 1])
+            self.assertEqual((out / "saber_on.wav").read_bytes(), b"first")
+            catalog = json.loads((out / "library/catalog.json").read_text())
+            self.assertEqual(len(catalog["files"]), 4)
+            self.assertEqual(catalog["files"][1]["events"][0]["event"], "jump")
+            self.assertFalse((root / "jump.wav").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

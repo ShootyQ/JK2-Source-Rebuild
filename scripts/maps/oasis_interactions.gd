@@ -6,6 +6,8 @@ const Visual := preload("res://scripts/maps/oasis_props.gd")
 const FX := preload("res://scripts/water_fx.gd")
 const Layout := preload("res://scripts/maps/oasis_layout.gd")
 @export var pickup_respawn := 25.0
+@export var ammo_respawn := 10.0
+@export var weapon_respawn := 20.0
 @export var debris_respawn := 20.0
 @export var energy_per_box := 20
 var items: Array[Item] = []
@@ -38,7 +40,7 @@ func populate(map: Node3D) -> void:
 	# The waterfall is anchored after two physics frames.
 	for i in 3:
 		await get_tree().physics_frame
-	build(Layout.generate(map))
+	build(Layout.generate(map, Layout.original_layout()))
 
 
 func build(entries: Array) -> void:
@@ -47,7 +49,9 @@ func build(entries: Array) -> void:
 	layout = entries
 	for entry in layout:
 		var kind: String = entry[0]
-		if kind in ["rock", "cargo", "scrap"]:
+		if kind == "rack":
+			Visual.rack(self, entry)
+		elif kind in ["rock", "cargo", "scrap"]:
 			var body := Prop.new()
 			body.name = "Debris%d" % bodies.size()
 			body.position = entry[1]
