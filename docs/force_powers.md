@@ -30,7 +30,7 @@ Ship one playable phase at a time. Record tests and remaining limitations in upd
 
 Four stars per standard power. Neutral stays available throughout. The first Light or Dark investment locks the opposite side at every rank. Refund all aligned stars to switch sides while keeping Neutral. A rank 8 build can spend 16 on either side and eight on Neutral, for example four Jump and four Speed.
 
-**Open decision** — confirm how multiplayer awards Protection and Deadly Sight. Proposed rank 8 rule grants the matching four-star ultimate automatically at 16 aligned stars without spending the other eight.
+**Phase 2 project rule** — at rank 8, all 16 Light or Dark stars grant four-star Protection or Deadly Sight respectively. This bonus is free and recalculated by the host. The other eight stars remain available for Neutral powers. Original multiplayer unlock requirements remain unverified.
 
 Support legacy saves and warn before rank changes discard stars. Add icon click and right-click assignment alongside plus/minus, locked reasons, hover details, an alignment indicator, luminous diamonds and dedicated ultimate art. Test save, reload, refund, side switch and rank changes.
 

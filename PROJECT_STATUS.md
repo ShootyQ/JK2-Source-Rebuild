@@ -72,7 +72,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Character configuration editor, persistent in-game name and independent model and saber presets
 - [x] Rank-based Force pool, regeneration and star budget with Force Powers preview
 - [x] Individual illustrated icons for all twelve Force powers
-- [ ] Allocate stars to individual powers
+- [x] Force roadmap phase 2 — alignment, refundable stars, rank warnings and automatic bonuses
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [ ] Force Jump (client-predicted high jump + hold-to-charge)
 - [ ] Force Speed (client-predicted speed boost + FOV kick + trail)
@@ -104,6 +104,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Force stars and alignment (Codex)
+* [Phase 2 preview and tests](updates/2026-12-17_codex_force_stars.md)
+* Light and Dark lock each other at all ranks. Full rank 8 sides grant a free four-star bonus.
+* Older mixed builds split into two profiles. Update host and clients together.
 
 ### 2026-12-17 — Force multiplayer foundation (Codex)
 * [Phase 1 tests and limitations](updates/2026-12-17_codex_force.md)

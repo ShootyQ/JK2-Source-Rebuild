@@ -32,8 +32,8 @@ func run() -> void:
 	for child in editor._canvas.get_children():
 		if child is TextureRect and child.texture and child.texture.resource_path.begins_with("res://assets/ui/powers/"):
 			icons[child.texture.resource_path] = true
-	if icons.size() != 12:
-		fail("Expected twelve distinct Force power icons")
+	if icons.size() != 14:
+		fail("Expected fourteen distinct Force power icons")
 		return
 	editor._show_page(Editor.Page.GEAR)
 	editor._save()

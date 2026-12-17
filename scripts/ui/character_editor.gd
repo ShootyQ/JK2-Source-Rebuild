@@ -25,6 +25,7 @@ var _rank: Label
 var _list: ItemList
 var _summary: Array[Label] = []
 var _confirm: ConfirmationDialog
+var _rank_confirm := ConfirmationDialog.new()
 
 
 func open(profiles: Profiles) -> void:
@@ -49,6 +50,10 @@ func open(profiles: Profiles) -> void:
 	_confirm.ok_button_text = "Remove"
 	_confirm.confirmed.connect(_remove)
 	add_child(_confirm)
+	_rank_confirm.title = "Change Force rank?"
+	_rank_confirm.ok_button_text = "Apply rank"
+	_rank_confirm.confirmed.connect(_apply_rank)
+	add_child(_rank_confirm)
 	_show_page(Page.LIST)
 
 
@@ -182,7 +187,7 @@ func _select(index: int) -> void:
 	_profiles.selected = index
 	var row := _profiles.entries[index]
 	_summary[0].text = row.name
-	_summary[1].text = Profiles.rank_text(row.rank)
+	_summary[1].text = Profiles.rank_text(row.rank, row.get("powers", {}))
 	_summary[2].text = Profiles.MODELS[row.model].label
 	_summary[3].text = Profiles.SABERS[row.saber].label
 
@@ -257,8 +262,20 @@ func _identity() -> void:
 
 func _shift_rank(step: int) -> void:
 	_draft.rank = posmod(_draft.rank + step, Profiles.TITLES.size())
-	_draft["powers"] = Profiles.sanitize_powers(_draft.rank, _draft.get("powers", {}))
-	_rank.text = Profiles.rank_text(_draft.rank, _draft["powers"])
+	# Browsing ranks must never mutate the draft's allocation.
+	var preview := Profiles.sanitize_powers(_draft.rank, _draft.powers)
+	_rank.text = Profiles.rank_text(_draft.rank, preview)
+	_message.text = "Review changes on Next." if not _losses(preview).is_empty() else ""
+
+
+func _losses(preview: Dictionary) -> PackedStringArray:
+	var losses := PackedStringArray()
+	for pid in _draft.powers:
+		var removed := int(_draft.powers[pid]) - int(preview.get(pid, 0))
+		if removed > 0:
+			var label: String = Profiles.POWERS[pid].label
+			losses.append("%s  −%d" % [label, removed] if pid in Profiles.STANDARD else label + " bonus")
+	return losses
 
 
 func _next() -> void:
@@ -270,6 +287,16 @@ func _next() -> void:
 		if i != _editing and _profiles.entries[i].name.nocasecmp_to(_draft.name) == 0:
 			_message.text = "That configuration name is already in use."
 			return
+	var losses := _losses(Profiles.sanitize_powers(_draft.rank, _draft.powers))
+	if not losses.is_empty():
+		_rank_confirm.dialog_text = "Rank %d removes these investments or bonuses.\n\n%s\n\nCancel to choose another rank." % [_draft.rank, "\n".join(losses)]
+		_rank_confirm.popup_centered()
+		return
+	_apply_rank()
+
+
+func _apply_rank() -> void:
+	_draft.powers = Profiles.sanitize_powers(_draft.rank, _draft.powers)
 	_show_page(Page.GEAR)
 
 
@@ -331,139 +358,124 @@ func _mini_btn(label_txt: String, x: float, y: float, w: float, h: float, edge: 
 	return btn
 
 
-func _power_diamonds(count: int) -> String:
-	var s := ""
-	for k in range(4):
-		if k > 0:
-			s += " "
-		s += "◆" if k < count else "◇"
-	return s
+func _power_icon(pid: String, x: int, y: int, enabled: bool, hint: String, info: Label) -> void:
+	var icon := TextureRect.new()
+	icon.name = "Icon_" + pid
+	icon.texture = load("res://assets/ui/powers/%s.png" % pid)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.modulate = Color.WHITE if enabled else Color(0.55, 0.55, 0.64, 0.78)
+	icon.mouse_filter = MOUSE_FILTER_STOP
+	icon.mouse_entered.connect(func(): info.text = hint)
+	icon.tooltip_text = hint
+	if pid in Profiles.STANDARD:
+		if enabled:
+			icon.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		icon.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				icon.accept_event()
+				_adjust_power(pid, 1 if event.button_index == MOUSE_BUTTON_LEFT else -1)
+		)
+	_place(icon, x, y, 68, 68)
 
 
 func _powers(status_hint: String = "") -> void:
-	var pdict: Dictionary = Profiles.sanitize_powers(_draft.rank, _draft.get("powers", {}))
-	_draft["powers"] = pdict
+	var pdict := Profiles.sanitize_powers(_draft.rank, _draft.powers)
+	_draft.powers = pdict
 	var budget := Profiles.stars_budget(_draft.rank)
-	var spent := Profiles.spent_stars(pdict)
-	var remaining := maxi(0, budget - spent)
-
+	var remaining := budget - Profiles.spent_stars(pdict)
+	var light := Profiles.side_stars(pdict, "light")
+	var dark := Profiles.side_stars(pdict, "dark")
+	var alignment := "LIGHT" if light else ("DARK" if dark else "NEUTRAL")
+	var green := Color("95f8b2")
+	var red := Color("ff8c78")
+	var accent := green if light else (red if dark else ICE)
 	_panel(120, 44, 1680, 140, GOLD, Color("25120cd9"))
 	_label(_draft.name, 960, 48, 1500, 48, GOLD, true)
-	_label("%s  ·  Max Force: %d  ·  Regen: %.1f/s" % [
+	_label("%s  ·  Max Force %d  ·  Regen %.1f/s" % [
 		Profiles.rank_text(_draft.rank, pdict), _draft.rank * 50, _draft.rank * 0.5
 	], 960, 122, 1300, 28, IVORY)
-	_label("Force Powers", 960, 200, 1100, 52, GOLD, true)
-
-	var info_lbl := _label(
-		status_hint if not status_hint.is_empty() else "Click + / − to assign Force Stars (max 4 per power). Rank 7–8 locks Light or Dark.",
-		960, 886, 1680, 24, Color("ffcf8a") if not status_hint.is_empty() else IVORY
-	)
-
+	_label("Force Powers", 960, 195, 1100, 50, GOLD, true)
+	var info := _label(status_hint if status_hint else "Click an icon to invest. Right-click to refund. Neutral powers stay available on either side.",
+		960, 885, 1740, 24, IVORY)
 	var groups := [
-		["Light", Color("95f8b2"), ["healing", "persuasion", "blinding", "absorb"]],
-		["Neutral", ICE, ["jump", "speed", "pull", "seeing"]],
-		["Dark", Color("ff8c78"), ["throw", "grip", "lightning", "destruction"]],
+		["light", green, Profiles.LIGHT_CORE],
+		["neutral", ICE, Profiles.NEUTRAL_CORE],
+		["dark", red, Profiles.DARK_CORE],
 	]
-	var panel_h: int = 482 if int(_draft.rank) >= 8 else 422
 	for i in groups.size():
 		var x := 380 + i * 580
-		var group: Array = groups[i]
-		var gcol: Color = group[1]
-		var pids: Array = group[2]
-		_panel(x - 266, 280, 532, panel_h, gcol, Color("100c14d9"))
-		_label(group[0], x, 290, 490, 38, gcol, true)
-
-		for j in pids.size():
-			var pid: String = pids[j]
-			var pinfo: Dictionary = Profiles.POWERS[pid]
-			var stars_val := int(pdict.get(pid, 0))
-			var unlocked: bool = int(_draft.rank) >= int(pinfo["unlock"])
-			var y := 354 + 84 * j
-
-			var icon := TextureRect.new()
-			icon.texture = load("res://assets/ui/powers/%s.png" % String(pinfo["icon"]))
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			icon.modulate = Color.WHITE if unlocked else Color(0.45, 0.45, 0.52, 0.72)
-			_place(icon, x - 246, y, 68, 68)
-
-			var cap_txt := String(pinfo["label"])
-			if not unlocked:
-				cap_txt += " (R%d)" % int(pinfo["unlock"])
-			var caption := _label(cap_txt, x - 62, y + 10, 212, 24, IVORY if unlocked else Color("7c889c"))
-			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-
-			_label(_power_diamonds(stars_val), x + 102, y + 12, 132, 24, gcol if unlocked else Color("4a5464"))
-
-			var minus_b := _mini_btn("−", x + 172, y + 14, 38, 40, gcol, func():
-				_adjust_power(pid, -1)
-			)
-			minus_b.disabled = (stars_val <= 0)
-			minus_b.mouse_entered.connect(func(): info_lbl.text = "%s — %s" % [String(pinfo["label"]), String(pinfo["desc"])])
-
-			var plus_b := _mini_btn("+", x + 216, y + 14, 38, 40, gcol, func():
-				_adjust_power(pid, 1)
-			)
+		var side: String = groups[i][0]
+		var color: Color = groups[i][1]
+		var ids: Array = groups[i][2]
+		_panel(x - 266, 280, 532, 482, color, Color("100c14e6"))
+		_label(side.capitalize(), x, 288, 490, 38, color, true)
+		for j in ids.size():
+			var pid: String = ids[j]
+			var data: Dictionary = Profiles.POWERS[pid]
+			var count := int(pdict.get(pid, 0))
+			var y := 350 + 83 * j
+			var lock := Profiles.lock_reason(_draft.rank, pdict, pid)
 			var err := Profiles.can_increment_power(_draft.rank, pdict, pid)
-			plus_b.disabled = not err.is_empty()
-			plus_b.tooltip_text = err if not err.is_empty() else String(pinfo["desc"])
-			plus_b.mouse_entered.connect(func():
-				info_lbl.text = err if not err.is_empty() else ("%s — %s" % [String(pinfo["label"]), String(pinfo["desc"])])
-			)
-
-		# Rank 8 Ultimate row (Protection under Light, Deadly Sight under Dark!)
-		if _draft.rank >= 8 and i != 1:
-			var ult_id := "protection" if i == 0 else "deadly_sight"
-			var uinfo: Dictionary = Profiles.POWERS[ult_id]
-			var ustars := int(pdict.get(ult_id, 0))
-			var uy := 694
-			var ucap := _label("★ " + String(uinfo["label"]), x - 110, uy + 8, 250, 24, GOLD)
-			ucap.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			_label(_power_diamonds(ustars), x + 102, uy + 10, 132, 22, GOLD)
-			var u_minus := _mini_btn("−", x + 172, uy + 8, 38, 38, GOLD, func(): _adjust_power(ult_id, -1))
-			u_minus.disabled = (ustars <= 0)
-			var u_plus := _mini_btn("+", x + 216, uy + 8, 38, 38, GOLD, func(): _adjust_power(ult_id, 1))
-			var uerr := Profiles.can_increment_power(_draft.rank, pdict, ult_id)
-			u_plus.disabled = not uerr.is_empty()
-			u_plus.mouse_entered.connect(func():
-				info_lbl.text = uerr if not uerr.is_empty() else ("%s — %s" % [String(uinfo["label"]), String(uinfo["desc"])])
-			)
+			var enabled := lock.is_empty()
+			var hint := "%s — %s" % [data.label, data.desc if enabled else lock]
+			_power_icon(pid, x - 246, y, enabled, hint, info)
+			var label: String = data.label
+			if _draft.rank < data.unlock:
+				label += " (R%d)" % data.unlock
+			var caption := _label(label, x - 62, y + 10, 212, 24, IVORY if enabled else Color("9193a4"))
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			var gems := StarRow.new()
+			gems.budget = 4
+			gems.count = count
+			gems.tint = color if enabled else Color("55596b")
+			_place(gems, x + 28, y + 14, 132, 40)
+			var minus := _mini_btn("−", x + 172, y + 14, 38, 40, color, _adjust_power.bind(pid, -1))
+			minus.disabled = count == 0
+			minus.mouse_entered.connect(func(): info.text = hint)
+			var plus := _mini_btn("+", x + 216, y + 14, 38, 40, color, _adjust_power.bind(pid, 1))
+			plus.disabled = not err.is_empty()
+			plus.tooltip_text = err if err else hint
+			plus.mouse_entered.connect(func(): info.text = err if err else hint)
+		if side == "neutral":
+			_label("◆  " + alignment + "  ◆", x, 684, 500, 26, accent, true)
+			_label("Refund aligned stars to switch sides" if light or dark else "Choose Light or Dark to align", x, 725, 504, 18, IVORY)
+		else:
+			var bonus: String = Profiles.ULTIMATES[side]
+			var active := pdict.has(bonus)
+			var progress := Profiles.side_stars(pdict, side)
+			var desc := str(Profiles.POWERS[bonus].desc) if active else Profiles.lock_reason(_draft.rank, pdict, bonus)
+			_power_icon(bonus, x - 246, 682, active, desc, info)
+			var title := _label(Profiles.POWERS[bonus].label, x + 30, 677, 388, 26, GOLD if active else IVORY, true)
+			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			var detail := "Unlocked  ·  4★ bonus" if active else "Rank 8  ·  %d / 16 %s stars" % [progress, side.capitalize()]
+			_label(detail, x + 30, 718, 388, 20, color).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	var stars := StarRow.new()
 	stars.budget = budget
 	stars.count = remaining
 	_place(stars, 480, 784, 960, 40)
 	_label("%d of %d stars remaining" % [remaining, budget], 960, 828, 1080, 28, ICE, true)
-
 	_button("Reset Stars", 760, 956, 260, func():
-		_draft["powers"] = {}
-		_rebuild_powers_page("All Force Stars refunded.")
+		_draft.powers = {}
+		_rebuild_powers_page("All Force stars refunded.")
 	)
 	_button("Back", 1160, 956, 260, _show_page.bind(Page.GEAR), true)
 
 
-func _adjust_power(pid: String, delta_star: int) -> void:
-	var pdict: Dictionary = _draft.get("powers", {})
-	if delta_star > 0:
-		var err := Profiles.can_increment_power(_draft.rank, pdict, pid)
-		if not err.is_empty():
-			_rebuild_powers_page(err)
+func _adjust_power(pid: String, step: int) -> void:
+	if pid not in Profiles.STANDARD:
+		return
+	var powers: Dictionary = _draft.powers
+	if step > 0:
+		var reason := Profiles.can_increment_power(_draft.rank, powers, pid)
+		if reason:
+			_rebuild_powers_page(reason)
 			return
-		pdict[pid] = int(pdict.get(pid, 0)) + 1
-	else:
-		var cur := int(pdict.get(pid, 0))
-		if cur <= 1:
-			pdict.erase(pid)
-		else:
-			pdict[pid] = cur - 1
-		# Re-sanitize in case removing a core Light/Dark star invalidates a Rank 8 Ultimate
-		pdict = Profiles.sanitize_powers(_draft.rank, pdict)
-	_draft["powers"] = pdict
-	_rebuild_powers_page("%s: %d★ — %s" % [
-		String(Profiles.POWERS[pid]["label"]),
-		int(pdict.get(pid, 0)),
-		String(Profiles.POWERS[pid]["desc"])
-	])
+	elif not powers.has(pid):
+		return
+	powers[pid] = int(powers.get(pid, 0)) + step
+	_rebuild_powers_page("%s  ·  %d★  —  %s" % [Profiles.POWERS[pid].label, powers[pid], Profiles.POWERS[pid].desc])
 
 
 func _rebuild_powers_page(status_hint: String) -> void:
@@ -486,19 +498,24 @@ class StarRow extends Control:
 	var budget := 0
 	var count := 0
 
+	var tint := Color("65c9ff")
+
 	func _draw() -> void:
-		for i in 24:
-			var point := Vector2(20 + i * 40, 20)
-			if i < budget:
-				draw_circle(point, 15, Color("132342"))
-				draw_arc(point, 15, 0, TAU, 24, Color("6688bd"), 1.5, true)
-			else:
-				draw_circle(point, 13, Color("090f1d"))
-				draw_arc(point, 13, 0, TAU, 20, Color("293855"), 1.0, true)
+		if budget == 0:
+			return
+		var spacing := minf(40.0, size.x / budget)
+		var radius := spacing * 0.39
+		for i in budget:
+			var point := Vector2(size.x * 0.5 + (i - (budget - 1) * 0.5) * spacing, 20)
+			var diamond := PackedVector2Array()
+			for ray in 4:
+				diamond.append(point + Vector2.RIGHT.rotated(ray * PI / 2) * radius)
+			draw_colored_polygon(diamond, tint.darkened(0.45 if i < count else 0.9))
+			diamond.append(diamond[0])
+			draw_polyline(diamond, tint if i < count else tint.darkened(0.45), 1.8, true)
 			if i < count:
-				draw_circle(point, 14, Color("244794"))
-				draw_circle(point, 8, Color("65c9ff"))
+				draw_circle(point, radius, Color(tint, 0.24))
 				var star := PackedVector2Array()
 				for ray in 8:
-					star.append(point + Vector2.RIGHT.rotated(ray * PI / 4) * (14 if ray % 2 == 0 else 4))
+					star.append(point + Vector2.RIGHT.rotated(ray * PI / 4) * radius * (1.0 if ray % 2 == 0 else 0.28))
 				draw_colored_polygon(star, Color.WHITE)

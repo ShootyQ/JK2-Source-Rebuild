@@ -59,7 +59,7 @@ func run() -> void:
 	set_multiplayer(authority, arena.get_path())
 	set_multiplayer(remote, replica.get_path())
 	authority.multiplayer_peer = server
-	var host = spawn(arena, 1, {"pull": 4, "lightning": 4, "speed": 4, "grip": 4})
+	var host = spawn(arena, 1, {"pull": 4, "lightning": 4, "speed": 4, "grip": 4, "throw": 4, "destruction": 4})
 	host._force.cast_power("speed")
 	if client.create_client("127.0.0.1", server.host.get_local_port()) != OK:
 		quit(1)
@@ -74,11 +74,13 @@ func run() -> void:
 		push_error("ENet connection timed out")
 		quit(1)
 		return
-	var light := {"absorb": 4, "healing": 4, "blinding": 4, "speed": 4}
+	var light := {"absorb": 4, "healing": 4, "blinding": 4, "speed": 4, "persuasion": 4, "jump": 4}
 	var guest = spawn(arena, id, light)
 	var observer = spawn(replica, 1, host.force_powers)
 	var local = spawn(replica, id, light)
 	await settle()
+	check(guest._force.stars("protection") == 4 and local._force.equipped_list.has("protection"), "Light bonus")
+	check(host._force.stars("deadly_sight") == 4 and observer._force.equipped_list.has("deadly_sight"), "Dark bonus")
 	check(observer._force.speed_timer == 15.5 and observer.force_mana == 380, "Late join missed Speed")
 	observer._force._request_cast.rpc_id(1, "pull", 1, 0)
 	local._force._request_cast.rpc_id(1, "grip", 1, 0)

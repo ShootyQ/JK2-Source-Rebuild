@@ -43,8 +43,8 @@ const POWERS := {
 		"desc": "Convert 25%-100% Force dmg to Force & block Pull (200F). 5s-20s.",
 	},
 	"protection": {
-		"label": "Protection", "side": "light", "unlock": 8, "cost": 300, "icon": "absorb",
-		"desc": "Rank 8 Light Ultimate (300F): +200 shield & deflects blaster bolts. Requires 16 Light★, 0 Neutral★.",
+		"label": "Protection", "side": "light", "unlock": 8, "cost": 300, "icon": "protection",
+		"desc": "Rank 8 Light Ultimate (300F): +200 shield & deflects blaster bolts. Free at 16 Light stars.",
 	},
 	# Dark Side (unlocked Ranks 4-8)
 	"throw": {
@@ -64,8 +64,8 @@ const POWERS := {
 		"desc": "Explosive dark Force orb (200F). 35 / 50 / 65 / 80 AoE dmg + knockback.",
 	},
 	"deadly_sight": {
-		"label": "Deadly Sight", "side": "dark", "unlock": 8, "cost": 300, "icon": "destruction",
-		"desc": "Rank 8 Dark Ultimate (300F): Burns all enemies in sight (40m-70m). Requires 16 Dark★, 0 Neutral★.",
+		"label": "Deadly Sight", "side": "dark", "unlock": 8, "cost": 300, "icon": "deadly_sight",
+		"desc": "Rank 8 Dark Ultimate (300F): Burns all enemies in sight (40m-70m). Free at 16 Dark stars.",
 	},
 }
 
@@ -109,81 +109,71 @@ static func stars_budget(rank: int) -> int:
 	return clampi(rank, 0, 8) * 3
 
 
+# Ultimates are derived on every save, restore and spawn, including on the host.
+const ULTIMATES := {"light": "protection", "dark": "deadly_sight"}
+const STANDARD := NEUTRAL_CORE + LIGHT_CORE + DARK_CORE
+
+
 static func spent_stars(powers: Dictionary) -> int:
 	var total := 0
-	for k in powers.keys():
-		if POWERS.has(k):
-			total += clampi(int(powers[k]), 0, 4)
+	for pid in STANDARD:
+		total += clampi(int(powers.get(pid, 0)), 0, 4)
 	return total
 
 
 static func side_stars(powers: Dictionary, side: String) -> int:
 	var total := 0
-	for k in powers.keys():
-		if POWERS.has(k) and String(POWERS[k]["side"]) == side:
-			total += clampi(int(powers[k]), 0, 4)
+	for pid in STANDARD:
+		if POWERS[pid].side == side:
+			total += clampi(int(powers.get(pid, 0)), 0, 4)
 	return total
 
 
-static func can_increment_power(rank: int, powers: Dictionary, power_id: String) -> String:
-	if not POWERS.has(power_id):
+static func lock_reason(rank: int, powers: Dictionary, pid: String) -> String:
+	if not POWERS.has(pid):
 		return "Unknown power."
-	var info: Dictionary = POWERS[power_id]
-	var cur := int(powers.get(power_id, 0))
-	if cur >= 4:
-		return "Already at max (4 stars)."
+	var info: Dictionary = POWERS[pid]
+	if pid not in STANDARD:
+		return "Earn this bonus at rank 8 with 16 %s stars." % String(info.side).capitalize()
+	if rank < info.unlock:
+		return "Requires rank %d or higher." % info.unlock
+	if info.side != "neutral":
+		var opposite := "dark" if info.side == "light" else "light"
+		if side_stars(powers, opposite) > 0:
+			return "Refund all %s stars to switch sides. Neutral stars stay assigned." % opposite.capitalize()
+	return ""
+
+
+static func can_increment_power(rank: int, powers: Dictionary, pid: String) -> String:
+	var reason := lock_reason(rank, powers, pid)
+	if not reason.is_empty():
+		return reason
+	if int(powers.get(pid, 0)) >= 4:
+		return "Already at four stars."
 	if spent_stars(powers) >= stars_budget(rank):
 		return "No stars remaining."
-	var req_rank := int(info["unlock"])
-	if rank < req_rank:
-		return "Requires Rank %d (%s)." % [req_rank, TITLES[req_rank]]
-
-	var side := String(info["side"])
-	# OG JK: DF2 Rule — Rank 7 & 8 cannot mix Light and Dark Side powers!
-	if rank >= 7:
-		if side == "light" and side_stars(powers, "dark") > 0:
-			return "Rank 7–8 cannot mix Light & Dark powers."
-		if side == "dark" and side_stars(powers, "light") > 0:
-			return "Rank 7–8 cannot mix Light & Dark powers."
-
-	# OG JK: DF2 Rule — Rank 8 Ultimates require 4★ in all 4 core powers of that side & 0 Neutral stars!
-	if power_id == "protection":
-		if side_stars(powers, "neutral") > 0 or side_stars(powers, "dark") > 0:
-			return "Protection requires 0 Neutral & 0 Dark stars."
-		for pid in LIGHT_CORE:
-			if int(powers.get(pid, 0)) < 4:
-				return "Protection requires 4★ in all 4 Light powers first."
-	elif power_id == "deadly_sight":
-		if side_stars(powers, "neutral") > 0 or side_stars(powers, "light") > 0:
-			return "Deadly Sight requires 0 Neutral & 0 Light stars."
-		for pid in DARK_CORE:
-			if int(powers.get(pid, 0)) < 4:
-				return "Deadly Sight requires 4★ in all 4 Dark powers first."
-	elif side == "neutral" and (int(powers.get("protection", 0)) > 0 or int(powers.get("deadly_sight", 0)) > 0):
-		return "Cannot take Neutral powers with Protection or Deadly Sight."
-
 	return ""
 
 
 static func sanitize_powers(rank: int, raw: Variant) -> Dictionary:
 	var out: Dictionary = {}
-	if not (raw is Dictionary):
+	if not raw is Dictionary:
 		return out
-	var budget := stars_budget(rank)
-	var spent := 0
-	var order: Array[String] = ["jump", "speed", "pull", "seeing", "healing", "persuasion", "blinding", "absorb", "throw", "grip", "lightning", "destruction", "protection", "deadly_sight"]
-	for pid in order:
-		if not raw.has(pid):
+	var remaining := stars_budget(rank)
+	for pid in STANDARD:
+		if not raw.has(pid) or not lock_reason(rank, out, pid).is_empty():
 			continue
-		var want := clampi(str(raw[pid]).to_int(), 0, 4)
-		for _i in range(want):
-			if spent >= budget:
-				break
-			if can_increment_power(rank, out, pid).is_empty():
-				out[pid] = int(out.get(pid, 0)) + 1
-				spent += 1
-			else:
-				break
+		var value = raw[pid]
+		if not (value is float or value is int) or not is_finite(float(value)):
+			continue
+		var amount := clampi(int(value), 0, mini(4, remaining))
+		if amount > 0:
+			out[pid] = amount
+			remaining -= amount
+	if rank == 8:
+		for side in ULTIMATES:
+			if side_stars(out, side) == 16:
+				out[ULTIMATES[side]] = 4
 	return out
 
 
@@ -210,14 +200,38 @@ func restore(path := FILE) -> void:
 	if not data is Dictionary or not data.get("entries") is Array:
 		return
 	var valid: Array[Dictionary] = []
+	var alternatives: Array[Dictionary] = []
+	var names := {}
 	for row in data.entries:
 		if not row is Dictionary or not MODELS.has(row.get("model")) or not SABERS.has(row.get("saber")):
 			continue
 		var title := clean(str(row.get("name", "")))
 		if not title.is_empty():
 			var r := clampi(str(row.get("rank", 1)).to_int(), 0, 8)
-			var p := sanitize_powers(r, row.get("powers", {}))
-			valid.append({"name": title, "model": row.model, "saber": row.saber, "rank": r, "powers": p})
+			var raw = row.get("powers", {})
+			var entry := {"name": title, "model": row.model, "saber": row.saber,
+				"rank": r, "powers": sanitize_powers(r, raw)}
+			valid.append(entry)
+			names[title.to_lower()] = true
+			# Older ranks 4–6 allowed mixed builds. Keep both choices and the original indices.
+			if raw is Dictionary and side_stars(entry.powers, "light") > 0:
+				var dark: Dictionary = raw.duplicate()
+				for pid in LIGHT_CORE:
+					dark.erase(pid)
+				var other := sanitize_powers(r, dark)
+				if side_stars(other, "dark") > 0:
+					var alt := entry.duplicate(true)
+					alt.powers = other
+					alternatives.append(alt)
+	for alt in alternatives:
+		var suffix := " (Dark)"
+		var counter := 1
+		while names.has((alt.name.left(20 - suffix.length()) + suffix).to_lower()):
+			counter += 1
+			suffix = " (Dark %d)" % counter
+		alt.name = alt.name.left(20 - suffix.length()) + suffix
+		names[alt.name.to_lower()] = true
+		valid.append(alt)
 	if valid.is_empty():
 		return
 	entries = valid
