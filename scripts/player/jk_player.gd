@@ -23,7 +23,7 @@ var saber_id := ""
 var force_rank := 2
 var force_stars := 0
 var force_powers: Dictionary = {}
-var _force: Node
+var _force: ForceSystem
 
 
 # Authentic 1997 JK: DF2 physics tuned to 1:1 Canyon Oasis scale (1 JKU = 10m):
@@ -793,8 +793,8 @@ func _physics_process(delta: float) -> void:
 	if shift_held and not _was_speed_boost and _force != null and not _force.is_speed_active():
 		_force.cast_power("speed")
 	_was_speed_boost = shift_held
-	var speed_boost := (_force != null and _force.is_speed_active())
-	var speed_mult := (_force.get_speed_multiplier() if _force != null else 1.0)
+	var speed_boost: bool = (_force != null and _force.is_speed_active())
+	var speed_mult: float = (_force.get_speed_multiplier() if _force != null else 1.0)
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if _force != null and _force.is_gripped():
