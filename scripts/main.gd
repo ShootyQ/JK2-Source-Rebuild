@@ -16,6 +16,8 @@ var _loading: LoadingScreen
 var _map_paths: Array[String] = []
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const Editor := preload("res://scripts/ui/character_editor.gd")
+const UserSettings := preload("res://scripts/settings/user_settings.gd")
+const SettingsMenu := preload("res://scripts/ui/settings_menu.gd")
 var _profiles := Profiles.new()
 var _waiting_profiles := {}
 @onready var _spawner: MultiplayerSpawner = $MultiplayerSpawner
@@ -25,6 +27,7 @@ var _ip_input: LineEdit = null
 var _status_label: Label = null
 var _mp_drawer: PanelContainer = null
 var _pause_layer: CanvasLayer = null
+var _settings_menu: CanvasLayer = null
 var _scoreboard_layer: CanvasLayer = null
 var _scoreboard_rows: VBoxContainer = null
 var _killfeed_layer: CanvasLayer = null
@@ -35,6 +38,7 @@ var _spawn_index: int = 0
 
 
 func _ready() -> void:
+	UserSettings.ensure_loaded()
 	var layer := CanvasLayer.new()
 	layer.name = "LoadingLayer"
 	layer.layer = 100
@@ -46,6 +50,9 @@ func _ready() -> void:
 	_spawner.spawn_function = _make_player
 	_build_jk_home_screen()
 	_build_pause_menu()
+	_settings_menu = SettingsMenu.new()
+	_settings_menu.name = "SettingsMenuLayer"
+	add_child(_settings_menu)
 	_build_scoreboard_ui()
 	_build_killfeed_ui()
 	_populate_map_list()
@@ -56,21 +63,25 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _loading.visible:
+	if _loading.visible or (_settings_menu != null and _settings_menu.visible):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if _current_map != null and _pause_layer != null:
 			_set_pause_menu(not _pause_layer.visible)
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and not event.echo:
-		var ke := event as InputEventKey
-		if ke.keycode == KEY_TAB and _current_map != null and _scoreboard_layer != null:
-			_scoreboard_layer.visible = ke.pressed
-			if ke.pressed:
-				_refresh_scoreboard_ui()
+	if _current_map != null and _scoreboard_layer != null:
+		if event.is_action_pressed("scoreboard"):
+			_scoreboard_layer.visible = true
+			_refresh_scoreboard_ui()
 			get_viewport().set_input_as_handled()
 			return
+		elif event.is_action_released("scoreboard"):
+			_scoreboard_layer.visible = false
+			get_viewport().set_input_as_handled()
+			return
+	if event is InputEventKey and not event.echo:
+		var ke := event as InputEventKey
 		if ke.pressed and (ke.keycode == KEY_F11 or (ke.keycode == KEY_ENTER and ke.alt_pressed)):
 			_toggle_fullscreen()
 
@@ -82,6 +93,11 @@ func _toggle_fullscreen() -> void:
 		win.size = Vector2i(1280, 720)
 	else:
 		win.mode = Window.MODE_FULLSCREEN
+
+
+func _open_settings() -> void:
+	if _settings_menu != null:
+		_settings_menu.open_menu()
 
 
 func _build_pause_menu() -> void:
@@ -129,6 +145,10 @@ func _build_pause_menu() -> void:
 	resume_btn.pressed.connect(func(): _set_pause_menu(false))
 	vbox.add_child(resume_btn)
 
+	var settings_btn := _create_jk_menu_button("Settings & Keybinds", 28)
+	settings_btn.pressed.connect(_open_settings)
+	vbox.add_child(settings_btn)
+
 	var fs_btn := _create_jk_menu_button("Toggle Fullscreen (F11)", 26)
 	fs_btn.pressed.connect(_toggle_fullscreen)
 	vbox.add_child(fs_btn)
@@ -155,6 +175,8 @@ func _return_to_main_menu() -> void:
 	_loading.hide()
 	players_container.process_mode = Node.PROCESS_MODE_INHERIT
 	_set_pause_menu(false)
+	if _settings_menu != null:
+		_settings_menu.visible = false
 	if _scoreboard_layer != null:
 		_scoreboard_layer.visible = false
 	if _killfeed_box != null:
@@ -211,25 +233,25 @@ func _build_jk_home_screen() -> void:
 	center_box.set_anchors_preset(Control.PRESET_CENTER)
 	center_box.anchor_left = 0.5
 	center_box.anchor_right = 0.5
-	center_box.anchor_top = 0.34
-	center_box.anchor_bottom = 0.80
+	center_box.anchor_top = 0.31
+	center_box.anchor_bottom = 0.82
 	center_box.offset_left = -260.0
 	center_box.offset_right = 260.0
 	center_box.offset_top = 0.0
 	center_box.offset_bottom = 0.0
 	center_box.alignment = BoxContainer.ALIGNMENT_BEGIN
-	center_box.add_theme_constant_override("separation", 10)
+	center_box.add_theme_constant_override("separation", 6)
 	lobby_ui.add_child(center_box)
 
-	var solo_btn := _create_jk_menu_button("Solo Practice", 52)
+	var solo_btn := _create_jk_menu_button("Solo Practice", 48)
 	solo_btn.pressed.connect(_on_solo_button_pressed)
 	center_box.add_child(solo_btn)
 
-	var choose := _create_jk_menu_button("Choose Character", 48)
+	var choose := _create_jk_menu_button("Choose Character", 44)
 	choose.pressed.connect(_choose_character)
 	center_box.add_child(choose)
 
-	var mp_btn := _create_jk_menu_button("Multiplayer", 52)
+	var mp_btn := _create_jk_menu_button("Multiplayer", 48)
 	mp_btn.pressed.connect(_on_toggle_mp_drawer)
 	center_box.add_child(mp_btn)
 
@@ -237,6 +259,10 @@ func _build_jk_home_screen() -> void:
 	_mp_drawer = _build_multiplayer_drawer()
 	_mp_drawer.visible = false
 	center_box.add_child(_mp_drawer)
+
+	var settings_btn := _create_jk_menu_button("Settings", 44)
+	settings_btn.pressed.connect(_open_settings)
+	center_box.add_child(settings_btn)
 
 	var quit_btn := _create_jk_menu_button("Quit", 52)
 	quit_btn.pressed.connect(func(): get_tree().quit())

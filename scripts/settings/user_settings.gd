@@ -1,0 +1,167 @@
+extends RefCounted
+class_name JKUserSettings
+
+const FILE := "user://settings.json"
+
+# Ordered list of rebindable actions shown in the Settings screen.
+# Each entry: {id, label, group, type ("key"|"mouse"), code}
+const BIND_DEFS: Array[Dictionary] = [
+	# Movement
+	{"id": "move_forward", "label": "Move Forward", "group": "Movement", "type": "key", "code": KEY_W},
+	{"id": "move_back", "label": "Move Backward", "group": "Movement", "type": "key", "code": KEY_S},
+	{"id": "move_left", "label": "Strafe Left", "group": "Movement", "type": "key", "code": KEY_A},
+	{"id": "move_right", "label": "Strafe Right", "group": "Movement", "type": "key", "code": KEY_D},
+	{"id": "jump", "label": "Jump / Swim Up", "group": "Movement", "type": "key", "code": KEY_SPACE},
+	{"id": "force_speed", "label": "Sprint / Force Speed", "group": "Movement", "type": "key", "code": KEY_SHIFT},
+	# Combat & Weapons
+	{"id": "primary_attack", "label": "Primary Attack / Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_LEFT},
+	{"id": "aim_ads", "label": "Aim Down Sights (ADS)", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_RIGHT},
+	{"id": "throw_detonator", "label": "Thermal Detonator (Hold)", "group": "Combat", "type": "key", "code": KEY_G},
+	{"id": "weapon_saber", "label": "Slot 1 — Lightsaber", "group": "Combat", "type": "key", "code": KEY_1},
+	{"id": "weapon_pistol", "label": "Slot 2 — Bryar Pistol", "group": "Combat", "type": "key", "code": KEY_2},
+	{"id": "weapon_rifle", "label": "Slot 3 — E-11 Rifle", "group": "Combat", "type": "key", "code": KEY_3},
+	{"id": "toggle_saber", "label": "Ignite / Retract Saber", "group": "Combat", "type": "key", "code": KEY_Q},
+	{"id": "toggle_camera", "label": "Toggle 1st / 3rd Person", "group": "Combat", "type": "key", "code": KEY_V},
+	{"id": "scoreboard", "label": "Scoreboard (Hold)", "group": "Combat", "type": "key", "code": KEY_TAB},
+	# Force Powers
+	{"id": "force_cast", "label": "Cast Equipped Force Power", "group": "Force", "type": "key", "code": KEY_F},
+	{"id": "force_prev", "label": "Previous Force Power", "group": "Force", "type": "key", "code": KEY_Z},
+	{"id": "force_next", "label": "Next Force Power", "group": "Force", "type": "key", "code": KEY_X},
+	{"id": "force_jump_key", "label": "Direct: Force Jump", "group": "Force", "type": "key", "code": KEY_F5},
+	{"id": "force_speed_key", "label": "Direct: Force Speed", "group": "Force", "type": "key", "code": KEY_F6},
+	{"id": "force_seeing_key", "label": "Direct: Force Seeing", "group": "Force", "type": "key", "code": KEY_F7},
+	{"id": "force_pull_key", "label": "Direct: Force Pull", "group": "Force", "type": "key", "code": KEY_F8},
+]
+
+static var mouse_sensitivity_mult: float = 1.0
+static var master_volume: float = 1.0
+static var bindings: Dictionary = {} # action_id -> {"type": "key"|"mouse", "code": int}
+static var _loaded: bool = false
+
+
+static func ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	reset_defaults(false)
+	load_from_disk()
+	apply_all()
+
+
+static func reset_defaults(save_after: bool = true) -> void:
+	mouse_sensitivity_mult = 1.0
+	master_volume = 1.0
+	bindings.clear()
+	for def in BIND_DEFS:
+		bindings[String(def["id"])] = {"type": String(def["type"]), "code": int(def["code"])}
+	apply_all()
+	if save_after:
+		save_to_disk()
+
+
+static func set_binding(action_id: String, ev_type: String, code: int) -> void:
+	bindings[action_id] = {"type": ev_type, "code": code}
+	apply_action(action_id)
+	save_to_disk()
+
+
+static func set_sensitivity(mult: float) -> void:
+	mouse_sensitivity_mult = clampf(mult, 0.25, 3.0)
+	save_to_disk()
+
+
+static func set_master_volume(vol: float) -> void:
+	master_volume = clampf(vol, 0.0, 1.0)
+	apply_audio()
+	save_to_disk()
+
+
+static func apply_all() -> void:
+	for def in BIND_DEFS:
+		apply_action(String(def["id"]))
+	apply_audio()
+
+
+static func apply_audio() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	if bus >= 0:
+		AudioServer.set_bus_mute(bus, master_volume <= 0.01)
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.001, master_volume)))
+
+
+static func apply_action(action_id: String) -> void:
+	if not InputMap.has_action(action_id):
+		InputMap.add_action(action_id)
+	InputMap.action_erase_events(action_id)
+	var b: Dictionary = bindings.get(action_id, {})
+	if b.is_empty():
+		return
+	var ev := _make_event(String(b["type"]), int(b["code"]))
+	if ev != null:
+		InputMap.action_add_event(action_id, ev)
+	# Keep F1 as secondary camera toggle convenience if toggle_camera isn't already F1
+	if action_id == "toggle_camera" and not (String(b["type"]) == "key" and int(b["code"]) == KEY_F1):
+		var f1 := InputEventKey.new()
+		f1.physical_keycode = KEY_F1
+		f1.keycode = KEY_F1
+		InputMap.action_add_event(action_id, f1)
+
+
+static func _make_event(ev_type: String, code: int) -> InputEvent:
+	if ev_type == "mouse":
+		var mb := InputEventMouseButton.new()
+		mb.button_index = code as MouseButton
+		return mb
+	var k := InputEventKey.new()
+	k.keycode = code as Key
+	k.physical_keycode = code as Key
+	return k
+
+
+static func binding_label(action_id: String) -> String:
+	var b: Dictionary = bindings.get(action_id, {})
+	if b.is_empty():
+		return "Unbound"
+	if String(b["type"]) == "mouse":
+		match int(b["code"]):
+			MOUSE_BUTTON_LEFT: return "Left Click"
+			MOUSE_BUTTON_RIGHT: return "Right Click"
+			MOUSE_BUTTON_MIDDLE: return "Middle Click"
+			MOUSE_BUTTON_XBUTTON1: return "Mouse 4"
+			MOUSE_BUTTON_XBUTTON2: return "Mouse 5"
+			_: return "Mouse %d" % int(b["code"])
+	return OS.get_keycode_string(int(b["code"]) as Key)
+
+
+static func save_to_disk(path: String = FILE) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({
+		"mouse_sensitivity_mult": mouse_sensitivity_mult,
+		"master_volume": master_volume,
+		"bindings": bindings,
+	}))
+	f.flush()
+
+
+static func load_from_disk(path: String = FILE) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return
+	if parsed.has("mouse_sensitivity_mult"):
+		mouse_sensitivity_mult = clampf(float(parsed["mouse_sensitivity_mult"]), 0.25, 3.0)
+	if parsed.has("master_volume"):
+		master_volume = clampf(float(parsed["master_volume"]), 0.0, 1.0)
+	var raw_binds = parsed.get("bindings", {})
+	if raw_binds is Dictionary:
+		for def in BIND_DEFS:
+			var aid := String(def["id"])
+			if raw_binds.has(aid) and raw_binds[aid] is Dictionary:
+				var rb: Dictionary = raw_binds[aid]
+				var t := String(rb.get("type", ""))
+				var c := int(rb.get("code", 0))
+				if (t == "key" or t == "mouse") and c > 0:
+					bindings[aid] = {"type": t, "code": c}

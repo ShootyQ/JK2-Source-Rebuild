@@ -18,6 +18,7 @@ const WEAPON_SPEED_MULT := {
 
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const ForceSystem := preload("res://scripts/player/force_system.gd")
+const UserSettings := preload("res://scripts/settings/user_settings.gd")
 var saber_id := ""
 var force_rank := 2
 var force_stars := 0
@@ -161,6 +162,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	UserSettings.ensure_loaded()
 	max_mana = 50.0 * force_rank
 	force_mana = max_mana
 	mana_regen_rate = 0.5 * force_rank
@@ -691,7 +693,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.relative.length_squared() > 0.25:
 			_idle_timer = 0.0
-		var sens := mouse_sensitivity * (0.58 if is_ads else 1.0)
+		var sens := mouse_sensitivity * UserSettings.mouse_sensitivity_mult * (0.58 if is_ads else 1.0)
 		rotate_y(-event.relative.x * sens)
 		head.rotate_x(-event.relative.y * sens)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-82.0), deg_to_rad(82.0))
@@ -699,37 +701,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045 * sway_mult, -0.045, 0.045)
 		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045 * sway_mult, -0.035, 0.035)
 
-	# F1 or V toggles 1st / 3rd person camera
-	var cam_pressed := event.is_action_pressed("toggle_camera")
-	if not cam_pressed and event is InputEventKey and event.pressed and not event.echo:
-		if (event as InputEventKey).keycode == KEY_V:
-			cam_pressed = true
-	if cam_pressed:
+	# Toggle 1st / 3rd person camera (default V / F1)
+	if event.is_action_pressed("toggle_camera"):
 		is_third_person = not is_third_person
 		_apply_camera_mode()
 
-	# 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
-	# Hold G = Prime & charge OG Thermal Detonator (release to throw; tap RMB while holding for Impact mode!)
-	if event is InputEventKey and not event.echo:
-		var kc := (event as InputEventKey).keycode
-		if event.pressed:
-			if kc == KEY_1 and not _grenade_charging:
+	# Weapon slots & Thermal Detonator (all rebindable via Settings -> Keybindings!)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if not _grenade_charging:
+			if event.is_action_pressed("weapon_saber"):
 				_select_weapon(1)
-			elif kc == KEY_2 and not _grenade_charging:
+			elif event.is_action_pressed("weapon_pistol"):
 				_select_weapon(2)
-			elif kc == KEY_3 and not _grenade_charging:
+			elif event.is_action_pressed("weapon_rifle"):
 				_select_weapon(3)
-			elif kc == KEY_G and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-				_start_grenade_charge()
-		else:
-			if kc == KEY_G and _grenade_charging:
-				_release_grenade()
-	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var mb := (event as InputEventMouseButton).button_index
-		if mb == MOUSE_BUTTON_RIGHT and _grenade_charging:
+		if event.is_action_pressed("throw_detonator"):
+			_start_grenade_charge()
+		elif event.is_action_released("throw_detonator") and _grenade_charging:
+			_release_grenade()
+
+		if event.is_action_pressed("aim_ads") and _grenade_charging:
 			_grenade_impact_mode = not _grenade_impact_mode
 			_play_sfx("td_beep.wav", -4.0, 1.38 if _grenade_impact_mode else 0.92)
 			return
+
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mb := (event as InputEventMouseButton).button_index
 		var base_slot := _pending_weapon if _swap_state != 0 else current_weapon
 		if not _grenade_charging:
 			if mb == MOUSE_BUTTON_WHEEL_UP:
@@ -737,7 +734,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif mb == MOUSE_BUTTON_WHEEL_DOWN:
 				_select_weapon(1 if base_slot == 3 else base_slot + 1)
 
-	# Left-Click: swing saber (slot 1) or fire blaster (slots 2 & 3) — locked while swapping or priming detonator!
+	# Primary Attack: swing saber (slot 1) or fire blaster (slots 2 & 3)
 	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _swap_state == 0 and not _grenade_charging:
 		if current_weapon == 1:
 			if not saber_active:
@@ -749,19 +746,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_try_fire_blaster()
 
-	# Right-Click or Q: toggle lightsaber ignition on/off (when holding saber; RMB is ADS on guns!)
-	var toggle_saber := false
+	# Toggle lightsaber ignition on/off (toggle_saber key or ADS button when holding saber)
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and current_weapon == 1 and _swap_state == 0 and not _grenade_charging:
-		if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
-			toggle_saber = true
-		elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_Q:
-			toggle_saber = true
-	if toggle_saber:
-		saber_active = not saber_active
-		_sync_saber.rpc(saber_active)
+		if event.is_action_pressed("toggle_saber") or event.is_action_pressed("aim_ads"):
+			saber_active = not saber_active
+			_sync_saber.rpc(saber_active)
 
-	if event is InputEventKey and _force != null:
-		_force.handle_key_event(event as InputEventKey)
+	if _force != null:
+		_force.handle_input(event)
 
 
 func _physics_process(delta: float) -> void:
@@ -851,7 +843,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				velocity.y = jump_velocity
 
-		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_action_pressed("aim_ads") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
 		if is_ads:
 			weight_mult *= 0.65

@@ -196,32 +196,31 @@ func filter_incoming_damage(amount: float, weapon_name: String) -> float:
 	return amount
 
 
-func handle_key_event(event: InputEventKey) -> bool:
+func handle_input(event: InputEvent) -> bool:
 	if player == null or not player.is_multiplayer_authority() or bool(player.get("is_dead")):
 		return false
-	if not event.pressed or event.echo or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return false
-	var kc := event.keycode
-	if kc == KEY_Z or kc == KEY_BRACKETLEFT:
+	if event.is_action_pressed("force_prev"):
 		cycle_power(-1)
 		return true
-	elif kc == KEY_X or kc == KEY_BRACKETRIGHT:
+	elif event.is_action_pressed("force_next"):
 		cycle_power(1)
 		return true
-	elif kc == KEY_F:
+	elif event.is_action_pressed("force_cast"):
 		cast_power(current_power_id())
 		return true
-	elif kc == KEY_F5:
+	elif event.is_action_pressed("force_jump_key"):
 		if player.is_on_floor():
 			try_force_jump()
 		return true
-	elif kc == KEY_F6:
+	elif event.is_action_pressed("force_speed_key"):
 		cast_power("speed")
 		return true
-	elif kc == KEY_F7:
+	elif event.is_action_pressed("force_seeing_key"):
 		cast_power("seeing")
 		return true
-	elif kc == KEY_F8:
+	elif event.is_action_pressed("force_pull_key"):
 		cast_power("pull")
 		return true
 	return false
@@ -376,7 +375,7 @@ func tick(delta: float) -> void:
 
 	# Local authority continuous powers (Force Lightning hold F, Deadly Sight until Force empty!)
 	if player.is_multiplayer_authority() and not bool(player.get("is_dead")):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_key_pressed(KEY_F) and current_power_id() == "lightning":
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("force_cast") and current_power_id() == "lightning":
 			var ls := stars("lightning")
 			var lcost := float(45 - ls * 5) # 40, 35, 30, 25 per tick
 			_lightning_tick -= delta
