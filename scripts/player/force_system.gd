@@ -434,7 +434,7 @@ func _aim_point(body: Node3D) -> Vector3:
 # server callbacks. Never accept a client-provided path or method name.
 func _target_id(body: Node3D) -> int:
 	if body.is_in_group("force_pullable"):
-		return -1 - String(body.get_path()).hash()
+		return int(body.get_meta("pull_id", -1 - String(body.get_path()).hash()))
 	return body.get_multiplayer_authority()
 
 
@@ -453,7 +453,7 @@ func _target_life(body: Node3D) -> int:
 
 
 func _available(pid: String, body: Node3D) -> bool:
-	if body == player or body.is_queued_for_deletion():
+	if body == player or body.multiplayer != multiplayer or body.is_queued_for_deletion():
 		return false
 	if body.is_in_group("force_pullable"):
 		return pid == "pull" and body.has_method("force_pull") and body.has_method("can_force_pull") and bool(body.call("can_force_pull", player))

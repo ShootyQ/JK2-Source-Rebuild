@@ -1,0 +1,94 @@
+extends SceneTree
+
+const Arena := preload("res://scripts/maps/oasis_interactions.gd")
+const Layout := preload("res://scripts/maps/oasis_layout.gd")
+var failures := 0
+
+
+class Fixture extends "res://scripts/maps/auto_collision_map.gd":
+	var splashes := 0
+	func _ready() -> void:
+		pass
+	func add_water_wave(_pos: Vector3, _dir: Vector2, _strength: float) -> void:
+		splashes += 1
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, reason: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(reason)
+
+
+func run() -> void:
+	var map := Fixture.new()
+	var floor_mesh := MeshInstance3D.new()
+	floor_mesh.name = "MapMesh"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(48,48)
+	plane.subdivide_width = 12
+	plane.subdivide_depth = 12
+	var surface := ArrayMesh.new()
+	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plane.get_mesh_arrays())
+	surface.surface_set_name(0, "fdeck")
+	floor_mesh.mesh = surface
+	map.add_child(floor_mesh)
+	root.add_child(map)
+	floor_mesh.create_trimesh_collision()
+	var verts: Array[Vector3] = [Vector3(6, 1, 6), Vector3(14, 1, 6), Vector3(6, 1, 14)]
+	var uvs: Array[Vector2] = []
+	var tris := []
+	map._build_mesh_from_groups({"water": [[0,-1,1,-1,2,-1]]}, verts, uvs, [], tris)
+	map._spawn_water_volumes(tris, AABB(Vector3(-24,-2,-24),Vector3(48,10,48)), null,1,null,6)
+	await physics_frame
+	await physics_frame
+	var entries := Layout.generate(map)
+	check(entries.size() == 34, "Layout size %d" % entries.size())
+	var arena := Arena.new()
+	map.add_child(arena)
+	arena.build(entries)
+	check(arena.bodies.size() == 14 and arena.items.size() == 20, "Mixed props and pickups")
+	arena.queue_free()
+	await physics_frame
+	arena = Arena.new()
+	arena.pickup_respawn = 0.35
+	arena.debris_respawn = 1.2
+	map.add_child(arena)
+	arena.build([["rock",Vector3(7,3,7)],["health",Vector3(0,0.5,-4)],["shield",Vector3(0,0.5,0)],["switch",Vector3(0,0.7,-7)],["bryar",Vector3.ZERO,true]])
+	var pawn = preload("res://scenes/player/jk_player.tscn").instantiate()
+	pawn.name = "1"
+	pawn.force_rank = 8
+	pawn.force_powers = {"pull":4}
+	root.add_child(pawn)
+	pawn.set_physics_process(false)
+	pawn.health = 60
+	pawn.shields = 70
+	for i in 8:
+		await physics_frame
+	check(pawn.shields == 95 and not arena.items[1].active, "Walk over shield")
+	check(pawn._force.cast_power("pull",-1,0) and pawn.health == 85, "Pull health")
+	pawn._force.tick(0.5)
+	check(pawn._force.cast_power("pull",-3,0) and arena.items[2].lit, "Pull switch")
+	pawn.position.x = 3
+	for i in 49:
+		await physics_frame
+	check(arena.items[0].active and arena.items[1].active, "Pickup respawn")
+	check(map.splashes == 1, "Exact water entry %d" % map.splashes)
+	var body := arena.bodies[0]
+	body.launch_at(Vector3(12,1,7),1)
+	for i in 80:
+		await physics_frame
+	check(body.position.distance_to(Vector3(7,3,7)) < 0.5, "Debris returns")
+	pawn._sync_weapon(2)
+	pawn.take_damage(1000)
+	check(arena.items[3].active, "Dropped pistol")
+	pawn._rpc_respawn(Vector3.ZERO,Vector3.ZERO)
+	pawn.missing_weapons = 1 << 2
+	arena.items[3].force_pull(pawn)
+	check(pawn.has_weapon(2) and pawn.ammo == 170 and not arena.items[3].active, "Recover dropped pistol")
+	if failures == 0:
+		print("PASS: layout, supplies, switch, respawn, water and dropped weapons")
+	quit(1 if failures else 0)

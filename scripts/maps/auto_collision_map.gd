@@ -211,6 +211,11 @@ func _ready() -> void:
 
 	# 6. Polish sky & fog for Classic Desert Oasis (deep cobalt zenith + warm golden horizon)
 	_polish_atmosphere()
+	if name.to_lower().contains("oasis") or name.to_lower() == "m10":
+		var interactions := preload("res://scripts/maps/oasis_interactions.gd").new()
+		interactions.name = "OasisInteractions"
+		add_child(interactions)
+		interactions.populate(self)
 
 
 # A padded physics box can cover hundreds of triangles and dry gaps. Index

@@ -226,6 +226,42 @@ func run() -> void:
 	check(observer._force._orbs.is_empty() and host._force._orbs.is_empty(), "Impact cleanup")
 	check(guest.health + guest.shields == before - 80 and guest.health == local.health, "Single projectile hit")
 	check(local.velocity.z < -5 and local.velocity.y > 0, "Owner knockback")
+	var world := preload("res://scripts/maps/oasis_interactions.gd").new()
+	var mirror := preload("res://scripts/maps/oasis_interactions.gd").new()
+	world.name = "Props"
+	mirror.name = "Props"
+	arena.add_child(world)
+	world.pickup_respawn = 1.0
+	world.build([["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)]])
+	world.bodies[0].gravity_scale = 0
+	world.items[2].force_pull(guest)
+	replica.add_child(mirror)
+	await settle()
+	await settle()
+	check(mirror.items.size() == 3 and not mirror.items[2].active and local.ammo == 170, "Late pickup snapshot")
+	for pawn in [guest,local]:
+		pawn.position.z = -9
+		pawn.rotation.y = PI
+		pawn.force_powers.pull = 4
+		pawn._force._rebuild_equipped_list()
+	local._force.cast_power("pull", -1, 0)
+	await settle()
+	guest._force.tick(0)
+	await settle()
+	check(guest.power_cells == 24 and local.power_cells == 24 and not mirror.items[0].active, "Owner Pull collection")
+	world.items[1].force_pull(guest)
+	world.items[1].force_pull(guest)
+	world.bodies[0].launch_at(Vector3(8,3,-12),1)
+	await settle()
+	await settle()
+	check(local.rail_charges == 3 and guest.rail_charges == 3, "Single rail pack")
+	check(mirror.bodies[0].position.z < -4.1, "Replicated launch")
+	world.bodies[0].sleeping = true
+	for i in 65:
+		await physics_frame
+	check(mirror.bodies[0].global_position.distance_to(world.bodies[0].global_position) < 0.05, "Final rest pose")
+	check(mirror.items[0].active and mirror.items[0].get_meta("pull_version") == 2, "Replicated respawn")
+	check(not host._force.cast_power("pull", -1, 0), "Stale item version")
 	arena.free()
 	replica.free()
 	client.close()

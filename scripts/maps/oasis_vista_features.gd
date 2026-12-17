@@ -201,6 +201,7 @@ func _build_organic_waterfall_and_basin(
 		wf_root.add_child(b)
 
 	plunge_center.y = landing_y
+	get_parent().set_meta("plunge_center", plunge_center)
 	var bank_right := Vector3.UP.cross(downstream)
 	# Curved mossy river-rock & sloped sandy bank rimming the widened plunge pool!
 	var rim_mat := _make_sandstone_mat(rock_shader, Color(0.76, 0.60, 0.42), water_y)

@@ -52,7 +52,11 @@ var mana_regen_rate: float = 1.0
 var health: float = 100.0
 var shields: float = 100.0
 var force_mana: float = 100.0
-var ammo: int = 150
+var ammo: int = 150  # Energy cells shared by the Bryar and E-11
+var power_cells := 0
+var rail_charges := 0
+var _pickup_label := ""
+var _pickup_time := 0.0
 var grenades: int = 5
 var player_name: String = "Jedi"
 var is_dead: bool = false
@@ -1183,6 +1187,48 @@ func _update_fp_saber_swing(delta: float) -> void:
 				_fp_det_light.light_energy = 1.6 if led_on else 0.15
 
 
+func collect_supply(kind: String, energy: int) -> void:
+	if not multiplayer.is_server() or is_dead:
+		return
+	var label := kind.to_upper()
+	var amount := 0
+	match kind:
+		"health", "shield":
+			amount = ceili(minf(25, 100 - (health if kind == "health" else shields)))
+			_rpc_sync_vitals.rpc(minf(100, health + amount) if kind == "health" else health,
+				minf(100, shields + amount) if kind == "shield" else shields, false)
+		"bryar", "rifle", "energy":
+			if kind != "energy":
+				var slot := 2 if kind == "bryar" else 3
+				if not has_weapon(slot):
+					_sync_inventory.rpc(missing_weapons & ~(1 << slot), current_weapon)
+			amount = mini(energy, 300 - ammo)
+			label = {"energy":"ENERGY CELLS", "bryar":"BRYAR", "rifle":"E-11"}[kind]
+		"rail":
+			label = "RAIL CHARGES"
+			amount = mini(3, 30 - rail_charges)
+		"power":
+			label = "POWER CELLS"
+			amount = mini(24, 300 - power_cells)
+		_:
+			return
+	_supply_received(kind, amount, label)
+	if not is_multiplayer_authority():
+		_supply_received.rpc_id(get_multiplayer_authority(), kind, amount, label)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _supply_received(kind: String, amount: int, label: String) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	match kind:
+		"energy", "bryar", "rifle": ammo = mini(300, ammo + amount)
+		"power": power_cells = mini(300, power_cells + amount)
+		"rail": rail_charges = mini(30, rail_charges + amount)
+	_pickup_label = label + (" +%d" % amount if amount > 0 else "")
+	_pickup_time = 2.0
+
+
 func has_weapon(slot: int) -> bool:
 	return slot >= 1 and slot <= 3 and (missing_weapons & (1 << slot)) == 0
 
@@ -1376,6 +1422,12 @@ func _try_fire_blaster() -> void:
 func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dmg: float, weapon_slot: int) -> void:
 	if is_dead or _force.blinded_timer > 0.0 or weapon_slot not in [2, 3] or not has_weapon(weapon_slot) or weapon_slot != current_weapon:
 		return
+	# The owner already spent these cells when firing. Mirror the cost on the host.
+	if multiplayer.is_server() and not is_multiplayer_authority():
+		var cost := 2 if weapon_slot == 3 else 1
+		if ammo < cost:
+			return
+		ammo -= cost
 	var bolt := BlasterBolt.new()
 	bolt.visible = not _force.concealed_from_viewer()
 	get_tree().current_scene.add_child(bolt)
@@ -1453,6 +1505,10 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 				break
 
 	if health <= 0.0:
+		if current_weapon in [2, 3]:
+			for arena in get_tree().get_nodes_in_group("oasis_interactions"):
+				if arena.multiplayer == multiplayer:
+					arena.drop_weapon(self, current_weapon)
 		is_dead = true
 		_respawn_timer = 3.0
 		if main_node != null and main_node.has_method("record_kill"):
@@ -1532,6 +1588,9 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	force_mana = max_mana
 	missing_weapons = 0
 	ammo = 150
+	power_cells = 0
+	rail_charges = 0
+	_pickup_time = 0
 	grenades = 5
 	velocity = Vector3.ZERO
 	_hip_bloom = 0.0
@@ -1648,6 +1707,9 @@ func _update_hud(speed_boost: bool) -> void:
 		if current_weapon > 1 and not is_ads:
 			xhair_spread = clampf(_get_hip_spread(current_weapon == 3) / 0.085, 0.12, 1.35)
 		var f_info: Dictionary = _force.get_hud_summary() if _force != null else {}
+		if _pickup_time > 0:
+			_pickup_time -= get_physics_process_delta_time()
+			f_info.active_tags.append(_pickup_label)
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
