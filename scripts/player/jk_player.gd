@@ -17,9 +17,12 @@ const WEAPON_SPEED_MULT := {
 }
 
 const Profiles := preload("res://scripts/player/character_profiles.gd")
+const ForceSystem := preload("res://scripts/player/force_system.gd")
 var saber_id := ""
 var force_rank := 2
 var force_stars := 0
+var force_powers: Dictionary = {}
+var _force: Node
 
 
 # Authentic 1997 JK: DF2 physics tuned to 1:1 Canyon Oasis scale (1 JKU = 10m):
@@ -162,6 +165,11 @@ func _ready() -> void:
 	force_mana = max_mana
 	mana_regen_rate = 0.5 * force_rank
 	force_stars = 3 * force_rank
+	force_powers = Profiles.sanitize_powers(force_rank, force_powers)
+	_force = ForceSystem.new()
+	_force.name = "ForceSystem"
+	add_child(_force)
+	_force.setup(self)
 	if not Profiles.MODELS.has(character_id):
 		character_id = "bear"
 	if not Profiles.SABERS.has(saber_id):
@@ -752,10 +760,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		saber_active = not saber_active
 		_sync_saber.rpc(saber_active)
 
+	if event is InputEventKey and _force != null:
+		_force.handle_key_event(event as InputEventKey)
+
 
 func _physics_process(delta: float) -> void:
 	if not is_dead:
 		_refresh_swimming(delta)
+	if _force != null:
+		_force.tick(delta)
 	# Authoritative server ticks respawn timers for all dead players (host + remote peers!)
 	if multiplayer.is_server() and is_dead:
 		_respawn_timer -= delta
@@ -780,19 +793,20 @@ func _physics_process(delta: float) -> void:
 		_update_hud(false)
 		return
 
-	# Force Speed (hold Shift)
-	var speed_boost := false
-	if Input.is_action_pressed("force_speed") and force_mana > 2.0:
-		speed_boost = true
-		force_mana = max(0.0, force_mana - force_speed_cost * delta)
-	else:
-		force_mana = min(max_mana, force_mana + mana_regen_rate * delta)
+	# OG JK: DF2 Force Regen (1% max Force per second = 0.5 * rank)
+	force_mana = minf(max_mana, force_mana + mana_regen_rate * delta)
 
-	if speed_boost and not _was_speed_boost:
-		_play_sfx("force_speed.wav", -5.0, 1.0)
-	_was_speed_boost = speed_boost
+	# Pressing Shift activates Force Speed (if stars > 0) and enables Shift+Space Force Jump!
+	var shift_held := Input.is_action_pressed("force_speed")
+	if shift_held and not _was_speed_boost and _force != null and not _force.is_speed_active():
+		_force.cast_power("speed")
+	_was_speed_boost = shift_held
+	var speed_boost := (_force != null and _force.is_speed_active())
+	var speed_mult := (_force.get_speed_multiplier() if _force != null else 1.0)
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if _force != null and _force.is_gripped():
+		input_dir = Vector2.ZERO
 
 	if is_in_water:
 		is_submerged = camera.global_position.y < (_water_surface_y - 0.05)
@@ -812,7 +826,7 @@ func _physics_process(delta: float) -> void:
 		if swim_dir.length_squared() > 0.001:
 			swim_dir = swim_dir.normalized()
 
-		var target_swim := swim_speed * (1.45 if speed_boost else 1.0)
+		var target_swim := swim_speed * speed_mult
 		velocity = velocity.lerp(swim_dir * target_swim, clampf(swim_accel * delta, 0.0, 1.0))
 
 		if not swim_down and not swim_up:
@@ -820,10 +834,8 @@ func _physics_process(delta: float) -> void:
 
 		var near_surface := (global_position.y + 1.25) >= (_water_surface_y - 0.45)
 		if near_surface and Input.is_action_just_pressed("jump"):
-			if speed_boost and force_mana >= force_jump_cost:
-				force_mana -= force_jump_cost
-				velocity.y = force_jump_velocity
-				_play_sfx("force_jump.wav", -3.0, 1.0)
+			if (shift_held or speed_boost) and _force != null and _force.try_force_jump():
+				pass
 			else:
 				velocity.y = jump_velocity * 1.08
 	else:
@@ -834,10 +846,8 @@ func _physics_process(delta: float) -> void:
 			_max_fall_speed = maxf(_max_fall_speed, -velocity.y)
 
 		if Input.is_action_just_pressed("jump") and is_on_floor():
-			if speed_boost and force_mana >= force_jump_cost:
-				force_mana -= force_jump_cost
-				velocity.y = force_jump_velocity
-				_play_sfx("force_jump.wav", -3.0, 1.0)
+			if (shift_held or speed_boost) and _force != null and _force.try_force_jump():
+				pass
 			else:
 				velocity.y = jump_velocity
 
@@ -847,7 +857,7 @@ func _physics_process(delta: float) -> void:
 			weight_mult *= 0.65
 
 		var wish_dir := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-		var target_speed := base_speed * weight_mult * (force_speed_multiplier if speed_boost else 1.0)
+		var target_speed := base_speed * weight_mult * speed_mult
 		var accel := ground_accel if is_on_floor() else air_accel
 
 		velocity.x = move_toward(velocity.x, wish_dir.x * target_speed, accel * target_speed * delta * 0.25)
@@ -1378,6 +1388,13 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 	if not multiplayer.is_server() or is_dead or amount <= 0.0:
 		return
 
+	if _force != null:
+		if (weapon_name == "Bryar Pistol" or weapon_name == "E-11 Rifle" or weapon_name == "Blaster") and _force.deflects_blaster():
+			return
+		amount = _force.filter_incoming_damage(amount, weapon_name)
+		if amount <= 0.0:
+			return
+
 	var old_hp := health
 	var old_sh := shields
 	var rem := amount
@@ -1489,6 +1506,8 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	is_submerged = false
 	global_position = spawn_pos
 	global_rotation = spawn_rot
+	if _force != null:
+		_force.reset_on_respawn()
 	_apply_camera_mode()
 	_apply_saber_state(false)
 
@@ -1592,12 +1611,13 @@ func _update_hud(speed_boost: bool) -> void:
 		var xhair_spread := 0.0
 		if current_weapon > 1 and not is_ads:
 			xhair_spread = clampf(_get_hip_spread(current_weapon == 3) / 0.085, 0.12, 1.35)
+		var f_info: Dictionary = _force.get_hud_summary() if _force != null else {}
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
 			"", is_in_water, is_submerged, ammo, weapon_label, grenades, is_ads, scope_alpha,
 			_grenade_charging, _grenade_charge, _grenade_impact_mode,
 			xhair_spread, _damage_flash, _hitmarker_timer > 0.0, _hitmarker_kill,
-			is_dead, _respawn_timer, _killed_by_text
+			is_dead, _respawn_timer, _killed_by_text, f_info
 		)
 

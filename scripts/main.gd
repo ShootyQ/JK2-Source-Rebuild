@@ -546,18 +546,20 @@ func _on_server_disconnected() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_character(nickname: String, model: String, saber: String, rank: int) -> void:
+func _request_character(nickname: String, model: String, saber: String, rank: int, powers: Dictionary = {}) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if id <= 1 or players_container.has_node(str(id)) or _waiting_profiles.has(id):
 		return
 	var display := Profiles.clean(nickname)
+	var clean_rank := clampi(rank, 0, 8)
 	var data := {
 		"nickname": display if not display.is_empty() else "Jedi",
 		"model": model if Profiles.MODELS.has(model) else "bear",
 		"saber": saber if Profiles.SABERS.has(saber) else "bear",
-		"rank": clampi(rank, 0, 8),
+		"rank": clean_rank,
+		"powers": Profiles.sanitize_powers(clean_rank, powers),
 	}
 	if players_container.has_node("1"):
 		_spawn_player(id, data)
@@ -633,7 +635,7 @@ func _load_map() -> void:
 		_waiting_profiles.clear()
 	else:
 		var data := _profiles.public_data()
-		_request_character.rpc_id(1, data.nickname, data.model, data.saber, data.rank)
+		_request_character.rpc_id(1, data.nickname, data.model, data.saber, data.rank, data.get("powers", {}))
 		var deadline := Time.get_ticks_msec() + 30000
 		while not players_container.has_node(str(multiplayer.get_unique_id())):
 			if Time.get_ticks_msec() >= deadline:
@@ -683,6 +685,7 @@ func _make_player(data: Dictionary) -> Node:
 	player.saber_id = data.profile.saber
 	player.player_name = data.profile.nickname
 	player.force_rank = data.profile.rank
+	player.force_powers = Profiles.sanitize_powers(data.profile.rank, data.profile.get("powers", {}))
 	player.transform = data.spawn
 	return player
 

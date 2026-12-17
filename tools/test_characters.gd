@@ -40,7 +40,7 @@ func run() -> void:
 	var check := Profiles.new()
 	check.restore("user://test_characters.json")
 	if check.entries.size() != 3 or check.entries[check.selected].name != "Force 8" or check.public_data() != {
-		"nickname": "ShootyQ", "rank": 8, "model": "bear", "saber": "carlson"}:
+		"nickname": "ShootyQ", "rank": 8, "model": "bear", "saber": "carlson", "powers": {}}:
 		fail("Failed to save independent character, saber, nickname and rank")
 		return
 	editor._edit(false)

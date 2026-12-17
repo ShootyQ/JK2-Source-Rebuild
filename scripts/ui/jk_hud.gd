@@ -23,6 +23,7 @@ var hitmarker_kill: bool = false
 var is_dead: bool = false
 var respawn_timer: float = 0.0
 var killed_by_text: String = ""
+var force_info: Dictionary = {}
 var weapon_label: String = "LIGHTSABER"
 var saber_active: bool = true
 var force_speed_active: bool = false
@@ -64,7 +65,8 @@ func update_stats(
 	p_hitmarker_kill: bool = false,
 	p_is_dead: bool = false,
 	p_respawn_timer: float = 0.0,
-	p_killed_by: String = ""
+	p_killed_by: String = "",
+	p_force_info: Dictionary = {}
 ) -> void:
 	health = p_health
 	shields = p_shields
@@ -90,6 +92,7 @@ func update_stats(
 	is_dead = p_is_dead
 	respawn_timer = p_respawn_timer
 	killed_by_text = p_killed_by
+	force_info = p_force_info
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -104,12 +107,22 @@ func _on_draw_hud() -> void:
 	var bezel_rim := Color(0.32, 0.40, 0.48, 0.92)
 
 	# =========================================================================
-	# 0. UNDERWATER VEIL & DAMAGE HIT VIGNETTE
+	# 0. UNDERWATER VEIL, FORCE OVERLAYS & DAMAGE HIT VIGNETTE
 	# =========================================================================
 	if is_submerged:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.28, 0.38, 0.36))
-		# Subtle darker edge border for underwater immersion
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.01, 0.14, 0.22, 0.45), false, 28.0)
+
+	if bool(force_info.get("seeing", false)):
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.06, 0.22, 0.32, 0.14))
+	var heal_a := float(force_info.get("heal_flash", 0.0))
+	if heal_a > 0.01:
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.16, 0.95, 0.46, 0.22 * heal_a))
+	if bool(force_info.get("gripped", false)):
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.45, 0.05, 0.48, 0.26), false, 40.0)
+	var blind_a := float(force_info.get("blinded", 0.0))
+	if blind_a > 0.01:
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.98, 0.99, 1.0, 0.86 * blind_a))
 
 	if damage_flash > 0.01:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.75, 0.06, 0.04, 0.22 * damage_flash))
@@ -314,12 +327,29 @@ func _on_draw_hud() -> void:
 	draw_layer.draw_string(font, br + Vector2(-24, 4), ammo_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ammo_col)
 	draw_layer.draw_string(font, br + Vector2(-22, 23), "F:%03d" % int(mana), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, mana_col)
 
-	# Sleek left-extending Weapon + Force status bar
+	# Sleek left-extending Weapon + Force Power status bar
 	var rx := br.x - r_dial - 122.0
 	var ry := br.y + 12.0
 	draw_layer.draw_string(font, Vector2(rx, ry - 18), weapon_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ammo_col)
-	var force_label := "FORCE SPEED" if force_speed_active else ("FORCE READY" if max_mana > 0 else "NO FORCE")
-	draw_layer.draw_string(font, Vector2(rx, ry - 4), force_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mana_col)
+	var p_label := String(force_info.get("power_label", ""))
+	var force_label := "FORCE READY" if max_mana > 0 else "NO FORCE"
+	if not p_label.is_empty():
+		var pst := int(force_info.get("power_stars", 0))
+		var pcost := int(force_info.get("power_cost", 0))
+		force_label = "[F] %s %d★ (%dF)  Z/X" % [p_label, pst, pcost]
+	elif force_speed_active:
+		force_label = "FORCE SPEED"
+	draw_layer.draw_string(font, Vector2(rx - 44.0, ry - 4), force_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mana_col)
 	draw_layer.draw_rect(Rect2(rx, ry + 4, 108, 8), Color(0.06, 0.10, 0.15, 0.75))
 	draw_layer.draw_rect(Rect2(rx + 108 * (1.0 - mana_ratio), ry + 4, 108 * mana_ratio, 8), mana_col)
 	draw_layer.draw_line(Vector2(rx - 8, br.y + r_dial + 4), Vector2(br.x - 28, br.y + r_dial + 4), cyan_dim, 1.5, true)
+
+	# Active ongoing Force Power timers (Speed, Seeing, Persuasion, Absorb, Protection, Deadly Sight)
+	var tags: Array = force_info.get("active_tags", [])
+	for ti in range(tags.size()):
+		var tag_txt := String(tags[ti])
+		var tw := font.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var tx := vp.x - 24.0 - tw
+		var ty := br.y - r_dial - 18.0 - float(ti) * 22.0
+		draw_layer.draw_rect(Rect2(tx - 8.0, ty - 13.0, tw + 16.0, 18.0), Color(0.05, 0.12, 0.20, 0.80))
+		draw_layer.draw_string(font, Vector2(tx, ty), tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.42, 0.96, 1.0, 0.96))
