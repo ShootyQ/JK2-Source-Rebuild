@@ -12,9 +12,9 @@ const BG_PANEL := Color(0.04, 0.05, 0.09, 0.94)
 var _listening_action: String = ""
 var _bind_buttons: Dictionary = {} # action_id -> Button
 var _sens_label: Label
-var _vol_label: Label
+const CHANNEL_NAMES := {"Master": "Master", "Music": "Music", "SFX": "Sound Effects"}
 var _sens_slider: HSlider
-var _vol_slider: HSlider
+var _volume_sliders := {}
 var _status_lbl: Label
 var _fs_btn: Button
 
@@ -96,7 +96,7 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_color", GOLD)
 	root_v.add_child(title)
 
-	# Top row: Sensitivity, Master Volume, Fullscreen
+	# Top row: Sensitivity, Fullscreen
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 24)
 	root_v.add_child(top_bar)
@@ -119,29 +119,31 @@ func _build_ui() -> void:
 	)
 	sens_box.add_child(_sens_slider)
 
-	# Master Volume
-	var vol_box := VBoxContainer.new()
-	vol_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(vol_box)
-	_vol_label = Label.new()
-	_vol_label.add_theme_font_size_override("font_size", 15)
-	_vol_label.add_theme_color_override("font_color", ICE)
-	vol_box.add_child(_vol_label)
-	_vol_slider = HSlider.new()
-	_vol_slider.min_value = 0.0
-	_vol_slider.max_value = 1.0
-	_vol_slider.step = 0.05
-	_vol_slider.value_changed.connect(func(v: float):
-		UserSettings.set_master_volume(v)
-		_vol_label.text = "Master Volume: %d%%" % int(round(v * 100.0))
-	)
-	vol_box.add_child(_vol_slider)
-
 	# Fullscreen Toggle
 	_fs_btn = _make_button("Display: Fullscreen", 16, false)
 	_fs_btn.custom_minimum_size = Vector2(210, 42)
 	_fs_btn.pressed.connect(_on_toggle_display)
 	top_bar.add_child(_fs_btn)
+
+	var audio := HBoxContainer.new()
+	audio.add_theme_constant_override("separation", 24)
+	root_v.add_child(audio)
+	for channel: String in CHANNEL_NAMES:
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		audio.add_child(box)
+		var label := Label.new()
+		label.add_theme_color_override("font_color", ICE)
+		box.add_child(label)
+		var slider := HSlider.new()
+		slider.max_value = 1.0
+		slider.step = 0.01
+		slider.value_changed.connect(func(value: float):
+			UserSettings.set_volume(channel, value)
+			label.text = _volume_text(channel)
+		)
+		box.add_child(slider)
+		_volume_sliders[channel] = [slider, label]
 
 	root_v.add_child(HSeparator.new())
 
@@ -259,13 +261,18 @@ func _refresh_display_btn() -> void:
 	_fs_btn.text = "Display: Fullscreen" if is_fs else "Display: Windowed"
 
 
+func _volume_text(channel: String) -> String:
+	return "%s: %d%%" % [CHANNEL_NAMES[channel], roundi(UserSettings.volumes[channel] * 100)]
+
+
 func _refresh_all() -> void:
 	if _sens_slider != null:
 		_sens_slider.set_value_no_signal(UserSettings.mouse_sensitivity_mult)
 		_sens_label.text = "Mouse Sensitivity: %.2fx" % UserSettings.mouse_sensitivity_mult
-	if _vol_slider != null:
-		_vol_slider.set_value_no_signal(UserSettings.master_volume)
-		_vol_label.text = "Master Volume: %d%%" % int(round(UserSettings.master_volume * 100.0))
+	for channel: String in _volume_sliders:
+		var controls: Array = _volume_sliders[channel]
+		controls[0].set_value_no_signal(UserSettings.volumes[channel])
+		controls[1].text = _volume_text(channel)
 	_refresh_display_btn()
 	for aid in _bind_buttons.keys():
 		var btn: Button = _bind_buttons[aid]

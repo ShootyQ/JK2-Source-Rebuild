@@ -10,6 +10,9 @@ func run() -> void:
 	var lobby := preload("res://scenes/main.tscn").instantiate()
 	root.add_child(lobby)
 	current_scene = lobby
+	await lobby._transition.finished
+	if not _playing(lobby._music, lobby.MENU_THEME):
+		return
 	for path in ["res://scenes/maps/test_cavern.tscn", "res://scenes/maps/canyon_chasm.tscn"]:
 		var index: int = lobby._map_paths.find(path)
 		if index < 0:
@@ -38,11 +41,32 @@ func run() -> void:
 			push_error("Arena or player failed to become ready")
 			quit(1)
 			return
+		await lobby._transition.finished
+		if not _playing(lobby._music, lobby.ARENA_THEME):
+			return
+		if lobby.players_container.get_child(0)._sfx_player.bus != &"SFX":
+			push_error("Gameplay sounds bypass SFX")
+			quit(1)
+			return
 		print("PASS: ", path)
 		lobby._return_to_main_menu()
+		await lobby._transition.finished
+		if not _playing(lobby._music, lobby.MENU_THEME):
+			return
 		await process_frame
 		if not lobby.lobby_ui.visible or lobby._loading.visible or lobby.players_container.get_child_count() > 0:
 			push_error("Could not return to lobby")
 			quit(1)
 			return
+	lobby.queue_free()
+	await process_frame
+	await create_timer(0.2).timeout
 	quit()
+
+
+func _playing(player: AudioStreamPlayer, theme: AudioStreamMP3) -> bool:
+	if player.playing and player.bus == &"Music" and player.stream == theme and theme.loop:
+		return true
+	push_error("Expected looping music " + theme.resource_path)
+	quit(1)
+	return false

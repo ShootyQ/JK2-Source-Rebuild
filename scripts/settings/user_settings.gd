@@ -34,7 +34,8 @@ const BIND_DEFS: Array[Dictionary] = [
 ]
 
 static var mouse_sensitivity_mult: float = 1.0
-static var master_volume: float = 1.0
+const DEFAULT_VOLUMES := {"Master": 1.0, "Music": 0.35, "SFX": 1.0}
+static var volumes := DEFAULT_VOLUMES.duplicate()
 static var bindings: Dictionary = {} # action_id -> {"type": "key"|"mouse", "code": int}
 static var _loaded: bool = false
 
@@ -50,7 +51,7 @@ static func ensure_loaded() -> void:
 
 static func reset_defaults(save_after: bool = true) -> void:
 	mouse_sensitivity_mult = 1.0
-	master_volume = 1.0
+	volumes = DEFAULT_VOLUMES.duplicate()
 	bindings.clear()
 	for def in BIND_DEFS:
 		bindings[String(def["id"])] = {"type": String(def["type"]), "code": int(def["code"])}
@@ -70,8 +71,8 @@ static func set_sensitivity(mult: float) -> void:
 	save_to_disk()
 
 
-static func set_master_volume(vol: float) -> void:
-	master_volume = clampf(vol, 0.0, 1.0)
+static func set_volume(channel: String, vol: float) -> void:
+	volumes[channel] = clampf(vol, 0.0, 1.0)
 	apply_audio()
 	save_to_disk()
 
@@ -83,10 +84,13 @@ static func apply_all() -> void:
 
 
 static func apply_audio() -> void:
-	var bus := AudioServer.get_bus_index("Master")
-	if bus >= 0:
-		AudioServer.set_bus_mute(bus, master_volume <= 0.01)
-		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.001, master_volume)))
+	for channel: String in volumes:
+		var bus := AudioServer.get_bus_index(channel)
+		if bus < 0:
+			continue
+		var volume: float = volumes[channel]
+		AudioServer.set_bus_mute(bus, volume <= 0.0)
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.001, volume)))
 
 
 static func apply_action(action_id: String) -> void:
@@ -139,7 +143,9 @@ static func save_to_disk(path: String = FILE) -> void:
 		return
 	f.store_string(JSON.stringify({
 		"mouse_sensitivity_mult": mouse_sensitivity_mult,
-		"master_volume": master_volume,
+		"master_volume": volumes.Master,
+		"music_volume": volumes.Music,
+		"sfx_volume": volumes.SFX,
 		"bindings": bindings,
 	}))
 	f.flush()
@@ -153,8 +159,9 @@ static func load_from_disk(path: String = FILE) -> void:
 		return
 	if parsed.has("mouse_sensitivity_mult"):
 		mouse_sensitivity_mult = clampf(float(parsed["mouse_sensitivity_mult"]), 0.25, 3.0)
-	if parsed.has("master_volume"):
-		master_volume = clampf(float(parsed["master_volume"]), 0.0, 1.0)
+	for channel: String in DEFAULT_VOLUMES:
+		var key := channel.to_lower() + "_volume"
+		volumes[channel] = clampf(float(parsed.get(key, DEFAULT_VOLUMES[channel])), 0.0, 1.0)
 	var raw_binds = parsed.get("bindings", {})
 	if raw_binds is Dictionary:
 		# Preserve custom bindings from the old combined sprint action.

@@ -33,6 +33,7 @@ func setup(
 	var wind_wav := JKAudio.load_wav("ambient_wind.wav", true)
 	if wind_wav != null:
 		var wind_player := AudioStreamPlayer.new()
+		wind_player.bus = &"SFX"
 		wind_player.stream = wind_wav
 		wind_player.volume_db = -18.5
 		wind_player.autoplay = true
@@ -296,6 +297,7 @@ func _build_organic_waterfall_and_basin(
 	var w_wav := JKAudio.load_wav("ambient_water.wav", true)
 	if w_wav != null:
 		var ap3d := AudioStreamPlayer3D.new()
+		ap3d.bus = &"SFX"
 		ap3d.stream = w_wav
 		ap3d.unit_size = 14.0
 		ap3d.max_distance = 60.0

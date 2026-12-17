@@ -505,18 +505,22 @@ func _play_anim(anim_name: String, speed: float = 1.0, blend: float = 0.16, forc
 
 func _setup_audio() -> void:
 	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.bus = &"SFX"
 	_sfx_player.volume_db = -3.0
 	add_child(_sfx_player)
 
 	_step_player = AudioStreamPlayer.new()
+	_step_player.bus = &"SFX"
 	_step_player.volume_db = -5.5
 	add_child(_step_player)
 
 	_land_player = AudioStreamPlayer.new()
+	_land_player.bus = &"SFX"
 	_land_player.volume_db = -2.5
 	add_child(_land_player)
 
 	_saber_hum_player = AudioStreamPlayer.new()
+	_saber_hum_player.bus = &"SFX"
 	_saber_hum_player.volume_db = -10.0
 	var hum := JKAudio.load_wav("saber_hum.wav", true)
 	if hum != null:
@@ -524,6 +528,7 @@ func _setup_audio() -> void:
 	add_child(_saber_hum_player)
 
 	_underwater_player = AudioStreamPlayer.new()
+	_underwater_player.bus = &"SFX"
 	_underwater_player.volume_db = -8.0
 	var uw := JKAudio.load_wav("water_under.wav", true)
 	if uw != null:

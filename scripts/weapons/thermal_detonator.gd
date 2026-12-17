@@ -115,6 +115,7 @@ func _play_3d_sfx(wav_name: String, pos: Vector3, vol_db: float, pitch: float, m
 	if wav == null:
 		return
 	var sfx := AudioStreamPlayer3D.new()
+	sfx.bus = &"SFX"
 	sfx.stream = wav
 	sfx.volume_db = vol_db
 	sfx.pitch_scale = pitch

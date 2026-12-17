@@ -78,6 +78,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 5 — Light mechanics, concealment, blind attacks and bolt deflection
 - [x] Force roadmap phase 6 — Dark mechanics and projectile collisions (Sight cadence provisional)
 - [x] Force roadmap phase 7 — Oasis debris, supplies, dropped blasters, switches and multiplayer state
+- [x] Meshy ammo pickups, looping menu and arena music, independent sound controls
 - [x] Remove extra blank line at end of player script
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
@@ -111,6 +112,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Ammo and sound (Codex)
+* [Model mapping and sound settings](updates/2026-12-17_codex_ammo_music.md)
+* Three imported pickups use procedural finishes. Supply amounts are unchanged.
+* Music defaults to 35%. Set the mix in Settings from the lobby or pause menu.
 
 ### 2026-12-17 — Environmental physics (Codex)
 * [Phase 7 controls, placement and pickup settings](updates/2026-12-17_codex_environmental_physics.md)

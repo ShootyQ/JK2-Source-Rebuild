@@ -85,20 +85,11 @@ static func pickup(root: Node3D, kind: String) -> void:
 			for y in [-0.12, 0.0, 0.12]:
 				part(root, Vector3(0.36, 0.065, 0.36), Vector3(0, y, 0), Color.DEEP_SKY_BLUE, true, true)
 		"energy":
-			part(root, Vector3(0.3, 0.46, 0.24), Vector3.ZERO, CHROME)
-			part(root, Vector3(0.055, 0.42, 0.255), Vector3(0.08, 0, 0), BRASS)
-			part(root, Vector3(0.11, 0.048, 0.26), Vector3(-0.065, 0.1, 0), Color.GREEN, true)
+			_ammo(root, preload("res://Meshy_AI_Industrial_Power_Cell_20261217_texture.obj"), 0, 0.46)
 		"power":
-			part(root, Vector3(0.56, 0.22, 0.21), Vector3(0, -0.1, 0), RED)
-			for i in 4:
-				var x := (i - 1.5) * 0.125
-				part(root, Vector3(0.11, 0.19, 0.11), Vector3(x, 0.08, 0), BRASS, false, true)
-				part(root, Vector3(0.115, 0.023, 0.115), Vector3(x, 0.12, 0), Color.ORANGE, true, true)
+			_ammo(root, preload("res://Meshy_AI_model_20261217_texture.obj"), 1, 0.56)
 		"rail":
-			for offset in [Vector3(0, -0.09, 0), Vector3(-0.09, 0.07, 0), Vector3(0.09, 0.07, 0)]:
-				part(root, Vector3(0.166, 0.46, 0.166), offset, Color.GOLDENROD, false, true).rotation.x = PI / 2
-				part(root, Vector3(0.12, 0.47, 0.12), offset, DARK, false, true).rotation.x = PI / 2
-			part(root, Vector3(0.36, 0.34, 0.065), Vector3.ZERO, STEEL)
+			_ammo(root, preload("res://Meshy_AI_Tri_Core_Cargo_Module_20261217_texture.obj"), 2, 0.46)
 		"switch":
 			part(root, Vector3(0.28, 0.88, 0.28), Vector3(0, -0.28, 0), STEEL)
 			part(root, Vector3(0.39, 0.15, 0.39), Vector3.UP * 0.18, DARK)
@@ -110,3 +101,19 @@ static func pickup(root: Node3D, kind: String) -> void:
 			lamp.omni_range = 11
 			lamp.light_energy = 5
 			root.add_child(lamp)
+
+
+static func _ammo(root: Node3D, mesh: Mesh, pack_type: int, length: float) -> void:
+	var model := MeshInstance3D.new()
+	model.mesh = mesh
+	var bounds := mesh.get_aabb()
+	var factor := length / bounds.get_longest_axis_size()
+	model.scale = Vector3.ONE * factor
+	model.position = -bounds.get_center() * factor
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://shaders/ammo.gdshader")
+	finish.set_shader_parameter("pack_type", pack_type)
+	finish.set_shader_parameter("box_min", bounds.position)
+	finish.set_shader_parameter("box_size", bounds.size)
+	model.material_override = finish
+	root.add_child(model)

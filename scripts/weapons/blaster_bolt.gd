@@ -355,6 +355,7 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	var wav := JKAudio.load_wav("water_splash.wav", false)
 	if wav != null:
 		var sfx := AudioStreamPlayer3D.new()
+		sfx.bus = &"SFX"
 		sfx.stream = wav
 		sfx.volume_db = -6.0
 		sfx.pitch_scale = randf_range(1.18, 1.38)

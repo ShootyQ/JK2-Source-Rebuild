@@ -57,4 +57,8 @@ tools/
 
 Converted Oasis and m10 maps create an OasisInteractions node in auto_collision_map.gd. The host runs scripts/maps/oasis_layout.gd after collision and waterfall placement. It sends the resulting ordered layout to subscribers. Stable negative pickup IDs and per-item versions let ForceSystem reject stale pulls. The host resolves proximity collection, switch state and respawns. Health and weapons use the existing player RPCs. Supply deltas go to the owner and the server mirrors energy consumption.
 
-scripts/player/force_debris.gd simulates managed bodies on the host. scripts/maps/oasis_interactions.gd batches changed poses at 15 Hz and sends reliable resting poses, pickup transitions and water events. Clients interpolate frozen bodies. Each body tracks its last sequence to reject stale packets across delivery modes. scripts/maps/oasis_props.gd owns visual construction, including the temporary ammo meshes.
+scripts/player/force_debris.gd simulates managed bodies on the host. scripts/maps/oasis_interactions.gd batches changed poses at 15 Hz and sends reliable resting poses, pickup transitions and water events. Clients interpolate frozen bodies. Each body tracks its last sequence to reject stale packets across delivery modes. scripts/maps/oasis_props.gd owns visual construction, including the three imported ammo meshes with normalized finishes from shaders/ammo.gdshader.
+
+## Audio mix
+
+default_bus_layout.tres routes Music and SFX through Master. scripts/main.gd fades a single local music player between lobby and arena. Route new gameplay and ambience players to SFX before playback. JKUserSettings saves linear gains locally in settings.json and mutes each bus at zero.

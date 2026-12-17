@@ -37,8 +37,33 @@ var _current_map: Node3D = null
 var _spawn_index: int = 0
 
 
+const MENU_THEME := preload("res://Destined for Greatness.mp3")
+const ARENA_THEME := preload("res://Red Canyon Ruins.mp3")
+var _music := AudioStreamPlayer.new()
+var _transition: Tween
+
+
+func _play_theme(theme: AudioStreamMP3) -> void:
+	theme.loop = true
+	if _transition:
+		_transition.kill()
+	_transition = create_tween()
+	if _music.stream != theme:
+		if _music.playing:
+			_transition.tween_property(_music, "volume_db", -50.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_transition.tween_callback(func():
+			_music.stream = theme
+			_music.volume_db = -50
+			_music.play()
+		)
+	_transition.tween_property(_music, "volume_db", 0.0, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _ready() -> void:
 	UserSettings.ensure_loaded()
+	_music.bus = &"Music"
+	add_child(_music)
+	_play_theme(MENU_THEME)
 	var layer := CanvasLayer.new()
 	layer.name = "LoadingLayer"
 	layer.layer = 100
@@ -172,6 +197,7 @@ func _set_pause_menu(open: bool) -> void:
 
 
 func _return_to_main_menu() -> void:
+	_play_theme(MENU_THEME)
 	_loading.hide()
 	players_container.process_mode = Node.PROCESS_MODE_INHERIT
 	_set_pause_menu(false)
@@ -680,6 +706,7 @@ func _load_map() -> void:
 		await fade.finished
 		if multiplayer.multiplayer_peer != peer:
 			return
+	_play_theme(ARENA_THEME)
 	_loading.hide()
 	players_container.process_mode = Node.PROCESS_MODE_INHERIT
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
