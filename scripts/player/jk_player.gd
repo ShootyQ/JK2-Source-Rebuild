@@ -1656,4 +1656,3 @@ func _update_hud(speed_boost: bool) -> void:
 			xhair_spread, _damage_flash, _hitmarker_timer > 0.0, _hitmarker_kill,
 			is_dead, _respawn_timer, _killed_by_text, f_info
 		)
-
