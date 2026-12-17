@@ -28,6 +28,13 @@ func run() -> void:
 		if child is Button and child.text == "›" and child.position.x < 600:
 			child.pressed.emit()
 	editor._show_page(Editor.Page.POWERS)
+	var icons := {}
+	for child in editor._canvas.get_children():
+		if child is TextureRect and child.texture and child.texture.resource_path.begins_with("res://assets/ui/powers/"):
+			icons[child.texture.resource_path] = true
+	if icons.size() != 12:
+		fail("Expected twelve distinct Force power icons")
+		return
 	editor._show_page(Editor.Page.GEAR)
 	editor._save()
 	var check := Profiles.new()

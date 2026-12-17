@@ -319,13 +319,21 @@ func _powers() -> void:
 		["Dark", Color("ff8c78"), "Throw", "Grip", "Lightning", "Destruction"],
 	]
 	for i in groups.size():
-		var x := 420 + i * 540
+		var x := 380 + i * 580
 		var group: Array = groups[i]
-		_panel(x - 232, 370, 464, 411, group[1], Color("100c14d9"))
-		_label(group[0], x, 392, 420, 41, group[1], true)
+		_panel(x - 266, 352, 532, 440, group[1], Color("100c14d9"))
+		_label(group[0], x, 364, 490, 41, group[1], true)
 		for j in 4:
-			_label(group[j + 2], x - 71, 492 + 66 * j, 250, 27, IVORY)
-			_label("◇ ◇ ◇ ◇", x + 112, 494 + 66 * j, 215, 24, group[1])
+			var power: String = group[j + 2]
+			var y := 438 + 86 * j
+			var icon := TextureRect.new()
+			icon.texture = load("res://assets/ui/powers/%s.png" % power.to_lower())
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			_place(icon, x - 236, y, 74, 74)
+			var caption := _label(power, x - 26, y + 16, 218, 27, IVORY)
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_label("◇ ◇ ◇ ◇", x + 162, y + 18, 184, 24, group[1])
 	var stars := StarRow.new()
 	stars.count = _draft.rank * 3
 	_place(stars, 480, 802, 960, 40)

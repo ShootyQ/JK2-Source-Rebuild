@@ -69,6 +69,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ### Phase 2 — Force Power Framework & Core 4 Powers
 - [x] Character configuration editor, persistent in-game name and independent model and saber presets
 - [x] Rank-based Force pool, regeneration and star budget with Force Powers preview
+- [x] Individual illustrated icons for all twelve Force powers
 - [ ] Allocate stars to individual powers
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [ ] Force Jump (client-predicted high jump + hold-to-charge)
@@ -101,6 +102,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Force power icons (Codex)
+* [Artwork and testing](updates/2026-12-17_codex_power_icons.md)
+* Added twelve icons from a single sheet to the Force Powers preview.
+* Character tests check that all twelve textures load.
 
 ### 2026-12-17 — Character editor (Codex)
 * [Character profiles and testing](updates/2026-12-17_codex_character_editor.md)
