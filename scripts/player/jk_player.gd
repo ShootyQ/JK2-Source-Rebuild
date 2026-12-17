@@ -28,7 +28,7 @@ var _force: ForceSystem
 
 # Authentic 1997 JK: DF2 physics tuned to 1:1 Canyon Oasis scale (1 JKU = 10m):
 # - Fast athletic run (11.2 m/s), crisp non-floaty gravity (32 m/s^2)
-# - Normal Jump clears ~2.2m ledges; Force Jump (Shift+Space) clears full 10m Canyon Oasis tiers!
+# - Normal Jump clears ~2.2m ledges; Force Jump (F5) clears full 10m Canyon Oasis tiers!
 @export var character_id: String = "bear"
 @export var base_speed: float = 11.2
 @export var force_speed_multiplier: float = 1.65
@@ -145,7 +145,6 @@ var _land_player: AudioStreamPlayer
 var _saber_hum_player: AudioStreamPlayer
 var _underwater_player: AudioStreamPlayer
 var _step_timer: float = 0.0
-var _was_speed_boost: bool = false
 
 @onready var body_mesh: MeshInstance3D = $BodyMesh
 @onready var head: Node3D = $Head
@@ -788,11 +787,7 @@ func _physics_process(delta: float) -> void:
 		_update_hud(false)
 		return
 
-	# Pressing Shift activates Force Speed (if stars > 0) and enables Shift+Space Force Jump!
-	var shift_held := Input.is_action_pressed("force_speed")
-	if shift_held and not _was_speed_boost and _force != null and not _force.is_speed_active():
-		_force.cast_power("speed")
-	_was_speed_boost = shift_held
+	var running := Input.is_action_pressed("run")
 	var speed_boost: bool = (_force != null and _force.is_speed_active())
 	var speed_mult: float = (_force.get_speed_multiplier() if _force != null else 1.0)
 
@@ -825,10 +820,8 @@ func _physics_process(delta: float) -> void:
 			velocity.y = lerpf(velocity.y, -0.35, delta * water_drag)
 
 		var near_surface := (global_position.y + 1.25) >= (_water_surface_y - 0.45)
-		if near_surface and Input.is_action_just_pressed("jump") and not _force.charging_jump():
-			var charging := (shift_held or speed_boost) and _force.begin_jump("jump")
-			if not charging and not _force.is_gripped():
-				velocity.y = jump_velocity * 1.08
+		if near_surface and Input.is_action_just_pressed("jump") and not _force.charging_jump() and not _force.is_gripped():
+			velocity.y = jump_velocity * 1.08
 		if _force.charging_jump():
 			velocity.y = 0.0
 	else:
@@ -838,10 +831,8 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= gravity * delta
 			_max_fall_speed = maxf(_max_fall_speed, -velocity.y)
 
-		if Input.is_action_just_pressed("jump") and is_on_floor() and not _force.charging_jump():
-			var charging := (shift_held or speed_boost) and _force.begin_jump("jump")
-			if not charging and not _force.is_gripped():
-				velocity.y = jump_velocity
+		if Input.is_action_just_pressed("jump") and is_on_floor() and not _force.charging_jump() and not _force.is_gripped():
+			velocity.y = jump_velocity
 
 		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_action_pressed("aim_ads") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
@@ -849,7 +840,7 @@ func _physics_process(delta: float) -> void:
 			weight_mult *= 0.65
 
 		var wish_dir := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-		var target_speed := base_speed * weight_mult * speed_mult
+		var target_speed := base_speed * (1.0 if running else 0.65) * weight_mult * speed_mult
 		var accel := ground_accel if is_on_floor() else air_accel
 
 		if _force.is_gripped():
@@ -862,7 +853,7 @@ func _physics_process(delta: float) -> void:
 		# Synced footsteps when running on solid ground!
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
 		if is_on_floor() and horiz_speed > 1.8:
-			_step_timer -= delta * (1.45 if speed_boost else 1.0) * weight_mult
+			_step_timer -= delta * horiz_speed / base_speed
 			if _step_timer <= 0.0:
 				_step_timer = 0.34
 				var step_wav := JKAudio.load_wav("step_rock.wav", false)
@@ -963,7 +954,7 @@ func _update_character_animation(delta: float, speed_boost: bool) -> void:
 	elif not is_on_floor():
 		desired = "Jump_Run"
 		anim_speed = 1.05
-	elif horiz_speed > 4.2:
+	elif horiz_speed > 4.2 and (Input.is_action_pressed("run") or speed_boost):
 		desired = "Running"
 		anim_speed = 1.45 if speed_boost else 1.05
 	elif horiz_speed > 0.45:

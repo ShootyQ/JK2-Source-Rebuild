@@ -214,8 +214,6 @@ func begin_jump(action: String) -> bool:
 		return false
 	cancel_aim()
 	_jump_action = action
-	# Space is sampled in physics. A fast tap can already have ended this frame.
-	_jump_release = action == "jump" and Input.is_action_just_released("jump")
 	return true
 
 

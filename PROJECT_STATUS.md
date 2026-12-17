@@ -75,6 +75,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 2 — alignment, refundable stars, rank warnings and automatic bonuses
 - [x] Force roadmap phase 3 — hold to target, animated rings and host lock validation
 - [x] Force roadmap phase 4 — Neutral movement, impacts, disarm and Seeing
+- [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [x] Force Jump (client-predicted high jump + hold-to-charge)
 - [/] Force Speed (client-predicted speed boost + FOV kick + trail)
@@ -106,6 +107,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Movement controls (Codex)
+* [Run and jump controls and tests](updates/2026-12-17_codex_run_jump.md)
+* Hold Shift to run. Space jumps or swims up even during Speed.
+* F5 and F6 still cast Jump and Speed.
 
 ### 2026-12-17 — Neutral powers (Codex)
 * [Phase 4 controls, tests and map contracts](updates/2026-12-17_codex_force_neutral.md)

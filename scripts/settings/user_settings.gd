@@ -12,7 +12,7 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "move_left", "label": "Strafe Left", "group": "Movement", "type": "key", "code": KEY_A},
 	{"id": "move_right", "label": "Strafe Right", "group": "Movement", "type": "key", "code": KEY_D},
 	{"id": "jump", "label": "Jump / Swim Up", "group": "Movement", "type": "key", "code": KEY_SPACE},
-	{"id": "force_speed", "label": "Sprint / Force Speed", "group": "Movement", "type": "key", "code": KEY_SHIFT},
+	{"id": "run", "label": "Run (hold)", "group": "Movement", "type": "key", "code": KEY_SHIFT},
 	# Combat & Weapons
 	{"id": "primary_attack", "label": "Primary Attack / Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_LEFT},
 	{"id": "aim_ads", "label": "Aim Down Sights (ADS)", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_RIGHT},
@@ -157,6 +157,9 @@ static func load_from_disk(path: String = FILE) -> void:
 		master_volume = clampf(float(parsed["master_volume"]), 0.0, 1.0)
 	var raw_binds = parsed.get("bindings", {})
 	if raw_binds is Dictionary:
+		# Preserve custom bindings from the old combined sprint action.
+		if not raw_binds.has("run") and raw_binds.has("force_speed"):
+			raw_binds["run"] = raw_binds["force_speed"]
 		for def in BIND_DEFS:
 			var aid := String(def["id"])
 			if raw_binds.has(aid) and raw_binds[aid] is Dictionary:

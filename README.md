@@ -12,8 +12,10 @@ A two-person + AI-assisted multiplayer rebuild of **Star Wars Jedi Knight: Dark 
 ## Controls (Starter Build)
 * **W A S D** — Move
 * **Mouse** — Look (`Esc` releases mouse cursor)
-* **Space** — Jump / **Hold Space** for **Force Jump**
-* **Shift** — **Force Speed** boost
+* **Space** — Jump or swim up
+* **Shift** — Hold to run
+* **F5 / F6** — Force Jump / Force Speed
+* **Z / X** — Cycle powers and **F** to cast
 * **F1** — Toggle **1st / 3rd Person Camera**
 * **Left Click** — Ignite / Sheathe Lightsaber (casts live dynamic light!)
 
