@@ -1426,6 +1426,8 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 		if amount <= 0.0:
 			return
 
+		_force.interrupt_grip()
+
 	var old_hp := health
 	var old_sh := shields
 	var rem := amount

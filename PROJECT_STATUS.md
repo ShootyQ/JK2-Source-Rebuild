@@ -76,6 +76,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 3 — hold to target, animated rings and host lock validation
 - [x] Force roadmap phase 4 — Neutral movement, impacts, disarm and Seeing
 - [x] Force roadmap phase 5 — Light mechanics, concealment, blind attacks and bolt deflection
+- [x] Force roadmap phase 6 — Dark mechanics and projectile collisions (Sight cadence provisional)
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [x] Force Jump (client-predicted high jump + hold-to-charge)
@@ -108,6 +109,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Dark powers (Codex)
+* [Phase 6 controls, tests and timing assumptions](updates/2026-12-17_codex_dark.md)
+* Grip interrupts and exact pulse totals, single-target Lightning and collision-based Destruction.
+* Throw requires authored debris. Phase 7 adds map placements and respawns.
 
 ### 2026-12-17 — Light powers (Codex)
 * [Phase 5 interactions, tests and limits](updates/2026-12-17_codex_light.md)

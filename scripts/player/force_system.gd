@@ -25,7 +25,13 @@ var deadly_sight_active: bool = false
 # Debuffs received from enemy Jedi
 var blinded_timer: float = 0.0
 var gripped_timer: float = 0.0
-var _grip_dps: float = 0.0
+var _grip_damage := 0.0
+var _grip_hits := 0
+var _grip_source: Node
+var _grip_victim: Node
+var _sight_hits := 0
+# DF2 damage totals are documented. Pulse timing is a tuning assumption.
+const SIGHT_INTERVAL := 0.5
 var _grip_attacker: int = 0
 var _grip_tick: float = 0.0
 
@@ -167,6 +173,9 @@ func cycle_power(step: int) -> void:
 
 
 func reset_life() -> void:
+	interrupt_grip()
+	_clear_grip()
+	_sight_hits = 0
 	cancel_aim()
 	_life += 1
 	_impact_delay = 0.0
@@ -179,9 +188,6 @@ func reset_life() -> void:
 	_lightning_tick = 0.0
 	_local_lightning = 0.0
 	_ds_tick = 0.0
-	_grip_tick = 0.0
-	_grip_attacker = 0
-	_grip_dps = 0.0
 	speed_timer = 0.0
 	seeing_timer = 0.0
 	persuasion_timer = 0.0
@@ -362,7 +368,9 @@ func handle_input(event: InputEvent) -> bool:
 			begin_jump("force_cast")
 		elif current_power_id() in TARGETED:
 			_begin_aim(current_power_id(), "force_cast")
-		elif current_power_id() != "lightning":
+		elif current_power_id() == "lightning":
+			_channel_lightning()
+		else:
 			cast_power(current_power_id())
 		return true
 	elif event.is_action_pressed("force_jump_key"):
@@ -538,6 +546,8 @@ func _update_aim() -> void:
 		_lock = candidate
 		_lock_life = life
 		_aim_hint = "RELEASE"
+	if _aim_power == "throw" and _lock != null and _debris_for(_lock).is_empty():
+		_aim_hint = "NO DEBRIS"
 
 
 func _aim_hud() -> Dictionary:
@@ -568,6 +578,7 @@ func _can_cast(pid: String) -> bool:
 	if _cast_cooldown > 0.0 and pid != "lightning" and pid != "jump":
 		return false
 	match pid:
+		"grip": return not is_instance_valid(_grip_victim)
 		"jump": return _jump_delay <= 0.0
 		"speed": return speed_timer <= 0.0
 		"seeing": return seeing_timer <= 0.0
@@ -632,7 +643,19 @@ func _resolve(pid: String, target_id: int, target_life: int) -> bool:
 		if locked == null:
 			return false
 	var s := stars(pid)
-	var cost := 100.0 if pid == "deadly_sight" else _cost(pid)
+	var debris: Array[RigidBody3D] = []
+	if pid == "throw":
+		debris = _debris_for(locked)
+		if debris.is_empty():
+			return false
+	if pid == "grip" and locked._force.is_gripped():
+		return false
+	if pid == "lightning":
+		var head: Node3D = player.get_node("Head")
+		locked = _find_target_player(head.global_position, -head.global_basis.z, 10.0, 0.78)
+		if locked == null:
+			return false
+	var cost := _cost(pid)
 	player.set("force_mana", maxf(0.0, float(player.get("force_mana")) - cost))
 	if COOLDOWNS.has(pid):
 		_cast_cooldown = COOLDOWNS[pid]
@@ -654,7 +677,14 @@ func _resolve(pid: String, target_id: int, target_life: int) -> bool:
 			protection_shields = [0.0, 75.0, 150.0, 200.0, 200.0][s]
 		"deadly_sight":
 			deadly_sight_active = true
-			_ds_tick = 0.0
+			_sight_hits = 3 * s
+			_ds_tick = SIGHT_INTERVAL
+		"throw":
+			for body in debris:
+				body.launch_at(_aim_point(locked), player.get_multiplayer_authority())
+		"grip":
+			_grip_victim = locked._force
+			_grip_victim._start_grip(self, s)
 		_:
 			if pid == "lightning":
 				_lightning_tick = 0.32
@@ -709,18 +739,28 @@ func tick(delta: float) -> void:
 	if _heal_flash > 0.0:
 		_heal_flash = maxf(0.0, _heal_flash - delta * 2.0)
 
-	# Force Grip choke tick (server deals damage, victim is immobilized)
 	if gripped_timer > 0.0:
-		gripped_timer = maxf(0.0, gripped_timer - delta)
-		if multiplayer.is_server():
-			_grip_tick -= delta
-			if _grip_tick <= 0.0:
-				_grip_tick = 0.50
-				player.call("take_damage", _grip_dps * 0.50, _grip_attacker, "Force Grip")
+		_tick_grip(delta)
+	if multiplayer.is_server() and deadly_sight_active:
+		_ds_tick -= delta
+		while _ds_tick <= 0.00001 and deadly_sight_active:
+			_ds_tick += SIGHT_INTERVAL
+			_target("deadly_sight")
+			_sight_hits -= 1
+			if _sight_hits <= 0:
+				deadly_sight_active = false
+				_publish()
 
 	if not bool(player.get("is_dead")):
 		_tick_casts(delta)
 	_update_visual_auras(delta)
+
+
+func _channel_lightning() -> void:
+	if _local_lightning <= 0.0:
+		# Bound client requests even on a miss or when the host denies a cast.
+		_local_lightning = 0.32
+		cast_power("lightning")
 
 
 func _tick_casts(delta: float) -> void:
@@ -735,8 +775,7 @@ func _tick_casts(delta: float) -> void:
 	_local_lightning = maxf(0.0, _local_lightning - delta)
 	if player.is_multiplayer_authority() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and Input.is_action_pressed("force_cast") and current_power_id() == "lightning" and _local_lightning <= 0.0:
-		if cast_power("lightning"):
-			_local_lightning = 0.32
+		_channel_lightning()
 
 	if multiplayer.is_server():
 		if not player.is_multiplayer_authority() and stars("jump") > 0 and _jump_delay <= 0.0:
@@ -758,16 +797,6 @@ func _tick_casts(delta: float) -> void:
 				return
 
 	var mana := float(player.get("force_mana"))
-	if deadly_sight_active:
-		if stars("deadly_sight") <= 0 or mana <= 1.0:
-			deadly_sight_active = false
-			_publish()
-		else:
-			mana = maxf(0.0, mana - 46.0 * delta)
-			_ds_tick -= delta
-			if multiplayer.is_server() and _ds_tick <= 0.0:
-				_ds_tick = 0.40
-				_target("deadly_sight")
 	# All peers interpolate between authoritative updates, including observers.
 	var cap := float(player.get("max_mana"))
 	player.set("force_mana", minf(cap, mana + float(player.get("mana_regen_rate")) * delta))
@@ -807,14 +836,71 @@ func concealed_from_viewer() -> bool:
 	return true
 
 
-func _release_grip_by(attacker: int) -> void:
-	if gripped_timer <= 0.0 or _grip_attacker != attacker:
-		return
+func _start_grip(source: Node, level: int) -> void:
+	_grip_source = source
+	_grip_attacker = source.player.get_multiplayer_authority()
+	_grip_damage = 5.0 * level
+	_grip_hits = 2 * level + 1
+	gripped_timer = level + 1.0
+	_grip_tick = 0.5
+	_publish()
+
+
+func _clear_grip() -> void:
+	if is_instance_valid(_grip_source) and _grip_source._grip_victim == self:
+		_grip_source._grip_victim = null
+	_grip_source = null
 	gripped_timer = 0.0
 	_grip_attacker = 0
 	_grip_tick = 0.0
-	_grip_dps = 0.0
-	_publish()
+	_grip_hits = 0
+	_grip_damage = 0.0
+
+
+func interrupt_grip() -> void:
+	if is_instance_valid(_grip_victim):
+		var victim := _grip_victim
+		victim._clear_grip()
+		victim._publish()
+	_grip_victim = null
+
+
+func _tick_grip(delta: float) -> void:
+	gripped_timer = maxf(0.0, gripped_timer - delta)
+	if not multiplayer.is_server():
+		return
+	if not is_instance_valid(_grip_source) or not _grip_source.is_inside_tree() \
+			or not _grip_source._eligible("grip", player, _life):
+		_clear_grip()
+		_publish()
+		return
+	_grip_tick -= delta
+	while _grip_hits > 0 and _grip_tick <= 0.00001:
+		_grip_hits -= 1
+		_grip_tick += 0.5
+		player.take_damage(_grip_damage, _grip_attacker, "Force Grip")
+	if gripped_timer <= 0.0:
+		_clear_grip()
+		_publish()
+
+
+func _debris_for(target: Node3D) -> Array[RigidBody3D]:
+	var found: Array[RigidBody3D] = []
+	var origin: Vector3 = player.get_node("Head").global_position
+	var forward := origin.direction_to(_aim_point(target))
+	var threshold := cos(deg_to_rad(15.0 + 15.0 * stars("throw")))
+	for body in get_tree().get_nodes_in_group("force_debris"):
+		if not body is RigidBody3D or body.multiplayer != multiplayer or not body.has_method("can_launch") or not body.can_launch():
+			continue
+		if origin.distance_squared_to(body.global_position) > 144.0:
+			continue
+		if forward.dot(origin.direction_to(body.global_position)) < threshold:
+			continue
+		if _visible_target(origin, body.global_position, body):
+			found.append(body)
+			if found.size() == 4:
+				break
+	return found
 
 
 func get_hud_summary() -> Dictionary:
@@ -841,7 +927,7 @@ func get_hud_summary() -> Dictionary:
 	var st := 0
 	if not pid.is_empty() and Profiles.POWERS.has(pid):
 		label = String(Profiles.POWERS[pid]["label"]).to_upper()
-		cost = int(Profiles.POWERS[pid]["cost"])
+		cost = int(_cost(pid))
 		if pid == "protection":
 			cost = mini(cost, ceili(player.force_mana))
 		st = stars(pid)
@@ -876,6 +962,9 @@ func _request_state() -> void:
 			player.rpc_id(peer, "_rpc_sync_vitals", player.get("health"), player.get("shields"), false)
 		player.rpc_id(peer, "_sync_inventory", player.get("missing_weapons"), player.get("current_weapon"))
 		_receive.rpc_id(peer, _snapshot(), _life, _processed)
+		for id in _orbs:
+			var shot: Dictionary = _orbs[id]
+			_spawn_orb.rpc_id(peer, id, shot.mesh.global_position, shot.dir, shot.level, shot.remaining)
 
 
 func _snapshot() -> PackedFloat32Array:
@@ -935,16 +1024,7 @@ func _apply_debuff(kind: String, dur: float, dps: float, attacker_id: int) -> vo
 	if kind == "blind" and seeing_timer <= 0.0:
 		blinded_timer = maxf(blinded_timer, dur)
 		deadly_sight_active = false
-		# Being blinded breaks the caster's outgoing Grip, not the victim's.
-		for pawn in get_tree().get_nodes_in_group("players"):
-			var system := pawn.get_node_or_null("ForceSystem")
-			if system != null and pawn.multiplayer == multiplayer:
-				system._release_grip_by(player.get_multiplayer_authority())
-	elif kind == "grip":
-		gripped_timer = maxf(gripped_timer, dur)
-		_grip_dps = dps
-		_grip_attacker = attacker_id
-		_grip_tick = 0.25
+		interrupt_grip()
 	_publish()
 
 
@@ -965,45 +1045,25 @@ func _target(kind: String, locked: Node3D = null) -> void:
 		return
 
 	if kind == "destruction":
-		var end_pos := _raycast_world(origin, dir, 48.0)
-		var dmg := 20.0 + float(star_clamped) * 15.0 # 35, 50, 65, 80
-		for n in get_tree().get_nodes_in_group("players"):
-			if n is Node3D:
-				var d := (n as Node3D).global_position.distance_to(end_pos)
-				if d < 7.5:
-					var f := clampf(1.0 - d / 7.5, 0.2, 1.0)
-					if n.has_method("take_damage"):
-						n.call("take_damage", dmg * f, attacker_id, "Force Destruction")
-					if n is CharacterBody3D:
-						var push := ((n as Node3D).global_position + Vector3.UP - end_pos).normalized()
-						_push(n, push * (15.0 * f))
-		_rpc_spawn_vfx.rpc("destruction", origin + dir * 0.8, end_pos)
-		return
-
-	if kind == "throw":
-		var end_pos := locked.global_position + Vector3.UP
-		locked.call("take_damage", 16.0 + float(star_clamped) * 8.0, attacker_id, "Force Throw")
-		_push(locked, origin.direction_to(end_pos) * 9.0 + Vector3.UP * 3.0)
-		_rpc_spawn_vfx.rpc("throw", origin + dir * 0.9, end_pos)
+		_orb_serial += 1
+		_spawn_orb.rpc(_orb_serial, origin, dir, star_clamped)
 		return
 
 	if kind == "lightning":
-		var target := _find_target_player(origin, dir, 10.5, 0.78)
-		var end_pos := target.global_position + Vector3.UP * 1.1 if target != null else _raycast_world(origin, dir, 10.5)
-		if target != null and target.has_method("take_damage"):
-			target.call("take_damage", 13.0, attacker_id, "Force Lightning")
+		var end_pos := _aim_point(locked)
+		locked.take_damage(13.0, attacker_id, "Force Lightning")
 		_rpc_spawn_vfx.rpc("lightning", origin + dir * 0.55 + Vector3(0.0, -0.15, 0.0), end_pos)
 		return
 
 	if kind == "deadly_sight":
 		var max_r := 30.0 + float(star_clamped) * 10.0 # 40, 50, 60, 70m
-		var tick_dmg := float(star_clamped) * 6.5
+		var tick_dmg := float(star_clamped) * 2.5
 		for n in get_tree().get_nodes_in_group("players"):
 			if not (n is Node3D) or not _available("deadly_sight", n):
 				continue
 			var tp := (n as Node3D).global_position + Vector3.UP * 1.1
 			var to_t := tp - origin
-			var dist := to_t.length()
+			var dist := player.global_position.distance_to(n.global_position)
 			if dist <= max_r and to_t.normalized().dot(dir) > 0.55 and _visible_target(origin, tp, n):
 				if n.has_method("take_damage"):
 					n.call("take_damage", tick_dmg, attacker_id, "Deadly Sight")
@@ -1015,11 +1075,6 @@ func _target(kind: String, locked: Node3D = null) -> void:
 		var b_dur: float = float([0.0, 5.0, 8.0, 12.0, 16.0][star_clamped])
 		if t_fs != null:
 			t_fs.call("_apply_debuff", "blind", b_dur, 0.0, attacker_id)
-	elif kind == "grip":
-		var g_dur := float(star_clamped + 1) # 2, 3, 4, 5s
-		var g_total: float = float([0.0, 15.0, 50.0, 105.0, 180.0][star_clamped])
-		if t_fs != null:
-			t_fs.call("_apply_debuff", "grip", g_dur, g_total / g_dur, attacker_id)
 
 
 func _raycast_world(origin: Vector3, dir: Vector3, max_dist: float) -> Vector3:
@@ -1047,7 +1102,7 @@ func _find_target_player(origin: Vector3, dir: Vector3, max_dist: float, min_dot
 			continue
 		var tp := (n as Node3D).global_position + Vector3.UP * 1.1
 		var to_t := tp - origin
-		var dist := to_t.length()
+		var dist := player.global_position.distance_to(n.global_position)
 		if dist > max_dist or dist < 0.2:
 			continue
 		var d := to_t.normalized().dot(dir)
@@ -1100,6 +1155,34 @@ func _rpc_spawn_vfx(kind: String, start_pos: Vector3, end_pos: Vector3) -> void:
 			prev = pt
 		get_tree().create_timer(0.16).timeout.connect(holder.queue_free)
 	elif kind == "destruction":
+		var burst := MeshInstance3D.new()
+		var bq := QuadMesh.new()
+		bq.size = Vector2(5.2, 5.2)
+		burst.mesh = bq
+		var bmat := ShaderMaterial.new()
+		bmat.shader = BURST_SHADER
+		bmat.set_shader_parameter("progress", 0.0)
+		bmat.set_shader_parameter("seed", randf_range(0.0, 40.0))
+		bmat.set_shader_parameter("burst_color", Vector3(0.92, 0.18, 0.88))
+		burst.material_override = bmat
+		burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(burst)
+		burst.global_position = end_pos + Vector3.UP * 0.3
+		var btw := burst.create_tween()
+		btw.tween_method(func(v: float): bmat.set_shader_parameter("progress", v), 0.0, 1.0, 0.40)
+		btw.tween_callback(burst.queue_free)
+
+
+const ORB_SPEED := 36.0
+const ORB_RANGE := 48.0
+const BLAST_RADIUS := 7.5
+var _orb_serial := 0
+var _orbs := {}
+
+
+@rpc("authority", "call_local", "reliable")
+func _spawn_orb(id: int, start_pos: Vector3, direction: Vector3, level: int, remaining := ORB_RANGE) -> void:
+	if not _orbs.has(id):
 		var orb := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.45
@@ -1112,48 +1195,60 @@ func _rpc_spawn_vfx(kind: String, start_pos: Vector3, end_pos: Vector3) -> void:
 		sm.material = omat
 		orb.mesh = sm
 		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(orb)
+		add_child(orb)
+		orb.top_level = true
+		orb.add_to_group("force_projectile")
 		orb.global_position = start_pos
-		var travel_t := clampf(start_pos.distance_to(end_pos) / 36.0, 0.12, 0.85)
-		var tw := orb.create_tween()
-		tw.tween_property(orb, "global_position", end_pos, travel_t)
-		tw.tween_callback(func():
-			var burst := MeshInstance3D.new()
-			var bq := QuadMesh.new()
-			bq.size = Vector2(5.2, 5.2)
-			burst.mesh = bq
-			var bmat := ShaderMaterial.new()
-			bmat.shader = BURST_SHADER
-			bmat.set_shader_parameter("progress", 0.0)
-			bmat.set_shader_parameter("seed", randf_range(0.0, 40.0))
-			bmat.set_shader_parameter("burst_color", Vector3(0.92, 0.18, 0.88))
-			burst.material_override = bmat
-			burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(burst)
-			burst.global_position = end_pos + Vector3.UP * 0.3
-			var btw := burst.create_tween()
-			btw.tween_method(func(v: float): bmat.set_shader_parameter("progress", v), 0.0, 1.0, 0.40)
-			btw.tween_callback(burst.queue_free)
-			orb.queue_free()
-		)
-	elif kind == "throw":
-		var rock := MeshInstance3D.new()
-		var rm := SphereMesh.new()
-		rm.radius = 0.24
-		rm.height = 0.44
-		rm.radial_segments = 7
-		rm.rings = 4
-		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color(0.54, 0.36, 0.24, 1.0)
-		rmat.emission_enabled = true
-		rmat.emission = Color(0.85, 0.24, 0.14, 1.0)
-		rmat.emission_energy_multiplier = 0.7
-		rm.material = rmat
-		rock.mesh = rm
-		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(rock)
-		rock.global_position = start_pos
-		var travel_t := clampf(start_pos.distance_to(end_pos) / 34.0, 0.12, 0.90)
-		var tw := rock.create_tween()
-		tw.tween_property(rock, "global_position", end_pos, travel_t)
-		tw.tween_callback(rock.queue_free)
+		_orbs[id] = {"mesh": orb, "dir": direction, "level": level, "remaining": remaining}
+
+
+@rpc("authority", "call_local", "reliable")
+func _remove_orb(id: int) -> void:
+	if _orbs.has(id):
+		_orbs[id].mesh.queue_free()
+		_orbs.erase(id)
+
+
+# Replicas extrapolate travel. Only the host sweeps the segment and resolves hits.
+func _physics_process(delta: float) -> void:
+	if _orbs.is_empty():
+		return
+	for id in _orbs.keys():
+		var shot: Dictionary = _orbs[id]
+		var orb: MeshInstance3D = shot.mesh
+		var step := minf(shot.remaining, ORB_SPEED * delta)
+		var destination: Vector3 = orb.global_position + shot.dir * step
+		if multiplayer.is_server():
+			var query := PhysicsRayQueryParameters3D.create(orb.global_position, destination)
+			query.exclude = [player.get_rid()]
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+			if not hit.is_empty():
+				_remove_orb.rpc(id)
+				_blast(hit.position + hit.normal * 0.03, hit.collider, shot.level)
+				continue
+			if step >= shot.remaining:
+				_remove_orb.rpc(id)
+				continue
+		shot.remaining -= step
+		orb.global_position = destination
+
+
+func _blast(center: Vector3, direct: Node, level: int) -> void:
+	_rpc_spawn_vfx.rpc("destruction", center, center)
+	for body in get_tree().get_nodes_in_group("players"):
+		if body.multiplayer != multiplayer or body.is_dead:
+			continue
+		var point := _aim_point(body)
+		var distance := center.distance_to(point)
+		if distance > BLAST_RADIUS:
+			continue
+		if body != direct:
+			var query := PhysicsRayQueryParameters3D.create(center, point)
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+			if not hit.is_empty() and hit.collider != body:
+				continue
+		var scale := 1.0 if body == direct else 1.0 - distance / BLAST_RADIUS
+		body.take_damage((20.0 + 15.0 * level) * scale, player.get_multiplayer_authority(), "Force Destruction")
+		var outward := center.direction_to(point)
+		outward.y = maxf(outward.y, 0.35)
+		_push(body, outward.normalized() * 15.0 * scale)

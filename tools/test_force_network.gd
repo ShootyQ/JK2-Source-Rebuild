@@ -120,7 +120,7 @@ func run() -> void:
 	host._force.cast_power("lightning")
 	await settle()
 	check(guest.force_mana == 213, "Lightning passed through cover")
-	check(not host._force.cast_power("grip", id, 0) and host.force_mana == 312, "Covered Grip charged Force")
+	check(not host._force.cast_power("grip", id, 0) and host.force_mana == 337, "Covered Grip charged Force")
 	local._force.cast_power("blinding", 1, 0)
 	await settle()
 	guest._force.tick(0.0)
@@ -211,6 +211,21 @@ func run() -> void:
 	host._force.seeing_timer = 1
 	guest._force.tick(0.0)
 	check(guest.visible, "Seeing reveals opponent")
+	host._force.tick(17.0)
+	guest.position = Vector3(0, 0, -9)
+	guest._force.tick(41.0)
+	await settle()
+	local.velocity = Vector3.ZERO
+	var before: float = guest.health + guest.shields
+	check(host._force.cast_power("destruction"), "Launch Destruction")
+	check(guest.health + guest.shields == before, "No hitscan damage")
+	await settle()
+	check(observer._force._orbs.size() == 1, "Remote orb")
+	for frame in 25:
+		await physics_frame
+	check(observer._force._orbs.is_empty() and host._force._orbs.is_empty(), "Impact cleanup")
+	check(guest.health + guest.shields == before - 80 and guest.health == local.health, "Single projectile hit")
+	check(local.velocity.z < -5 and local.velocity.y > 0, "Owner knockback")
 	arena.free()
 	replica.free()
 	client.close()

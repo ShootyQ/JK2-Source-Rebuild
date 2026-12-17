@@ -49,7 +49,7 @@ const POWERS := {
 	# Dark Side (unlocked Ranks 4-8)
 	"throw": {
 		"label": "Throw", "side": "dark", "unlock": 4, "cost": 30, "icon": "throw",
-		"desc": "Hurl canyon debris at target (30F). 40m range, damage scales with stars.",
+		"desc": "Hurl canyon debris at target (30F). 40m range. Stars widen the cone.",
 	},
 	"grip": {
 		"label": "Grip", "side": "dark", "unlock": 5, "cost": 50, "icon": "grip",
@@ -65,7 +65,7 @@ const POWERS := {
 	},
 	"deadly_sight": {
 		"label": "Deadly Sight", "side": "dark", "unlock": 8, "cost": 300, "icon": "deadly_sight",
-		"desc": "Rank 8 Dark Ultimate (300F): Burns all enemies in sight (40m-70m). Free at 16 Dark stars.",
+		"desc": "Rank 8 Dark Ultimate (300F): Burns all enemies in sight (40m-70m). Unlocks at 16 Dark stars.",
 	},
 }
 

@@ -62,7 +62,7 @@ func run() -> void:
 		await physics_frame
 		fs.equipped_index = fs.equipped_list.find("throw")
 		action(fs, "force_cast", true)
-		check(fs._lock == enemy, "Throw lock")
+		check(fs._lock == enemy and fs._aim_hint == "NO DEBRIS", "Throw lock needs nearby debris")
 		var wall := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		shape.shape = BoxShape3D.new()
@@ -110,7 +110,9 @@ func run() -> void:
 	fs.advance_jump(0.05)
 	check(host.velocity.is_equal_approx(Vector3(5, 27.6, 0)) and host.force_mana == 330, "Surface tap and momentum")
 	fs.tick(0.4)
-	fs.gripped_timer = 2
+	fs.interrupt_grip()
+	enemy.rotation.y = PI
+	fs._start_grip(enemy._force, 4)
 	action(fs, "force_jump_key", true)
 	fs.advance_jump(0.9)
 	check(fs.charging_jump(), "Charge should wait")
