@@ -16,24 +16,11 @@ const WEAPON_SPEED_MULT := {
 	3: 0.85, # Stormtrooper E-11 Rifle — heavier carbine
 }
 
-const CHARACTER_PROFILES := {
-	"bear": {
-		"label": "Bear (bearm000)",
-		"model": "res://assets/models/characters/bearm000.glb",
-		"fp_arms": "res://assets/models/characters/bearm000_fp_arms.glb",
-		"palm_bind": Vector3(-0.795, 1.450, 0.053),
-		"saber_hilt": "res://assets/models/weapons/bearm000_saber.glb",
-		"saber_color": Color(0.68, 0.20, 1.0),
-	},
-	"carlson": {
-		"label": "Carlson",
-		"model": "res://assets/models/characters/carlson_model.glb",
-		"fp_arms": "res://assets/models/characters/carlson_fp_arms.glb",
-		"palm_bind": Vector3(-0.795, 1.505, -0.055),
-		"saber_hilt": "res://assets/models/weapons/shootyq_saber.glb",
-		"saber_color": Color(0.18, 1.0, 0.36),
-	},
-}
+const Profiles := preload("res://scripts/player/character_profiles.gd")
+var saber_id := ""
+var force_rank := 2
+var force_stars := 0
+
 
 # Authentic 1997 JK: DF2 physics tuned to 1:1 Canyon Oasis scale (1 JKU = 10m):
 # - Fast athletic run (11.2 m/s), crisp non-floaty gravity (32 m/s^2)
@@ -53,8 +40,8 @@ const CHARACTER_PROFILES := {
 @export var swim_accel: float = 9.0
 @export var water_drag: float = 3.2
 
-@export var max_mana: float = 100.0
-@export var mana_regen_rate: float = 14.0
+var max_mana: float = 100.0
+var mana_regen_rate: float = 1.0
 @export var force_speed_cost: float = 22.0
 @export var force_jump_cost: float = 18.0
 
@@ -171,6 +158,14 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	max_mana = 50.0 * force_rank
+	force_mana = max_mana
+	mana_regen_rate = 0.5 * force_rank
+	force_stars = 3 * force_rank
+	if not Profiles.MODELS.has(character_id):
+		character_id = "bear"
+	if not Profiles.SABERS.has(saber_id):
+		saber_id = character_id
 	add_to_group("players")
 	spring_arm.add_excluded_object(get_rid())
 	_setup_audio()
@@ -188,12 +183,6 @@ func _ready() -> void:
 	_apply_saber_state(false)
 
 
-func _get_character_profile() -> Dictionary:
-	if CHARACTER_PROFILES.has(character_id):
-		return CHARACTER_PROFILES[character_id]
-	return CHARACTER_PROFILES["bear"]
-
-
 func _setup_first_person_saber() -> void:
 	if saber_pivot == null:
 		return
@@ -206,14 +195,14 @@ func _setup_first_person_saber() -> void:
 	saber_pivot.transform = Transform3D(stance_basis, Vector3(0.30, -0.30, -0.48))
 	_fp_saber_base_transform = saber_pivot.transform
 
-	var prof := _get_character_profile()
-	saber_color = prof["saber_color"] as Color
+	var prof: Dictionary = Profiles.SABERS[saber_id]
+	saber_color = prof["color"] as Color
 	var parts := LightsaberVisual.build_saber(
 		saber_color,
 		false,
 		"",
 		Vector3.ZERO,
-		String(prof["saber_hilt"])
+		String(prof["hilt"])
 	)
 	var assembly: Node3D = parts["root"]
 	saber_pivot.add_child(assembly)
@@ -301,7 +290,7 @@ func _disable_shadows_recursive(node: Node) -> void:
 
 
 func _setup_character_model() -> void:
-	var prof := _get_character_profile()
+	var prof: Dictionary = Profiles.MODELS[character_id]
 	var model_path: String = String(prof["model"])
 	if not ResourceLoader.exists(model_path):
 		print("Character: model not found at ", model_path)
@@ -449,13 +438,13 @@ func _attach_third_person_saber() -> void:
 	_tp_saber_root.rotation_degrees = Vector3(-75.0, 0.0, -18.0)
 	attach.add_child(_tp_saber_root)
 
-	var prof := _get_character_profile()
+	var prof: Dictionary = Profiles.SABERS[saber_id]
 	var parts := LightsaberVisual.build_saber(
-		prof["saber_color"] as Color,
+		prof["color"] as Color,
 		false,
 		"",
 		Vector3.ZERO,
-		String(prof["saber_hilt"])
+		String(prof["hilt"])
 	)
 	var assembly: Node3D = parts["root"]
 	_tp_saber_root.add_child(assembly)

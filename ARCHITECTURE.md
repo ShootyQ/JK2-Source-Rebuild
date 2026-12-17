@@ -38,6 +38,7 @@ tools/
   * **Solo Test:** Starts a local host (peer ID `1`) with no external network traffic—instant 1-click testing.
   * **Host Game:** Creates an `ENetMultiplayerPeer` server on port `7777` (configurable), spawns host player, and listens for joining peers.
   * **Join Game:** Connects to `<IP>:7777` and lets `MultiplayerSpawner` replicate all players automatically.
+* **Character selection:** `scripts/ui/character_editor.gd` manages the local roster through `scripts/player/character_profiles.gd`. The model and saber catalogs are independent. Only the display name, model ID, saber ID and rank are shared. The host validates the request and calls `MultiplayerSpawner.spawn`. Its custom callback sets those fields before player initialization on every peer.
 * **Authority (`scripts/player/jk_player.gd`):**
   * Each spawned `JKPlayer` has its node name set to its `peer_id` and `set_multiplayer_authority(peer_id)` called in `_enter_tree()`.
   * Only the owning client processes local input and activates its `Camera3D`.

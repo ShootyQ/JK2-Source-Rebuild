@@ -303,7 +303,7 @@ func _on_draw_hud() -> void:
 	var m_sweep := deg_to_rad(245.0)
 	draw_layer.draw_arc(br, r_dial - 8.0, m_start, m_start + m_sweep, 40, Color(0.10, 0.16, 0.22, 0.85), 8.5, true)
 
-	var mana_ratio := clampf(mana / max_mana, 0.0, 1.0)
+	var mana_ratio := clampf(mana / maxf(1.0, max_mana), 0.0, 1.0)
 	var mana_col := Color(1.0, 0.76, 0.22, 0.98) if force_speed_active else Color(0.24, 0.88, 1.0, 0.95)
 	if mana_ratio > 0.005:
 		draw_layer.draw_arc(br, r_dial - 8.0, m_start, m_start + m_sweep * mana_ratio, 40, mana_col, 8.0, true)
@@ -318,7 +318,7 @@ func _on_draw_hud() -> void:
 	var rx := br.x - r_dial - 122.0
 	var ry := br.y + 12.0
 	draw_layer.draw_string(font, Vector2(rx, ry - 18), weapon_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ammo_col)
-	var force_label := "FORCE SPEED" if force_speed_active else "FORCE READY"
+	var force_label := "FORCE SPEED" if force_speed_active else ("FORCE READY" if max_mana > 0 else "NO FORCE")
 	draw_layer.draw_string(font, Vector2(rx, ry - 4), force_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mana_col)
 	draw_layer.draw_rect(Rect2(rx, ry + 4, 108, 8), Color(0.06, 0.10, 0.15, 0.75))
 	draw_layer.draw_rect(Rect2(rx + 108 * (1.0 - mana_ratio), ry + 4, 108 * mana_ratio, 8), mana_col)

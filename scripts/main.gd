@@ -14,9 +14,13 @@ const MENU_BG_PATH: String = "res://assets/ui/jk_menu_bg.jpg"
 
 var _loading: LoadingScreen
 var _map_paths: Array[String] = []
-var _char_ids: Array[String] = ["bear", "carlson"]
+const Profiles := preload("res://scripts/player/character_profiles.gd")
+const Editor := preload("res://scripts/ui/character_editor.gd")
+var _profiles := Profiles.new()
+var _waiting_profiles := {}
+@onready var _spawner: MultiplayerSpawner = $MultiplayerSpawner
 var _map_option: OptionButton = null
-var _char_option: OptionButton = null
+var _profile_label: Label
 var _ip_input: LineEdit = null
 var _status_label: Label = null
 var _mp_drawer: PanelContainer = null
@@ -38,12 +42,13 @@ func _ready() -> void:
 	_loading = LoadingScreen.new()
 	layer.add_child(_loading)
 	_loading.hide()
+	_profiles.restore()
+	_spawner.spawn_function = _make_player
 	_build_jk_home_screen()
 	_build_pause_menu()
 	_build_scoreboard_ui()
 	_build_killfeed_ui()
 	_populate_map_list()
-	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
@@ -54,13 +59,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _loading.visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
-		if not lobby_ui.visible and _pause_layer != null:
+		if _current_map != null and _pause_layer != null:
 			_set_pause_menu(not _pause_layer.visible)
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventKey and not event.echo:
 		var ke := event as InputEventKey
-		if ke.keycode == KEY_TAB and not lobby_ui.visible and _scoreboard_layer != null:
+		if ke.keycode == KEY_TAB and _current_map != null and _scoreboard_layer != null:
 			_scoreboard_layer.visible = ke.pressed
 			if ke.pressed:
 				_refresh_scoreboard_ui()
@@ -156,6 +161,7 @@ func _return_to_main_menu() -> void:
 		for c in _killfeed_box.get_children():
 			c.queue_free()
 	_scores.clear()
+	_waiting_profiles.clear()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	if multiplayer.multiplayer_peer != null:
@@ -219,6 +225,10 @@ func _build_jk_home_screen() -> void:
 	solo_btn.pressed.connect(_on_solo_button_pressed)
 	center_box.add_child(solo_btn)
 
+	var choose := _create_jk_menu_button("Choose Character", 48)
+	choose.pressed.connect(_choose_character)
+	center_box.add_child(choose)
+
 	var mp_btn := _create_jk_menu_button("Multiplayer", 52)
 	mp_btn.pressed.connect(_on_toggle_mp_drawer)
 	center_box.add_child(mp_btn)
@@ -243,20 +253,11 @@ func _build_jk_home_screen() -> void:
 	bottom_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	lobby_ui.add_child(bottom_bar)
 
-	# Character picker
-	var char_wrap := HBoxContainer.new()
-	char_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	char_wrap.add_theme_constant_override("separation", 10)
-	bottom_bar.add_child(char_wrap)
-
-	var char_lbl := _create_jk_label("Player:", 24)
-	char_wrap.add_child(char_lbl)
-
-	_char_option = _create_jk_option_button()
-	_char_option.add_item("Bear (Purple Saber)", 0)
-	_char_option.add_item("Carlson (Green Saber)", 1)
-	_char_option.selected = 0
-	char_wrap.add_child(_char_option)
+	_profile_label = _create_jk_label("", 24)
+	_profile_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_profile_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	bottom_bar.add_child(_profile_label)
+	_update_profile_label()
 
 	# Map picker
 	var map_wrap := HBoxContainer.new()
@@ -285,6 +286,22 @@ func _build_jk_home_screen() -> void:
 	ver_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.01, 0.01, 0.96))
 	ver_lbl.add_theme_constant_override("outline_size", 5)
 	ver_wrap.add_child(ver_lbl)
+
+
+func _update_profile_label() -> void:
+	_profile_label.text = "%s   /   %s" % [_profiles.nickname, _profiles.entries[_profiles.selected].name]
+
+
+func _choose_character() -> void:
+	var editor := Editor.new()
+	lobby_ui.hide()
+	add_child(editor)
+	editor.closed.connect(func():
+		editor.queue_free()
+		_update_profile_label()
+		lobby_ui.show()
+	)
+	editor.open(_profiles)
 
 
 func _build_multiplayer_drawer() -> PanelContainer:
@@ -528,10 +545,24 @@ func _on_server_disconnected() -> void:
 	_load_failed("Disconnected from host.")
 
 
-func _on_peer_connected(peer_id: int) -> void:
-	# Peers arriving before the host spawns are picked up after map setup.
-	if multiplayer.is_server() and players_container.has_node("1"):
-		_spawn_player(peer_id)
+@rpc("any_peer", "call_remote", "reliable")
+func _request_character(nickname: String, model: String, saber: String, rank: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if id <= 1 or players_container.has_node(str(id)) or _waiting_profiles.has(id):
+		return
+	var display := Profiles.clean(nickname)
+	var data := {
+		"nickname": display if not display.is_empty() else "Jedi",
+		"model": model if Profiles.MODELS.has(model) else "bear",
+		"saber": saber if Profiles.SABERS.has(saber) else "bear",
+		"rank": clampi(rank, 0, 8),
+	}
+	if players_container.has_node("1"):
+		_spawn_player(id, data)
+	else:
+		_waiting_profiles[id] = data
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
@@ -539,6 +570,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		var p := players_container.get_node_or_null(str(peer_id))
 		if p:
 			p.queue_free()
+		_waiting_profiles.erase(peer_id)
 		_scores.erase(peer_id)
 		_rpc_sync_scoreboard.rpc(_scores)
 
@@ -595,10 +627,13 @@ func _load_map() -> void:
 	if multiplayer.multiplayer_peer != peer:
 		return
 	if multiplayer.is_server():
-		_spawn_player(1)
-		for id in multiplayer.get_peers():
-			_spawn_player(id)
+		_spawn_player(1, _profiles.public_data())
+		for id in _waiting_profiles:
+			_spawn_player(id, _waiting_profiles[id])
+		_waiting_profiles.clear()
 	else:
+		var data := _profiles.public_data()
+		_request_character.rpc_id(1, data.nickname, data.model, data.saber, data.rank)
 		var deadline := Time.get_ticks_msec() + 30000
 		while not players_container.has_node(str(multiplayer.get_unique_id())):
 			if Time.get_ticks_msec() >= deadline:
@@ -633,26 +668,23 @@ func get_next_spawn_transform() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0.0, 1.5, 0.0))
 
 
-func _spawn_player(peer_id: int) -> void:
-	var player: Node3D = PLAYER_SCENE.instantiate()
-	player.name = str(peer_id)
-	var cid := "bear"
-	if _char_option != null and _char_ids.size() > 0:
-		cid = _char_ids[clampi(_char_option.selected, 0, _char_ids.size() - 1)]
-	player.set("character_id", cid)
-	var pname := "Bear" if cid == "bear" else "Carlson"
-	if peer_id != 1:
-		pname = "Jedi-%d" % (peer_id % 1000)
-	player.set("player_name", pname)
-	players_container.add_child(player, true)
+func _spawn_player(peer_id: int, data: Dictionary) -> void:
+	_spawner.spawn({"id": peer_id, "profile": data, "spawn": get_next_spawn_transform()})
+	_ensure_score_entry(peer_id, data.nickname)
+	_scores[peer_id]["name"] = data.nickname
+	_rpc_sync_scoreboard.rpc(_scores)
 
-	var sp := get_next_spawn_transform()
-	player.global_position = sp.origin
-	player.global_rotation = sp.basis.get_euler()
 
-	if multiplayer.is_server():
-		_ensure_score_entry(peer_id, pname)
-		_rpc_sync_scoreboard.rpc(_scores)
+# MultiplayerSpawner runs this before _ready on every peer, including late joiners.
+func _make_player(data: Dictionary) -> Node:
+	var player := PLAYER_SCENE.instantiate()
+	player.name = str(data.id)
+	player.character_id = data.profile.model
+	player.saber_id = data.profile.saber
+	player.player_name = data.profile.nickname
+	player.force_rank = data.profile.rank
+	player.transform = data.spawn
+	return player
 
 
 func _ensure_score_entry(peer_id: int, fallback_name: String = "") -> Dictionary:

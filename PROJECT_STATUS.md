@@ -67,6 +67,9 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
+- [x] Character configuration editor, persistent in-game name and independent model and saber presets
+- [x] Rank-based Force pool, regeneration and star budget with Force Powers preview
+- [ ] Allocate stars to individual powers
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
 - [ ] Force Jump (client-predicted high jump + hold-to-charge)
 - [ ] Force Speed (client-predicted speed boost + FOV kick + trail)
@@ -98,6 +101,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Character editor (Codex)
+* [Character profiles and testing](updates/2026-12-17_codex_character_editor.md)
+* Choose Character manages local presets. Multiplayer now uses each player's public selections.
+* Rank changes Force capacity and regeneration. Star allocation is deferred.
 
 ### 2026-12-17 — Portrait revision (Codex)
 * [Loading artwork and review steps](updates/2026-12-17_codex_statue_portraits.md)
