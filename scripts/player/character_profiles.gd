@@ -11,7 +11,7 @@ const POWERS := {
 	# Neutral (unlocked Rank 1)
 	"jump": {
 		"label": "Jump", "side": "neutral", "unlock": 1, "cost": 20, "icon": "jump",
-		"desc": "Force-boosted leap (20F). Higher stars increase jump height.",
+		"desc": "Tap for full height or hold up to 2 seconds for control (20F).",
 	},
 	"speed": {
 		"label": "Speed", "side": "neutral", "unlock": 1, "cost": 20, "icon": "speed",
@@ -19,7 +19,7 @@ const POWERS := {
 	},
 	"pull": {
 		"label": "Pull", "side": "neutral", "unlock": 1, "cost": 20, "icon": "pull",
-		"desc": "Yank enemy & stagger weapon (20F). Range: 10m / 15m / 20m / 25m.",
+		"desc": "Disarm a blaster or pull a marked item (20F). Range: 10m / 15m / 20m / 25m.",
 	},
 	"seeing": {
 		"label": "Seeing", "side": "neutral", "unlock": 1, "cost": 30, "icon": "seeing",

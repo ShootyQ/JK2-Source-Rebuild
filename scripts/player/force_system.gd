@@ -49,7 +49,7 @@ const TARGETED := ["pull", "grip", "blinding", "throw"]
 var _aim_power := ""
 var _aim_action := ""
 var _released := false
-var _lock: CharacterBody3D
+var _lock: Node3D
 var _lock_life := -1
 var _aim_hint := ""
 var _pending: Dictionary = {}
@@ -60,6 +60,12 @@ var _life := 0
 var _predict_jump := 0
 var _predict_speed := 0
 var _jump_delay := 0.0
+var _jump_action := ""
+var _jump_elapsed := 0.0
+var _jump_release := false
+var _impact_delay := 0.0
+const TAP_WINDOW := 0.18
+const CHARGE_TIME := 2.0
 var _ground_grace := 0.0
 var _local_lightning := 0.0
 var _refresh := 0.0
@@ -94,7 +100,8 @@ func _build_aura_nodes() -> void:
 		return
 	_seeing_light = OmniLight3D.new()
 	_seeing_light.light_color = Color(0.55, 0.85, 1.0, 1.0)
-	_seeing_light.light_energy = 1.65
+	_seeing_light.light_energy = 2.0
+	_seeing_light.omni_attenuation = 0.65
 	_seeing_light.omni_range = 28.0
 	_seeing_light.shadow_enabled = false
 	_seeing_light.visible = false
@@ -162,6 +169,7 @@ func cycle_power(step: int) -> void:
 func reset_life() -> void:
 	cancel_aim()
 	_life += 1
+	_impact_delay = 0.0
 	_pending.clear()
 	_predict_jump = 0
 	_predict_speed = 0
@@ -201,8 +209,105 @@ func get_jump_velocity() -> float:
 	return [11.8, 17.2, 21.0, 24.4, 27.6][s]
 
 
-func try_force_jump() -> bool:
-	return cast_power("jump")
+func begin_jump(action: String) -> bool:
+	if not _jump_action.is_empty() or not _can_cast("jump") or not _can_launch():
+		return false
+	cancel_aim()
+	_jump_action = action
+	# Space is sampled in physics. A fast tap can already have ended this frame.
+	_jump_release = action == "jump" and Input.is_action_just_released("jump")
+	return true
+
+
+func jump_speed(held: float) -> float:
+	# A short tap gives full lift. Longer holds sweep from ordinary to full lift.
+	if held <= TAP_WINDOW:
+		return get_jump_velocity()
+	var fraction := clampf((held - TAP_WINDOW) / (CHARGE_TIME - TAP_WINDOW), 0.0, 1.0)
+	return lerpf(float(player.get("jump_velocity")), get_jump_velocity(), fraction)
+
+
+# Run after swim drag and gravity so neither consumes the launch impulse.
+func advance_jump(delta: float) -> void:
+	if _jump_action.is_empty():
+		return
+	if not _can_launch() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		cancel_aim()
+		return
+	_jump_elapsed += delta
+	if _jump_release or _jump_elapsed >= CHARGE_TIME:
+		var lift := jump_speed(_jump_elapsed)
+		cancel_aim()
+		if cast_power("jump"):
+			player.velocity.y = lift
+			if is_gripped():
+				player.velocity.x = 0.0
+				player.velocity.z = 0.0
+
+
+func charging_jump() -> bool:
+	return not _jump_action.is_empty()
+
+
+# Only the movement owner has slide collisions. Reports can damage only that
+# owner's current life. The server determines thresholds, amount and cooldown.
+func check_impact(before: Vector3) -> void:
+	if _impact_delay > 0.0 or bool(player.get("is_in_water")):
+		return
+	var strongest := 0.0
+	var normal_y := 0.0
+	for i in player.get_slide_collision_count():
+		var normal := player.get_slide_collision(i).get_normal()
+		var speed := -before.dot(normal)
+		if speed > strongest:
+			strongest = speed
+			normal_y = normal.y
+	if strongest <= 15.0:
+		return
+	if multiplayer.is_server():
+		_apply_impact(strongest, normal_y)
+	else:
+		_report_impact.rpc_id(1, strongest, normal_y, _life)
+		_impact_delay = 0.3
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _report_impact(speed: float, normal_y: float, life: int) -> void:
+	if multiplayer.is_server() and life == _life and multiplayer.get_remote_sender_id() == player.get_multiplayer_authority():
+		_apply_impact(speed, normal_y)
+
+
+func _apply_impact(speed: float, normal_y: float) -> void:
+	if _impact_delay > 0.0 or bool(player.get("is_dead")) or not is_finite(speed) or not is_finite(normal_y):
+		return
+	var threshold := 22.0
+	if absf(normal_y) < 0.65:
+		if not is_speed_active() or stars("speed") < 3:
+			return
+		threshold = 17.0
+	elif normal_y < 0:
+		threshold = 15.0
+	if speed <= threshold:
+		return
+	_impact_delay = 0.3
+	var damage := clampf((speed - threshold) * 3.0, 1.0, 100.0)
+	player.call("take_damage", damage, player.get_multiplayer_authority(), "Impact")
+
+
+# Query on demand when the automap opens. Keep discovery local to the viewer.
+func seeing_contacts() -> Dictionary:
+	var contacts := {"characters": [], "objects": [], "projectiles": []}
+	if seeing_timer <= 0.0 or not player.is_multiplayer_authority():
+		return contacts
+	for pawn in get_tree().get_nodes_in_group("players"):
+		if pawn != player and not pawn.get("is_dead"):
+			contacts.characters.append(pawn)
+	for group in ["force_pullable", "force_object", "force_projectile"]:
+		var bucket: Array = contacts.projectiles if group == "force_projectile" else contacts.objects
+		for item in get_tree().get_nodes_in_group(group):
+			if item is Node3D and not item.is_queued_for_deletion() and not bucket.has(item):
+				bucket.append(item)
+	return contacts
 
 
 func is_speed_active() -> bool:
@@ -241,6 +346,9 @@ func handle_input(event: InputEvent) -> bool:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		cancel_aim()
 		return false
+	if charging_jump() and event.is_action_released(_jump_action):
+		_jump_release = true
+		return true
 	if is_aiming() and event.is_action_released(_aim_action):
 		_released = true
 		return true
@@ -251,14 +359,15 @@ func handle_input(event: InputEvent) -> bool:
 		cycle_power(1)
 		return true
 	elif event.is_action_pressed("force_cast"):
-		if current_power_id() in TARGETED:
+		if current_power_id() == "jump":
+			begin_jump("force_cast")
+		elif current_power_id() in TARGETED:
 			_begin_aim(current_power_id(), "force_cast")
 		elif current_power_id() != "lightning":
 			cast_power(current_power_id())
 		return true
 	elif event.is_action_pressed("force_jump_key"):
-		if player.is_on_floor():
-			try_force_jump()
+		begin_jump("force_jump_key")
 		return true
 	elif event.is_action_pressed("force_speed_key"):
 		cast_power("speed")
@@ -282,6 +391,9 @@ func is_aiming() -> bool:
 
 
 func cancel_aim() -> void:
+	_jump_action = ""
+	_jump_elapsed = 0.0
+	_jump_release = false
 	_aim_power = ""
 	_aim_action = ""
 	_lock = null
@@ -308,18 +420,49 @@ func _range_for(pid: String) -> float:
 
 # Keep range independent of camera offsets and landing head bob.
 func _aim_point(body: Node3D) -> Vector3:
-	return body.global_position + Vector3.UP * 1.1
+	return body.global_position if body.is_in_group("force_pullable") else body.global_position + Vector3.UP * 1.1
 
 
-# The shoulder camera ranks candidates. Both peers require a clear shot from
-# the head, so seeing around a corner never grants a cast through cover.
-func _eligible(pid: String, target: CharacterBody3D, life: int) -> bool:
-	if target == player or target.is_queued_for_deletion() or bool(target.get("is_dead")):
+# Players have positive peer IDs. Map nodes opt in with stable names and
+# server callbacks. Never accept a client-provided path or method name.
+func _target_id(body: Node3D) -> int:
+	if body.is_in_group("force_pullable"):
+		return -1 - String(body.get_path()).hash()
+	return body.get_multiplayer_authority()
+
+
+func _candidates(pid: String) -> Array[Node]:
+	var result := get_tree().get_nodes_in_group("players")
+	if pid == "pull":
+		result.append_array(get_tree().get_nodes_in_group("force_pullable"))
+	return result
+
+
+func _target_life(body: Node3D) -> int:
+	if body.is_in_group("force_pullable"):
+		return int(body.get_meta("pull_version", 0))
+	var victim := body.get_node_or_null("ForceSystem")
+	return int(victim.get("_life")) if victim != null else -1
+
+
+func _available(pid: String, body: Node3D) -> bool:
+	if body == player or body.is_queued_for_deletion():
 		return false
-	var victim := target.get_node_or_null("ForceSystem")
-	if victim == null or victim.get("_life") != life:
+	if body.is_in_group("force_pullable"):
+		return pid == "pull" and body.has_method("force_pull") and body.has_method("can_force_pull") and bool(body.call("can_force_pull", player))
+	var victim := body.get_node_or_null("ForceSystem")
+	if victim == null or bool(body.get("is_dead")):
 		return false
 	if float(victim.get("persuasion_timer")) > 0.0 and seeing_timer <= 0.0:
+		return false
+	if pid == "pull":
+		return body.get("current_weapon") in [2, 3] and float(victim.get("absorb_timer")) <= 0.0
+	return true
+
+
+# The shoulder camera ranks candidates. The host verifies head visibility.
+func _eligible(pid: String, target: Node3D, life: int) -> bool:
+	if not _available(pid, target) or _target_life(target) != life:
 		return false
 	var head := player.get_node("Head") as Node3D
 	var point := _aim_point(target)
@@ -333,16 +476,16 @@ func _eligible(pid: String, target: CharacterBody3D, life: int) -> bool:
 	return _visible_target(head.global_position, point, target)
 
 
-func _confirmed_target(pid: String, id: int, life: int) -> CharacterBody3D:
-	for candidate in get_tree().get_nodes_in_group("players"):
-		if candidate is CharacterBody3D and candidate.get_multiplayer_authority() == id:
+func _confirmed_target(pid: String, id: int, life: int) -> Node3D:
+	for candidate in _candidates(pid):
+		if candidate is Node3D and _target_id(candidate) == id:
 			if _eligible(pid, candidate, life):
 				return candidate
 			break
 	return null
 
 
-func _camera_score(camera: Camera3D, candidate: CharacterBody3D) -> float:
+func _camera_score(camera: Camera3D, candidate: Node3D) -> float:
 	var point := _aim_point(candidate)
 	if not camera.is_position_in_frustum(point):
 		return -1.0
@@ -357,18 +500,21 @@ func _update_aim() -> void:
 		if is_instance_valid(_lock) and _camera_score(camera, _lock) >= 0.94 \
 				and _eligible(_aim_power, _lock, _lock_life) \
 				and _visible_target(camera.global_position, _aim_point(_lock), _lock):
-			cast_power(_aim_power, _lock.get_multiplayer_authority(), _lock_life)
+			cast_power(_aim_power, _target_id(_lock), _lock_life)
 		cancel_aim()
 		return
 	var previous := _lock
 	_lock = null
 	_aim_hint = "AIM AT TARGET"
+	if _aim_power == "pull" and absorb_timer > 0.0:
+		_aim_hint = "ABSORB ACTIVE"
+		return
 	if not _can_cast(_aim_power):
 		_aim_hint = "LOW FORCE" if float(player.get("force_mana")) < _cost(_aim_power) else "RECOVERING"
 		return
 	var best := 0.94
-	for candidate in get_tree().get_nodes_in_group("players"):
-		if not candidate is CharacterBody3D or candidate == player or bool(candidate.get("is_dead")):
+	for candidate in _candidates(_aim_power):
+		if not candidate is Node3D or not _available(_aim_power, candidate):
 			continue
 		var score := _camera_score(camera, candidate)
 		if score < 0.94:
@@ -378,10 +524,7 @@ func _update_aim() -> void:
 			score += 0.003
 		if score <= best:
 			continue
-		var victim := candidate.get_node_or_null("ForceSystem")
-		if victim == null or (float(victim.get("persuasion_timer")) > 0.0 and seeing_timer <= 0.0):
-			continue
-		var life := int(victim.get("_life"))
+		var life := _target_life(candidate)
 		var point: Vector3 = _aim_point(candidate)
 		if not _visible_target(camera.global_position, point, candidate):
 			continue
@@ -474,9 +617,11 @@ func _can_launch() -> bool:
 func _resolve(pid: String, target_id: int, target_life: int) -> bool:
 	if not multiplayer.is_server() or not _can_cast(pid):
 		return false
+	if pid == "pull" and absorb_timer > 0.0:
+		return false
 	if pid == "jump" and not _can_launch():
 		return false
-	var locked: CharacterBody3D
+	var locked: Node3D
 	if pid in TARGETED:
 		locked = _confirmed_target(pid, target_id, target_life)
 		if locked == null:
@@ -579,6 +724,7 @@ func _tick_casts(delta: float) -> void:
 			cancel_aim()
 		else:
 			_update_aim()
+	_impact_delay = maxf(0.0, _impact_delay - delta)
 	_jump_delay = maxf(0.0, _jump_delay - delta)
 	_lightning_tick = maxf(0.0, _lightning_tick - delta)
 	_local_lightning = maxf(0.0, _local_lightning - delta)
@@ -591,7 +737,10 @@ func _tick_casts(delta: float) -> void:
 		if not player.is_multiplayer_authority() and stars("jump") > 0 and _jump_delay <= 0.0:
 			var feet := player.global_position + Vector3.UP * 0.15
 			var floor_hit := _raycast_world(feet, Vector3.DOWN, 0.55)
-			_ground_grace = 0.18 if feet.y - floor_hit.y < 0.54 else maxf(0.0, _ground_grace - delta)
+			var supported := feet.y - floor_hit.y < 0.54
+			if player.is_in_water:
+				supported = player.global_position.y + 1.7 >= player._water_surface_y
+			_ground_grace = 0.18 if supported else maxf(0.0, _ground_grace - delta)
 		var batch := _pending
 		_pending = {}
 		for pid in batch:
@@ -652,6 +801,10 @@ func _update_visual_auras(delta: float) -> void:
 
 func get_hud_summary() -> Dictionary:
 	var active_tags: Array[String] = []
+	if not player.has_weapon(2):
+		active_tags.append("BRYAR LOST")
+	if not player.has_weapon(3):
+		active_tags.append("E-11 LOST")
 	if speed_timer > 0.0:
 		active_tags.append("SPEED %.0fs" % ceilf(speed_timer))
 	if seeing_timer > 0.0:
@@ -675,6 +828,7 @@ func get_hud_summary() -> Dictionary:
 	return {
 		"power_id": pid,
 		"aim": _aim_hud(),
+		"jump_charge": _jump_elapsed / CHARGE_TIME if charging_jump() else -1.0,
 		"power_label": label,
 		"power_stars": st,
 		"power_cost": cost,
@@ -700,6 +854,7 @@ func _request_state() -> void:
 			player.rpc_id(peer, "_rpc_on_killed", "", "")
 		else:
 			player.rpc_id(peer, "_rpc_sync_vitals", player.get("health"), player.get("shields"), false)
+		player.rpc_id(peer, "_sync_inventory", player.get("missing_weapons"), player.get("current_weapon"))
 		_receive.rpc_id(peer, _snapshot(), _life, _processed)
 
 
@@ -767,7 +922,7 @@ func _apply_debuff(kind: String, dur: float, dps: float, attacker_id: int) -> vo
 	_publish()
 
 
-func _target(kind: String, locked: CharacterBody3D = null) -> void:
+func _target(kind: String, locked: Node3D = null) -> void:
 	var head := player.get_node("Head") as Node3D
 	var origin := head.global_position
 	var dir := -head.global_basis.z.normalized()
@@ -775,6 +930,13 @@ func _target(kind: String, locked: CharacterBody3D = null) -> void:
 		return
 	var attacker_id := player.get_multiplayer_authority()
 	var star_clamped := stars(kind)
+
+	if kind == "pull":
+		if locked.is_in_group("force_pullable"):
+			locked.call("force_pull", player)
+		else:
+			locked.call("disarm_to", player)
+		return
 
 	if kind == "destruction":
 		var end_pos := _raycast_world(origin, dir, 48.0)
@@ -823,12 +985,7 @@ func _target(kind: String, locked: CharacterBody3D = null) -> void:
 		return
 
 	var t_fs: Node = locked.get_node_or_null("ForceSystem")
-	if kind == "pull":
-		if t_fs != null and float(t_fs.get("absorb_timer")) > 0.0:
-			return
-		var pull_dir := (player.global_position - locked.global_position).normalized()
-		_push(locked, pull_dir * 13.5 + Vector3.UP * 4.0)
-	elif kind == "blinding":
+	if kind == "blinding":
 		var b_dur: float = float([0.0, 5.0, 8.0, 12.0, 16.0][star_clamped])
 		if t_fs != null:
 			t_fs.call("_apply_debuff", "blind", b_dur, 0.0, attacker_id)

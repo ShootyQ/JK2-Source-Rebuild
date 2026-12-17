@@ -64,6 +64,7 @@ var _hitmarker_timer: float = 0.0
 var _hitmarker_kill: bool = false
 # Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle (1st-person)
 var current_weapon: int = 1
+var missing_weapons := 0
 # Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
 var is_third_person: bool = true
 var saber_active: bool = true
@@ -727,13 +728,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var mb := (event as InputEventMouseButton).button_index
 		var base_slot := _pending_weapon if _swap_state != 0 else current_weapon
-		if not _grenade_charging:
-			if mb == MOUSE_BUTTON_WHEEL_UP:
-				_select_weapon(3 if base_slot == 1 else base_slot - 1)
-			elif mb == MOUSE_BUTTON_WHEEL_DOWN:
-				_select_weapon(1 if base_slot == 3 else base_slot + 1)
+		if not _grenade_charging and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var step := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+			for offset in range(1, 4):
+				var slot := 1 + posmod(base_slot - 1 + offset * step, 3)
+				if has_weapon(slot):
+					_select_weapon(slot)
+					break
 
 	# Primary Attack: swing saber (slot 1) or fire blaster (slots 2 & 3)
 	if event.is_action_pressed("primary_attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _swap_state == 0 and not _grenade_charging:
@@ -808,9 +810,9 @@ func _physics_process(delta: float) -> void:
 
 		var swim_up := Input.is_action_pressed("jump")
 		var swim_down := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C)
-		if swim_up:
+		if swim_up and not _force.is_gripped():
 			swim_dir.y += 1.0
-		if swim_down:
+		if swim_down and not _force.is_gripped():
 			swim_dir.y -= 1.0
 
 		if swim_dir.length_squared() > 0.001:
@@ -823,11 +825,12 @@ func _physics_process(delta: float) -> void:
 			velocity.y = lerpf(velocity.y, -0.35, delta * water_drag)
 
 		var near_surface := (global_position.y + 1.25) >= (_water_surface_y - 0.45)
-		if near_surface and Input.is_action_just_pressed("jump"):
-			if (shift_held or speed_boost) and _force != null and _force.try_force_jump():
-				pass
-			else:
+		if near_surface and Input.is_action_just_pressed("jump") and not _force.charging_jump():
+			var charging := (shift_held or speed_boost) and _force.begin_jump("jump")
+			if not charging and not _force.is_gripped():
 				velocity.y = jump_velocity * 1.08
+		if _force.charging_jump():
+			velocity.y = 0.0
 	else:
 		is_submerged = false
 
@@ -835,10 +838,9 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= gravity * delta
 			_max_fall_speed = maxf(_max_fall_speed, -velocity.y)
 
-		if Input.is_action_just_pressed("jump") and is_on_floor():
-			if (shift_held or speed_boost) and _force != null and _force.try_force_jump():
-				pass
-			else:
+		if Input.is_action_just_pressed("jump") and is_on_floor() and not _force.charging_jump():
+			var charging := (shift_held or speed_boost) and _force.begin_jump("jump")
+			if not charging and not _force.is_gripped():
 				velocity.y = jump_velocity
 
 		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_action_pressed("aim_ads") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -850,8 +852,12 @@ func _physics_process(delta: float) -> void:
 		var target_speed := base_speed * weight_mult * speed_mult
 		var accel := ground_accel if is_on_floor() else air_accel
 
-		velocity.x = move_toward(velocity.x, wish_dir.x * target_speed, accel * target_speed * delta * 0.25)
-		velocity.z = move_toward(velocity.z, wish_dir.z * target_speed, accel * target_speed * delta * 0.25)
+		if _force.is_gripped():
+			velocity.x = 0.0
+			velocity.z = 0.0
+		elif is_on_floor() or not input_dir.is_zero_approx():
+			velocity.x = move_toward(velocity.x, wish_dir.x * target_speed, accel * target_speed * delta * 0.25)
+			velocity.z = move_toward(velocity.z, wish_dir.z * target_speed, accel * target_speed * delta * 0.25)
 
 		# Synced footsteps when running on solid ground!
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
@@ -878,7 +884,12 @@ func _physics_process(delta: float) -> void:
 	var target_fov := ads_fov if is_ads else (96.0 if speed_boost else (78.0 if is_submerged else 84.0))
 	camera.fov = lerpf(camera.fov, target_fov, delta * 11.0)
 
+	_force.advance_jump(delta)
+	var before_slide := velocity
 	move_and_slide()
+	_force.check_impact(before_slide)
+	if is_dead:
+		return
 
 	# Fall / landing thud sound + subtle camera weight dip on touchdown
 	if not is_in_water:
@@ -1177,8 +1188,35 @@ func _update_fp_saber_swing(delta: float) -> void:
 				_fp_det_light.light_energy = 1.6 if led_on else 0.15
 
 
+func has_weapon(slot: int) -> bool:
+	return slot >= 1 and slot <= 3 and (missing_weapons & (1 << slot)) == 0
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _sync_inventory(missing: int, equipped: int) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	missing_weapons = missing
+	_swap_state = 0
+	_swap_progress = 0.0
+	is_ads = false
+	_ads_blend = 0.0
+	_pending_weapon = equipped
+	_sync_weapon(equipped)
+
+
+func disarm_to(caster: CharacterBody3D) -> void:
+	if not multiplayer.is_server() or current_weapon not in [2, 3]:
+		return
+	var bit := 1 << current_weapon
+	_sync_inventory.rpc(missing_weapons | bit, 1)
+	# If the caster was disarmed earlier, pulling that slot back restores it.
+	if (int(caster.get("missing_weapons")) & bit) != 0:
+		caster.rpc("_sync_inventory", int(caster.get("missing_weapons")) & ~bit, caster.get("current_weapon"))
+
+
 func _select_weapon(slot: int) -> void:
-	if slot < 1 or slot > 3:
+	if not has_weapon(slot):
 		return
 	if _swap_state == 0 and slot == current_weapon:
 		return
@@ -1195,8 +1233,10 @@ func _select_weapon(slot: int) -> void:
 	_swap_state = 1
 
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func _sync_weapon(slot: int) -> void:
+	if not has_weapon(slot):
+		return
 	current_weapon = clampi(slot, 1, 3)
 	_apply_camera_mode()
 	_apply_saber_state(false)
@@ -1334,8 +1374,10 @@ func _try_fire_blaster() -> void:
 	_sync_fire_bolt.rpc(muzzle_pos, dir, 72.0, bolt_col, dmg, current_weapon)
 
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dmg: float, weapon_slot: int) -> void:
+	if is_dead or weapon_slot not in [2, 3] or not has_weapon(weapon_slot) or weapon_slot != current_weapon:
+		return
 	var bolt := BlasterBolt.new()
 	get_tree().current_scene.add_child(bolt)
 	var wname := "E-11 Rifle" if weapon_slot == 3 else "Bryar Pistol"
@@ -1487,6 +1529,7 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	health = 100.0
 	shields = 100.0
 	force_mana = max_mana
+	missing_weapons = 0
 	ammo = 150
 	grenades = 5
 	velocity = Vector3.ZERO

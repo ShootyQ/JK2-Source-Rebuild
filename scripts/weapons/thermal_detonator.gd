@@ -32,6 +32,7 @@ var _bounce_cooldown: float = 0.0
 
 
 func setup(start_pos: Vector3, init_vel: Vector3, p_thrower_rid: RID, p_impact_mode: bool = false, p_fuse_override: float = -1.0, p_attacker_id: int = 0) -> void:
+	add_to_group("force_projectile")
 	global_position = start_pos
 	velocity = init_vel
 	thrower_rid = p_thrower_rid

@@ -20,6 +20,7 @@ var _life: float = 2.6
 
 
 func setup(start_pos: Vector3, dir: Vector3, speed: float, p_color: Color, p_damage: float, p_shooter_rid: RID, p_attacker_id: int = 0, p_weapon_name: String = "Blaster") -> void:
+	add_to_group("force_projectile")
 	global_position = start_pos
 	velocity = dir.normalized() * speed
 	bolt_color = p_color

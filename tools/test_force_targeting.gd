@@ -20,7 +20,7 @@ func spawn(id: int, position: Vector3) -> Node:
 	pawn.name = str(id)
 	pawn.position = position
 	pawn.force_rank = 8
-	pawn.force_powers = {"pull": 4, "grip": 4, "throw": 4, "seeing": 4}
+	pawn.force_powers = {"jump": 4, "pull": 4, "grip": 4, "throw": 4, "seeing": 4}
 	root.add_child(pawn)
 	pawn.set_physics_process(false)
 	return pawn
@@ -37,6 +37,7 @@ func action(system: Node, key: String, pressed: bool) -> void:
 func run() -> void:
 	var host = spawn(1, Vector3.ZERO)
 	var enemy = spawn(2, Vector3(0, 0, -6))
+	enemy._sync_weapon(2)
 	var fs = host._force
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	for third in [false, true]:
@@ -93,6 +94,25 @@ func run() -> void:
 	action(fs, "force_cast", false)
 	check(enemy._force.is_gripped() and host.force_mana == 350, "Grip release")
 	check(not fs.is_aiming(), "Release must clear reticle")
+	host.is_in_water = true
+	host._water_surface_y = 1.0
+	host.velocity = Vector3(5, 0, 0)
+	action(fs, "force_jump_key", true)
+	action(fs, "force_jump_key", false)
+	fs.advance_jump(0.05)
+	check(host.velocity.is_equal_approx(Vector3(5, 27.6, 0)) and host.force_mana == 330, "Surface tap and momentum")
+	fs.tick(0.4)
+	fs.gripped_timer = 2
+	action(fs, "force_jump_key", true)
+	fs.advance_jump(0.9)
+	check(fs.charging_jump(), "Charge should wait")
+	action(fs, "force_jump_key", false)
+	fs.advance_jump(0.1)
+	check(host.velocity.is_equal_approx(Vector3.UP * fs.jump_speed(1.0)), "Vertical controlled Grip jump")
+	fs.tick(0.4)
+	action(fs, "force_jump_key", true)
+	fs.advance_jump(2.0)
+	check(not fs.charging_jump() and host.velocity.y > 27, "Auto launch")
 	if failures == 0:
 		print("PASS: captured targeting, both cameras, range, cancellation, concealment and release")
 	quit(1 if failures else 0)

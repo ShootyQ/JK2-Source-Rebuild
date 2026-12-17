@@ -115,6 +115,14 @@ func _on_draw_hud() -> void:
 
 	if bool(force_info.get("seeing", false)):
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.06, 0.22, 0.32, 0.14))
+		var camera := get_viewport().get_camera_3d()
+		if camera != null:
+			for wall in get_tree().get_nodes_in_group("force_destructible"):
+				if wall is Node3D and camera.is_position_in_frustum(wall.global_position):
+					var point := camera.unproject_position(wall.global_position)
+					for corner in range(4):
+						var angle := corner * PI / 2.0
+						draw_layer.draw_arc(point, 16, angle + 0.25, angle + 1.32, 10, Color.GOLD, 2, true)
 	var heal_a := float(force_info.get("heal_flash", 0.0))
 	if heal_a > 0.01:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.16, 0.95, 0.46, 0.22 * heal_a))
@@ -132,6 +140,10 @@ func _on_draw_hud() -> void:
 	# 0b. IMPERIAL E-11 2X OPTICAL SCOPE OVERLAY (when scoped with E-11 Rifle!)
 	# =========================================================================
 	var c := vp * 0.5
+	var charge := float(force_info.get("jump_charge", -1.0))
+	if charge >= 0.0:
+		draw_layer.draw_rect(Rect2(c + Vector2(-61, 39), Vector2(122, 6)), Color(0, 0, 0, 0.8))
+		draw_layer.draw_rect(Rect2(c + Vector2(-60, 40), Vector2(120 * charge, 4)), Color.CYAN)
 	if scope_alpha > 0.01:
 		var sa := scope_alpha
 		var sr := minf(vp.x, vp.y) * 0.41
