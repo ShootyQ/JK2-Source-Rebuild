@@ -90,6 +90,20 @@ func run() -> void:
 	await physics_frame
 	var moved := Layout._ledge_center(map.get_world_3d().direct_space_state, wide.to_global(Vector3(1.6, 0, 0)))
 	check(absf(wide.to_local(moved).x - 4.0) < 0.2, "Wide bevel ramp %s" % moved)
+	var ramp_plane := PlaneMesh.new()
+	ramp_plane.size = Vector2(8, 18)
+	ramp_plane.subdivide_width = 7
+	var st := SurfaceTool.new()
+	for height in [0.0, -2.0]:
+		st.append_from(ramp_plane, 0, Transform3D(Basis(Vector3.RIGHT, 0.15), Vector3(4, height, 0)))
+	var faces := preload("res://scripts/maps/oasis_faces.gd").new(st.commit(), wide.global_transform)
+	wide.get_child(0).set_meta("oasis_faces", faces)
+	var space := map.get_world_3d().direct_space_state
+	for sample in [Vector3(4,0,-4), Vector3(0.55,0,2), Vector3(0.7,0,5)]:
+		var seed := wide.to_global(sample)
+		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(seed + Vector3.UP, seed - Vector3.UP))
+		var local := wide.to_local(Layout._supply_center(space, ground))
+		check(absf(local.x - 4) < 0.02 and absf(local.z - sample.z) < 0.02, "Split ramp %s" % local)
 	wide.free()
 	ramp.free()
 	var entries := Layout.generate(map)

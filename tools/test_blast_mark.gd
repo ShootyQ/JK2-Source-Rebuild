@@ -39,5 +39,26 @@ func run() -> void:
 		push_error("Scorch did not cover both sides of the seam")
 		quit(1)
 		return
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(8, 8)
+	plane.subdivide_width = 7
+	var st := SurfaceTool.new()
+	st.append_from(plane, 0, Transform3D.IDENTITY)
+	st.append_from(plane, 0, Transform3D(Basis(Vector3.RIGHT, PI/2), Vector3(0,4,-0.4)))
+	var faces := preload("res://scripts/maps/oasis_faces.gd").new(st.commit(), Transform3D.IDENTITY)
+	var wrap := Mark.terrain(faces, Vector3.ZERO)
+	var high := false
+	var wide := false
+	for v in wrap.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		high = high or v.y > 1.0
+		wide = wide or v.x > 1.2
+		if v.abs()[v.abs().max_axis_index()] > Mark.SIZE * 0.5 + 0.001:
+			push_error("Scorch exceeded clip box")
+			quit(1)
+			return
+	if not (high and wide):
+		push_error("Terrain scorch missed wall or adjacent tile")
+		quit(1)
+		return
 	print("PASS: blast covers flat and sloped adjacent tiles")
 	quit()

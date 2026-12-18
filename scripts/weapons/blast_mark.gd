@@ -53,3 +53,39 @@ static func project(space: PhysicsDirectSpaceState3D, center: Vector3, normal: V
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+# On converted terrain reuse the rendered faces themselves. A spherical
+# falloff wraps the floor-to-wall joint without holes or a grid cutoff.
+const TerrainFaces := preload("res://scripts/maps/oasis_faces.gd")
+static func terrain(faces: TerrainFaces, center: Vector3) -> ArrayMesh:
+	var points := PackedVector3Array()
+	var radius := SIZE * 0.5
+	var bounds := AABB(-Vector3.ONE * radius, Vector3.ONE * SIZE)
+	var planes: Array[Plane] = []
+	for axis in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		planes.append(Plane(axis, radius))
+		planes.append(Plane(-axis, radius))
+	for i in faces.nearby(center, radius):
+		var a := faces.points[i] - center
+		var b := faces.points[i+1] - center
+		var c := faces.points[i+2] - center
+		if not bounds.intersects(AABB(a, Vector3.ZERO).expand(b).expand(c).grow(0.001)):
+			continue
+		var poly := PackedVector3Array([a,b,c])
+		for plane in planes:
+			poly = Geometry3D.clip_polygon(poly, plane)
+			if poly.size() < 3:
+				break
+		for j in range(2, poly.size()):
+			points.append(poly[0])
+			points.append(poly[j-1])
+			points.append(poly[j])
+	if points.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh

@@ -16,7 +16,7 @@ static func original_layout() -> Dictionary:
 
 # Use the wall only to find the cross-ramp direction. Measure both edges
 # on walkable ground, so the rock bevel doesn't count toward the width.
-static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3) -> Vector3:
+static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3, faces = null) -> Vector3:
 	var eye := floor_pos + Vector3.UP * 0.65
 	var inward := Vector3.ZERO
 	var nearest := 2.6
@@ -31,6 +31,11 @@ static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3) 
 			inward = -inward
 	if inward == Vector3.ZERO:
 		return floor_pos
+
+	if faces != null:
+		var mid: Vector3 = _checked_center(space, faces, floor_pos, inward)
+		if mid.is_finite():
+			return mid
 
 	var near_edge := 0.0
 	var far_edge := 0.0
@@ -64,6 +69,32 @@ static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3) 
 	return support.position
 
 
+static func _checked_center(space: PhysicsDirectSpaceState3D, faces, foot: Vector3, across: Vector3) -> Vector3:
+	var mid: Vector3 = faces.ramp_center(foot, across)
+	if not mid.is_finite() or mid == foot:
+		return mid
+	var up := Vector3.UP * 0.55
+	var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + up, mid - up))
+	if not support.is_empty() and support.normal.y > 0.8:
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(foot + up, support.position + up))
+		if wall.is_empty():
+			return support.position
+	return Vector3.INF
+
+
+static func _supply_center(space: PhysicsDirectSpaceState3D, ground: Dictionary) -> Vector3:
+	var foot: Vector3 = ground.position
+	if not ground.collider.has_meta("oasis_faces"):
+		return _ledge_center(space, foot)
+	var faces = ground.collider.get_meta("oasis_faces")
+	if ground.normal.y >= 0.8:
+		var mid := _checked_center(space, faces, foot, ground.normal.cross(Vector3.UP))
+		if mid.is_finite():
+			return mid
+	# Level landings have no grade. Use the nearby wall as the cross direction.
+	return _ledge_center(space, foot, faces)
+
+
 static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	var mesh: ArrayMesh = map.get_node("MapMesh").mesh
 	var center: Vector3 = map.get_meta("plunge_center", mesh.get_aabb().get_center())
@@ -84,7 +115,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 1.5))
 			if not ground.is_empty() and ground.normal.y > 0.7:
 				var foot: Vector3 = ground.position
-				var adjusted := _ledge_center(space, foot)
+				var adjusted := _supply_center(space, ground)
 				pos = adjusted + Vector3.UP * maxf(pos.y - foot.y, clearance)
 				reserved[-1] = pos
 		entries.append([row[0], pos])
@@ -153,7 +184,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		if not space.intersect_shape(clear, 1).is_empty():
 			continue
 		var roof := space.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.UP * 8))
-		sites.append({"pos": point, "covered": not roof.is_empty(), "metal": metal.has(seed)})
+		sites.append({"ground": hit, "pos": point, "covered": not roof.is_empty(), "metal": metal.has(seed)})
 		reserved.append(point)
 		if sites.size() >= 160:
 			break
@@ -181,9 +212,10 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 			if value > score:
 				score = value
 				best = i
-		var floor_pos: Vector3 = sites.pop_at(best).pos
+		var chosen: Dictionary = sites.pop_at(best)
+		var floor_pos: Vector3 = chosen.pos
 		if kind not in ["rock","cargo","scrap","switch"]:
-			var shifted := _ledge_center(space, floor_pos)
+			var shifted := _supply_center(space, chosen.ground)
 			if not entries.any(func(entry): return entry[1].distance_squared_to(shifted) < 1.0):
 				floor_pos = shifted
 		var height := 0.32 if kind in ["rock","cargo","scrap"] else (0.72 if kind == "switch" else 0.48)

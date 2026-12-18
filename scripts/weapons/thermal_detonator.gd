@@ -339,13 +339,20 @@ func _blast_effects(root: Node, pos: Vector3, sound: String) -> void:
 	if space != null:
 		var q := PhysicsRayQueryParameters3D.create(pos + Vector3(0.0, 0.35, 0.0), pos - Vector3(0.0, 2.2, 0.0))
 		var ghit := space.intersect_ray(q)
-		var patch := BlastMark.project(space, ghit.position, ghit.normal) if not ghit.is_empty() else null
+		var patch: ArrayMesh
+		var indexed: bool = not ghit.is_empty() and ghit.collider.has_meta("oasis_faces")
+		if indexed:
+			patch = BlastMark.terrain(ghit.collider.get_meta("oasis_faces"), ghit.position)
+		elif not ghit.is_empty():
+			patch = BlastMark.project(space, ghit.position, ghit.normal)
 		if patch:
 			var scorch := MeshInstance3D.new()
 			scorch.mesh = patch
 			scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var scmat := ShaderMaterial.new()
 			scmat.shader = SCORCH_SHADER
+			if indexed:
+				scmat.set_shader_parameter("terrain_radius", BlastMark.SIZE * 0.5)
 			scmat.set_shader_parameter("heat", 1.0)
 			scmat.set_shader_parameter("fade", 1.0)
 			scmat.set_shader_parameter("seed", randf_range(0.0, 50.0))
@@ -469,7 +476,8 @@ func _blast_effects(root: Node, pos: Vector3, sound: String) -> void:
 	root.get_tree().create_timer(2.8).timeout.connect(embers.queue_free)
 
 	# 7. Loud 3D explosion audio (OG explosion WAV or punchy synth fallback!)
-	_play_3d_sfx(sound, pos, 3.0, randf_range(0.94, 1.06), 75.0)
+	if not sound.is_empty():
+		_play_3d_sfx(sound, pos, 3.0, randf_range(0.94, 1.06), 75.0)
 
 	queue_free()
 

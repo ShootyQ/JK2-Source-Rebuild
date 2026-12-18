@@ -69,7 +69,7 @@ default_bus_layout.tres routes Music and SFX through Master. scripts/main.gd fad
 
 ## Original supply stations and audio inventory
 
-tools/oasis_stations.py reads m10 THINGS and sector vertices into a local, ignored assets/models/maps/m10_pickups.json. The m10 converter, the sound extractor with --oasis and the standalone oasis_stations.py command generate this file. The host checks non-rack pickups for a nearby wall and a drop opposite, then corrects lateral placement on narrow ledges before publishing positions. The host replaces generated placements per recognized supply type. Rack entries share the layout RPC but never consume pickup IDs. Rotation and reappearance affect visual children only.
+tools/oasis_stations.py reads m10 THINGS and sector vertices into a local, ignored assets/models/maps/m10_pickups.json. The m10 converter, the sound extractor with --oasis and the standalone oasis_stations.py command generate this file. The host measures connected walkable spans across the grade using scripts/maps/oasis_faces.gd, a spatial index of the final solid mesh. It checks midpoint support and clearance before publishing non-rack positions. Level landings use the wall direction and unindexed maps retain the raycast fallback. The host replaces generated placements per recognized supply type. Rack entries share the layout RPC but never consume pickup IDs. Rotation and reappearance affect visual children only.
 
 tools/extract_jk_sounds.py keeps runtime aliases under assets/audio/jk and stores archive variants and a JSON catalog in its library subdirectory. Godot skips importing the library. Both directories are local to the player.
 
@@ -89,4 +89,4 @@ Main adds StudioIntro once at startup, then reveals LobbyUI on completion or ski
 
 ### Blast marks
 
-BlastMark.project samples static collision around the impact once and returns a local mesh with continuous UVs across floor seams. Thermal and rail detonations share this visual effect. Damage resolution runs separately.
+BlastMark.terrain clips indexed triangles around the impact. The scorch shader fades by 3D distance across floors, bevels and walls. BlastMark.project samples collision on unindexed surfaces. During loading, scripts/weapons/blast_warmup.gd caches sounds and renders the effects in a separate offscreen world. Thermal and rail detonations share this visual effect. Damage resolution runs separately.

@@ -703,6 +703,12 @@ func _load_map() -> void:
 	await WaterFX.prepare(self)
 	if multiplayer.multiplayer_peer != peer:
 		return
+	await _present_stage(0.75, "Preparing explosions...")
+	if multiplayer.multiplayer_peer != peer:
+		return
+	await preload("res://scripts/weapons/blast_warmup.gd").prepare(self)
+	if multiplayer.multiplayer_peer != peer:
+		return
 	await _present_stage(0.83, "Loading characters...")
 	if multiplayer.multiplayer_peer != peer:
 		return

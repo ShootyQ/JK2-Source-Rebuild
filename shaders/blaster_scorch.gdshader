@@ -25,9 +25,30 @@ float vnoise(vec2 p) {
 	);
 }
 
+uniform float terrain_radius = 0.0;
+varying vec3 local_point;
+
+void vertex() {
+	local_point = VERTEX;
+	if (terrain_radius > 0.0) {
+		// A small view-space bias keeps shared edges together at corners.
+		vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+		view_pos.xyz *= 0.997;
+		POSITION = PROJECTION_MATRIX * view_pos;
+	} else {
+		POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	}
+}
+
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
+	if (terrain_radius > 0.0) {
+		vec3 q = local_point / terrain_radius;
+		r = length(q);
+		if (r >= 0.96) { discard; }
+		p = q.xz + q.y * vec2(0.44, 0.82);
+	}
 	vec2 radial = p / max(r, 0.025);
 
 	// Jagged radial blast streaks & organic soot edge

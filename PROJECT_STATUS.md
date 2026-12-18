@@ -121,6 +121,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-18 — Industrial and Oasis terrain (Codex)
+
+* [x] Switch to the Industrial PNG with a skippable fade.
+* [x] Measure across ramp faces and wrap blast marks around corners.
+* [x] Warm up blast effects and audio during loading. Check laptop timing and the imported bend in [the handoff](updates/2026-12-18_codex_oasis_fx.md).
+
 ### 2026-12-18 — UMD Creations and Oasis follow-up (Codex)
 * [Menu controls, credits and playtest](updates/2026-12-18_codex_umd.md)
 * Skip the studio mark with a key or click. Menu hover and press sounds follow SFX volume.

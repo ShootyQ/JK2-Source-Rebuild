@@ -15,15 +15,15 @@ func _ready() -> void:
 	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	black.add_child(mark)
-	mark.anchor_left = 0.07
-	mark.anchor_right = 0.93
+	mark.anchor_left = 0.20
+	mark.anchor_right = 0.80
 	mark.anchor_top = 0.14
 	mark.anchor_bottom = 0.86
 	mark.modulate.a = 0
 	sequence = create_tween().set_trans(Tween.TRANS_SINE)
-	sequence.tween_property(mark, "modulate:a", 1.0, 0.45)
-	sequence.tween_interval(1.55)
-	sequence.tween_property(mark, "modulate:a", 0.0, 0.4)
+	sequence.tween_property(mark, "modulate:a", 1.0, 0.60)
+	sequence.tween_interval(1.35)
+	sequence.tween_property(mark, "modulate:a", 0.0, 0.65)
 	sequence.tween_callback(finish)
 
 

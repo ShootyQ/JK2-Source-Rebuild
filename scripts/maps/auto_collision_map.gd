@@ -47,9 +47,11 @@ func _ready() -> void:
 	print("Loaded JK map '%s': %d solid surfaces, AABB=%s" % [name, solid_mesh.get_surface_count(), str(map_aabb)])
 
 	# 1. Exact 1:1 Trimesh collision on SOLID geometry only (water is pass-through & swimmable!)
+	var faces := preload("res://scripts/maps/oasis_faces.gd").new(solid_mesh, map_mesh.global_transform)
 	map_mesh.create_trimesh_collision()
 	for child in map_mesh.get_children():
 		if child is StaticBody3D:
+			child.set_meta("oasis_faces", faces)
 			for sub in child.get_children():
 				if sub is CollisionShape3D and sub.shape is ConcavePolygonShape3D:
 					sub.shape.backface_collision = true
