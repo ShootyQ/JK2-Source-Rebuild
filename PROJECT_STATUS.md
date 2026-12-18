@@ -123,6 +123,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-18 — Clan startup cards (Codex)
+
+* [x] Show UMD and Xycore before fading into the menu.
+* Kept the single-input skip and existing match loading screens.
+* [Intro details and verification](updates/2026-12-18_codex_clan_intro.md)
+
 ### 2026-12-18 — Neutral visuals (Codex)
 
 * [Phase 9 changes and playtest steps](updates/2026-12-18_codex_neutral_fx.md)

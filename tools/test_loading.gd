@@ -14,6 +14,19 @@ func run() -> void:
 		push_error("Expected studio intro before lobby")
 		quit(1)
 		return
+	var intro = lobby._intro
+	var mark: TextureRect = intro.get_node("Curtain/Mark")
+	intro.sequence.pause()
+	intro.sequence.custom_step(0.9)
+	if mark.texture != intro.UMD or mark.modulate.a < 0.99:
+		push_error("Missing UMD startup card")
+		quit(1)
+		return
+	intro.sequence.custom_step(2.35)
+	if mark.texture != intro.XYCORE or mark.modulate.a < 0.99 or lobby.lobby_ui.visible:
+		push_error("Expected Xycore before menu")
+		quit(1)
+		return
 	var skip := InputEventKey.new()
 	skip.keycode = KEY_SPACE
 	skip.pressed = true

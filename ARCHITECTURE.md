@@ -85,7 +85,7 @@ Oasis uses `detonator` for the launcher, `rail` for three charges and `thermal` 
 
 ### Startup and menu feedback
 
-Main adds StudioIntro once at startup, then reveals LobbyUI on completion or skip. MenuAudio owns the two SFX voices shared by the lobby, pause, settings and character editor. JKAudio resolves the local samples or synthesizes short replacements. The Volkhov license is bundled in assets/ui/fonts.
+Main adds StudioIntro once at startup. Its reveal_menu signal shows LobbyUI behind the fading curtain after UMD and Xycore, or immediately on skip. MenuAudio owns the two SFX voices shared by the lobby, pause, settings and character editor. JKAudio resolves the local samples or synthesizes short replacements. The Volkhov license is bundled in assets/ui/fonts.
 
 ### Blast marks
 

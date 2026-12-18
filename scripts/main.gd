@@ -66,7 +66,7 @@ func _ready() -> void:
 	UserSettings.ensure_loaded()
 	add_child(_menu_audio)
 	lobby_ui.hide()
-	_intro.finished.connect(lobby_ui.show)
+	_intro.reveal_menu.connect(lobby_ui.show)
 	add_child(_intro)
 	_music.bus = &"Music"
 	add_child(_music)
