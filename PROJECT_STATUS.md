@@ -121,6 +121,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-18 — UMD Creations and Oasis follow-up (Codex)
+* [Menu controls, credits and playtest](updates/2026-12-18_codex_umd.md)
+* Skip the studio mark with a key or click. Menu hover and press sounds follow SFX volume.
+* Restart the match for updated ramp centering and surface-following blast marks.
+
 ### 2026-12-18 — Oasis pickup placement (Codex)
 * [Refresh and ramp playtest](updates/2026-12-18_codex_placement.md)
 * Run `python tools/oasis_stations.py` once on each host to recover both shield types from the default Steam archive.

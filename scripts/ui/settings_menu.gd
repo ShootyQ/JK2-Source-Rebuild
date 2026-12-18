@@ -2,6 +2,9 @@ extends CanvasLayer
 
 signal closed
 
+const MenuAudio := preload("res://scripts/audio/menu_audio.gd")
+var menu_audio: MenuAudio
+
 const UserSettings := preload("res://scripts/settings/user_settings.gd")
 
 const GOLD := Color("ffb544")
@@ -53,6 +56,8 @@ func _style_box(fill: Color, border: Color, bw: int = 2, radius: int = 6) -> Sty
 
 func _make_button(txt: String, font_size: int, primary: bool = false) -> Button:
 	var b := Button.new()
+	if menu_audio:
+		menu_audio.bind(b)
 	b.text = txt
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", font_size)

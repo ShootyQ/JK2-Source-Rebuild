@@ -5,6 +5,9 @@ const WaterFX := preload("res://scripts/water_fx.gd")
 const DEFAULT_PORT: int = 7777
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/jk_player.tscn")
 const MAPS_DIR: String = "res://scenes/maps"
+const MENU_FONT := preload("res://assets/ui/fonts/Volkhov-Bold.ttf")
+var _menu_audio := preload("res://scripts/audio/menu_audio.gd").new()
+var _intro := preload("res://scripts/ui/studio_intro.gd").new()
 const MENU_BG_PATH: String = "res://assets/ui/jk_menu_bg.jpg"
 
 @onready var lobby_ui: Control = $LobbyUI
@@ -61,6 +64,10 @@ func _play_theme(theme: AudioStreamMP3) -> void:
 
 func _ready() -> void:
 	UserSettings.ensure_loaded()
+	add_child(_menu_audio)
+	lobby_ui.hide()
+	_intro.finished.connect(lobby_ui.show)
+	add_child(_intro)
 	_music.bus = &"Music"
 	add_child(_music)
 	_play_theme(MENU_THEME)
@@ -76,6 +83,7 @@ func _ready() -> void:
 	_build_jk_home_screen()
 	_build_pause_menu()
 	_settings_menu = SettingsMenu.new()
+	_settings_menu.menu_audio = _menu_audio
 	_settings_menu.name = "SettingsMenuLayer"
 	add_child(_settings_menu)
 	_build_scoreboard_ui()
@@ -183,8 +191,13 @@ func _build_pause_menu() -> void:
 	vbox.add_child(menu_btn)
 
 	var quit_btn := _create_jk_menu_button("Quit to Desktop", 30)
-	quit_btn.pressed.connect(func(): get_tree().quit())
+	quit_btn.pressed.connect(_quit_with_sound)
 	vbox.add_child(quit_btn)
+
+
+func _quit_with_sound() -> void:
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()
 
 
 func _set_pause_menu(open: bool) -> void:
@@ -259,25 +272,25 @@ func _build_jk_home_screen() -> void:
 	center_box.set_anchors_preset(Control.PRESET_CENTER)
 	center_box.anchor_left = 0.5
 	center_box.anchor_right = 0.5
-	center_box.anchor_top = 0.31
+	center_box.anchor_top = 0.29
 	center_box.anchor_bottom = 0.82
-	center_box.offset_left = -260.0
-	center_box.offset_right = 260.0
+	center_box.offset_left = -320.0
+	center_box.offset_right = 320.0
 	center_box.offset_top = 0.0
 	center_box.offset_bottom = 0.0
 	center_box.alignment = BoxContainer.ALIGNMENT_BEGIN
-	center_box.add_theme_constant_override("separation", 6)
+	center_box.add_theme_constant_override("separation", 10)
 	lobby_ui.add_child(center_box)
 
-	var solo_btn := _create_jk_menu_button("Solo Practice", 48)
+	var solo_btn := _create_jk_menu_button("Solo Practice", 54)
 	solo_btn.pressed.connect(_on_solo_button_pressed)
 	center_box.add_child(solo_btn)
 
-	var choose := _create_jk_menu_button("Choose Character", 44)
+	var choose := _create_jk_menu_button("Choose Character", 54)
 	choose.pressed.connect(_choose_character)
 	center_box.add_child(choose)
 
-	var mp_btn := _create_jk_menu_button("Multiplayer", 48)
+	var mp_btn := _create_jk_menu_button("Multiplayer", 54)
 	mp_btn.pressed.connect(_on_toggle_mp_drawer)
 	center_box.add_child(mp_btn)
 
@@ -286,12 +299,12 @@ func _build_jk_home_screen() -> void:
 	_mp_drawer.visible = false
 	center_box.add_child(_mp_drawer)
 
-	var settings_btn := _create_jk_menu_button("Settings", 44)
+	var settings_btn := _create_jk_menu_button("Settings", 54)
 	settings_btn.pressed.connect(_open_settings)
 	center_box.add_child(settings_btn)
 
-	var quit_btn := _create_jk_menu_button("Quit", 52)
-	quit_btn.pressed.connect(func(): get_tree().quit())
+	var quit_btn := _create_jk_menu_button("Quit", 54)
+	quit_btn.pressed.connect(_quit_with_sound)
 	center_box.add_child(quit_btn)
 
 	# 3. Classic bottom bar: Character selector (left), Arena Map selector (center), Version (right)
@@ -346,6 +359,7 @@ func _update_profile_label() -> void:
 
 func _choose_character() -> void:
 	var editor := Editor.new()
+	editor.menu_audio = _menu_audio
 	lobby_ui.hide()
 	add_child(editor)
 	editor.closed.connect(func():
@@ -412,6 +426,12 @@ func _build_multiplayer_drawer() -> PanelContainer:
 
 func _create_jk_menu_button(label_text: String, font_size: int) -> Button:
 	var btn := Button.new()
+	_menu_audio.bind(btn)
+	btn.add_theme_font_override("font", MENU_FONT)
+	var bronze := ShaderMaterial.new()
+	bronze.shader = preload("res://shaders/menu_bronze.gdshader")
+	bronze.set_shader_parameter("line_height", MENU_FONT.get_height(font_size))
+	btn.material = bronze
 	btn.text = label_text
 	btn.flat = true
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -426,12 +446,12 @@ func _create_jk_menu_button(label_text: String, font_size: int) -> Button:
 
 	btn.add_theme_font_size_override("font_size", font_size)
 	# Unselected: deep burnished bronze-amber | Hover: radiant molten gold!
-	btn.add_theme_color_override("font_color", Color(0.76, 0.46, 0.14, 1.0))
+	btn.add_theme_color_override("font_color", Color("ed972c"))
 	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.90, 0.48, 1.0))
 	btn.add_theme_color_override("font_focus_color", Color(1.0, 0.88, 0.44, 1.0))
 	btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.97, 0.82, 1.0))
 	btn.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.01, 0.96))
-	btn.add_theme_constant_override("outline_size", 7)
+	btn.add_theme_constant_override("outline_size", 6)
 
 	# Light up outline into a warm golden halo + gentle scale pop when hovered!
 	btn.mouse_entered.connect(func(): _set_button_lit(btn, true))
@@ -444,17 +464,18 @@ func _create_jk_menu_button(label_text: String, font_size: int) -> Button:
 func _set_button_lit(btn: Button, lit: bool) -> void:
 	btn.pivot_offset = btn.size * 0.5
 	if lit:
-		btn.add_theme_color_override("font_outline_color", Color(0.95, 0.52, 0.06, 0.95))
-		btn.add_theme_constant_override("outline_size", 10)
+		btn.add_theme_color_override("font_outline_color", Color("672701"))
+		btn.add_theme_constant_override("outline_size", 8)
 	else:
 		btn.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.01, 0.96))
-		btn.add_theme_constant_override("outline_size", 7)
+		btn.add_theme_constant_override("outline_size", 6)
 	var tw := create_tween()
 	tw.tween_property(btn, "scale", Vector2(1.05, 1.05) if lit else Vector2.ONE, 0.09)
 
 
 func _create_jk_label(text_val: String, font_size: int) -> Label:
 	var lbl := Label.new()
+	lbl.add_theme_font_override("font", MENU_FONT)
 	lbl.text = text_val
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", font_size)
@@ -466,6 +487,10 @@ func _create_jk_label(text_val: String, font_size: int) -> Label:
 
 func _create_jk_option_button() -> OptionButton:
 	var opt := OptionButton.new()
+	_menu_audio.bind(opt)
+	opt.item_selected.connect(func(_index): _menu_audio.confirm())
+	opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	opt.add_theme_font_override("font", MENU_FONT)
 	opt.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	opt.add_theme_font_size_override("font_size", 20)
 	opt.add_theme_color_override("font_color", Color(0.96, 0.72, 0.28, 1.0))

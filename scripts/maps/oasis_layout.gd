@@ -14,53 +14,54 @@ static func original_layout() -> Dictionary:
 	return {}
 
 
-# Only move wall-side supplies on a narrow ledge with a real drop opposite.
-# The nearest wall normal follows bends without assuming a fixed canyon center.
+# Use the wall only to find the cross-ramp direction. Measure both edges
+# on walkable ground, so the rock bevel doesn't count toward the width.
 static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3) -> Vector3:
-	var eye := floor_pos + Vector3.UP * 0.48
-	var wall := {}
-	var nearest := 1.45
-	for i in 8:
-		var end := eye + Vector3.RIGHT.rotated(Vector3.UP, i * PI / 4) * nearest
+	var eye := floor_pos + Vector3.UP * 0.65
+	var inward := Vector3.ZERO
+	var nearest := 2.6
+	for i in 12:
+		var end := eye + Vector3.RIGHT.rotated(Vector3.UP, i * PI / 6) * nearest
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, end))
-		if hit.is_empty() or absf(hit.normal.y) > 0.35 or not hit.collider is StaticBody3D:
+		if hit.is_empty() or absf(hit.normal.y) > 0.78 or not hit.collider is StaticBody3D:
 			continue
-		wall = hit
 		nearest = eye.distance_to(hit.position)
-	if wall.is_empty():
+		inward = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
+		if inward.dot(eye - hit.position) < 0:
+			inward = -inward
+	if inward == Vector3.ZERO:
 		return floor_pos
-	var inward: Vector3 = wall.normal
-	inward.y = 0
-	inward = inward.normalized()
-	var gap: float = (eye - wall.position).dot(inward)
-	if gap < 0:
-		return floor_pos
-	# Walk across the shelf. A second wall or a step up is not a drop.
-	var limit := eye + inward * 6.5
-	var obstruction := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, limit))
-	if not obstruction.is_empty():
-		# Ignore distant walls across the void, but never cross one on the shelf.
-		limit = obstruction.position
-	for i in range(1, 27):
-		var distance := i * 0.25
-		if distance >= eye.distance_to(limit):
-			break
-		var probe := floor_pos + inward * distance
-		var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.4, probe - Vector3.UP * 0.9))
-		if not floor_hit.is_empty():
-			if floor_hit.normal.y < 0.7 or absf(floor_hit.position.y - floor_pos.y) > 0.36:
+
+	var near_edge := 0.0
+	var far_edge := 0.0
+	for side in [-1.0, 1.0]:
+		var previous := floor_pos
+		for i in range(1, 50):
+			var probe: Vector3 = floor_pos + inward * (side * i * 0.2)
+			probe.y = previous.y
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.25, probe - Vector3.UP * 0.65))
+			var distance := i * 0.2 - 0.1
+			if side < 0 and (distance >= nearest or hit.is_empty() or hit.normal.y < 0.83 or absf(hit.position.y - previous.y) > 0.12):
+				near_edge = distance
 				break
-			continue
-		var width := gap + distance - 0.125
-		var shift := width * 0.5 - gap
-		if width < 1.4 or width > 6.5 or shift < 0.24:
-			break
-		var mid := floor_pos + inward * shift
-		var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + Vector3.UP * 0.4, mid - Vector3.UP * 0.4))
-		if not support.is_empty() and support.normal.y > 0.7:
-			return support.position
-		break
-	return floor_pos
+			if hit.is_empty() or hit.position.y < previous.y - 0.5:
+				far_edge = distance
+				break
+			if hit.normal.y < 0.75 or absf(hit.position.y - previous.y) > 0.15:
+				return floor_pos
+			previous = hit.position
+	var width := near_edge + far_edge
+	var shift := (far_edge - near_edge) * 0.5
+	if width < 1.4 or width > 10 or shift < 0.2:
+		return floor_pos
+	var mid := floor_pos + inward * shift
+	var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + Vector3.UP, mid - Vector3.UP))
+	if support.is_empty() or support.normal.y < 0.83:
+		return floor_pos
+	var headroom: Vector3 = support.position + Vector3.UP * 0.65
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, headroom)).is_empty():
+		return floor_pos
+	return support.position
 
 
 static func generate(map: Node3D, original: Dictionary = {}) -> Array:
@@ -80,7 +81,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		if row[2] != null:
 			pos.y = row[2] + clearance
 		else:
-			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 0.85))
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 1.5))
 			if not ground.is_empty() and ground.normal.y > 0.7:
 				var foot: Vector3 = ground.position
 				var adjusted := _ledge_center(space, foot)

@@ -28,10 +28,10 @@ float vnoise(vec2 p) {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
-	float ang = atan(p.y, p.x);
+	vec2 radial = p / max(r, 0.025);
 
 	// Jagged radial blast streaks & organic soot edge
-	float rays = vnoise(vec2(ang * 4.5 + seed * 3.1, r * 3.0 + seed));
+	float rays = vnoise(radial * 4.5 + vec2(seed * 3.1, r * 3.0 + seed));
 	float grit = vnoise(p * 7.5 + vec2(seed * 5.7, seed * 2.3));
 	float warped_r = r - (rays - 0.5) * 0.22 - (grit - 0.5) * 0.14;
 
@@ -48,6 +48,7 @@ void fragment() {
 
 	vec3 final_col = mix(char_col, ember_col * 2.2, clamp(ember_mask * 1.15, 0.0, 1.0));
 	float alpha = clamp(soot * 0.92 + ember_mask * 0.65, 0.0, 1.0) * fade;
+	alpha *= 1.0 - smoothstep(0.67, 0.96, r);
 	if (alpha < 0.02) {
 		discard;
 	}

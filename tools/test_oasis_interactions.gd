@@ -78,6 +78,19 @@ func run() -> void:
 		check(absf(local.y + tan(0.18)*local.z - 0.36) < 0.01, "Ramp height")
 	check(placed[3][0] == "fullshield" and placed[3][1].is_equal_approx(Vector3(10,0.35,-5)), "Original flat placement")
 	check(placed.filter(func(row): return row[0] == "shield").size() == 3, "No duplicate generated shields")
+	# A broader bend and an angled wall defeated the first ledge probe.
+	var wide := Node3D.new()
+	map.add_child(wide)
+	wide.position = Vector3(-40, 6, 0)
+	wide.rotation.y = -0.71
+	solid(wide, Vector3(8, 0.2, 18), Vector3(4, -0.1, 0), 0.15)
+	solid(wide, Vector3(1, 8, 18), Vector3(-0.5, 0, 0))
+	wide.get_child(1).rotation.z = 0.45
+	await physics_frame
+	await physics_frame
+	var moved := Layout._ledge_center(map.get_world_3d().direct_space_state, wide.to_global(Vector3(1.6, 0, 0)))
+	check(absf(wide.to_local(moved).x - 4.0) < 0.2, "Wide bevel ramp %s" % moved)
+	wide.free()
 	ramp.free()
 	var entries := Layout.generate(map)
 	check(entries.size() == 38, "Layout size %d" % entries.size())

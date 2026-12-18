@@ -1,6 +1,7 @@
 extends Node3D
 
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
+const BlastMark := preload("res://scripts/weapons/blast_mark.gd")
 const SCORCH_SHADER := preload("res://shaders/blaster_scorch.gdshader")
 const SMOKE_SHADER := preload("res://shaders/soft_smoke_puff.gdshader")
 const BURST_SHADER := preload("res://shaders/plasma_impact_burst.gdshader")
@@ -338,11 +339,10 @@ func _blast_effects(root: Node, pos: Vector3, sound: String) -> void:
 	if space != null:
 		var q := PhysicsRayQueryParameters3D.create(pos + Vector3(0.0, 0.35, 0.0), pos - Vector3(0.0, 2.2, 0.0))
 		var ghit := space.intersect_ray(q)
-		if not ghit.is_empty():
+		var patch := BlastMark.project(space, ghit.position, ghit.normal) if not ghit.is_empty() else null
+		if patch:
 			var scorch := MeshInstance3D.new()
-			var sq := QuadMesh.new()
-			sq.size = Vector2(3.5, 3.5)
-			scorch.mesh = sq
+			scorch.mesh = patch
 			scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var scmat := ShaderMaterial.new()
 			scmat.shader = SCORCH_SHADER
@@ -351,11 +351,7 @@ func _blast_effects(root: Node, pos: Vector3, sound: String) -> void:
 			scmat.set_shader_parameter("seed", randf_range(0.0, 50.0))
 			scorch.material_override = scmat
 			root.add_child(scorch)
-			var gp: Vector3 = ghit["position"]
-			var gn: Vector3 = ghit["normal"]
-			scorch.global_position = gp + gn * 0.025
-			var up_ref := Vector3.UP if absf(gn.y) < 0.95 else Vector3.FORWARD
-			scorch.look_at(scorch.global_position - gn, up_ref)
+			scorch.global_position = ghit.position
 			var stw := scorch.create_tween()
 			stw.tween_method(func(v: float): scmat.set_shader_parameter("heat", v), 1.0, 0.0, 3.8)
 			stw.tween_interval(14.0)

@@ -143,6 +143,7 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 	# Pure-GDScript Star Wars synthesizer fallback so lightsaber, footsteps, landings,
 	# weapon swaps & explosion sounds ALWAYS work even if an OG .WAV wasn't extracted yet!
 	var supported := [
+		"beep1.wav", "lgclick1.wav",
 		"saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav",
 		"explosion.wav", "step_rock.wav", "land_soft.wav", "land_hard.wav", "weapon_swap.wav",
 		"td_arm.wav", "td_beep.wav", "td_bounce.wav", "td_throw.wav"
@@ -152,7 +153,11 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 
 	var sr: int = 22050
 	var dur: float = 0.55
-	if filename == "saber_hum.wav":
+	if filename == "beep1.wav":
+		dur = 0.065
+	elif filename == "lgclick1.wav":
+		dur = 0.14
+	elif filename == "saber_hum.wav":
 		dur = 1.0 # exact integer cycles of 82Hz / 164Hz for clickless loop
 	elif filename == "saber_on.wav":
 		dur = 0.65
@@ -192,7 +197,13 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 		var u: float = float(i) / float(max(1, n - 1))
 		var s: float = 0.0
 
-		if filename == "saber_hum.wav":
+		if filename == "beep1.wav":
+			s = sin(TAU * (850.0 + 85.0 * u) * t) * sin(PI * u) * 0.42
+		elif filename == "lgclick1.wav":
+			var tap := rng.randf_range(-1.0, 1.0) * exp(-u * 60.0)
+			s = tap * 0.45 + sin(TAU * 435.0 * t) * exp(-u * 6.0) * 0.65
+			s += sin(TAU * 870.0 * t) * sin(PI * u) * 0.18
+		elif filename == "saber_hum.wav":
 			# Classic twin-oscillator Jedi lightsaber idle hum (82 Hz + 164 Hz + subtle 4 Hz pulse)
 			var pulse := 0.86 + 0.14 * sin(TAU * 4.0 * t)
 			s = (sin(TAU * 82.0 * t) * 0.42 + sin(TAU * 164.0 * t) * 0.24 + sin(TAU * 246.0 * t) * 0.10) * pulse * 0.45

@@ -82,3 +82,11 @@ scripts/audio/arena_audio.gd runs under each player. Confirmed casts and vitals 
 Each pawn owns a server-authoritative RailLauncher child. The owner submits aim, muzzle, mode and life ID. The host validates the request, spends one charge, and broadcasts launch, attachment and removal by shot ID. RailCharge sweeps each physics step on the host. Clients animate flight and follow the attachment in target-local space. Only the host applies damage and routes knockback through the existing Force impulse RPC. The thermal blast renderer is shared independently of thermal damage.
 
 Oasis uses `detonator` for the launcher, `rail` for three charges and `thermal` for the three-grenade belt. The single projectile GLB is separate from the triple ammo pack.
+
+### Startup and menu feedback
+
+Main adds StudioIntro once at startup, then reveals LobbyUI on completion or skip. MenuAudio owns the two SFX voices shared by the lobby, pause, settings and character editor. JKAudio resolves the local samples or synthesizes short replacements. The Volkhov license is bundled in assets/ui/fonts.
+
+### Blast marks
+
+BlastMark.project samples static collision around the impact once and returns a local mesh with continuous UVs across floor seams. Thermal and rail detonations share this visual effect. Damage resolution runs separately.

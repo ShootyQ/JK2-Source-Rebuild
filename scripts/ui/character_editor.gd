@@ -1,6 +1,9 @@
 extends Control
 
 signal closed
+
+const MenuAudio := preload("res://scripts/audio/menu_audio.gd")
+var menu_audio: MenuAudio
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const Preview := preload("res://scripts/ui/character_preview.gd")
 const VAULT := preload("res://assets/ui/character_vault.png")
@@ -100,6 +103,8 @@ func _label(value: String, center: int, y: int, width: int, height: int, color :
 
 func _button(value: String, center: int, y: int, width: int, action: Callable, primary := false) -> Button:
 	var button := Button.new()
+	if menu_audio:
+		menu_audio.bind(button)
 	button.text = value
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", _font)
@@ -362,6 +367,8 @@ func _save() -> void:
 
 func _mini_btn(label_txt: String, x: float, y: float, w: float, h: float, edge: Color, action: Callable) -> Button:
 	var btn := Button.new()
+	if menu_audio:
+		menu_audio.bind(btn)
 	btn.text = label_txt
 	btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	btn.add_theme_font_override("font", _font)

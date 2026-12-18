@@ -10,6 +10,32 @@ func run() -> void:
 	var lobby := preload("res://scenes/main.tscn").instantiate()
 	root.add_child(lobby)
 	current_scene = lobby
+	if lobby.lobby_ui.visible or not lobby._intro.visible:
+		push_error("Expected studio intro before lobby")
+		quit(1)
+		return
+	var skip := InputEventKey.new()
+	skip.keycode = KEY_SPACE
+	skip.pressed = true
+	root.push_input(skip)
+	await process_frame
+	if not lobby.lobby_ui.visible or lobby._loading.visible:
+		push_error("Intro skip activated a control or failed to reveal lobby")
+		quit(1)
+		return
+	var audio = lobby._menu_audio
+	var multiplayer_button: Button = lobby.lobby_ui.get_node("MainMenuStack").get_child(2)
+	multiplayer_button.mouse_entered.emit()
+	if not audio.hover.playing or audio.hover.bus != &"SFX":
+		push_error("Missing menu hover sound")
+		quit(1)
+		return
+	multiplayer_button.pressed.emit()
+	if not audio.select.playing or audio.select.bus != &"SFX" or audio.select.stream == audio.hover.stream or not lobby._mp_drawer.visible:
+		push_error("Missing separate selection sound")
+		quit(1)
+		return
+	lobby._on_toggle_mp_drawer()
 	await lobby._transition.finished
 	if not _playing(lobby._music, lobby.MENU_THEME):
 		return
