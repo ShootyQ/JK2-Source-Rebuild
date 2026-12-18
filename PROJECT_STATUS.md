@@ -121,6 +121,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-18 — Oasis pickup placement (Codex)
+* [Refresh and ramp playtest](updates/2026-12-18_codex_placement.md)
+* Run `python tools/oasis_stations.py` once on each host to recover both shield types from the default Steam archive.
+* The host centers wall-side supplies over narrow ledges and leaves rack positions alone.
+
 ### 2026-12-17 — Rail charge flight (Codex)
 * [Flight tuning and playtest](updates/2026-12-17_codex_rail_flight.md)
 * Both modes use a larger projectile and a fading smoke trail.

@@ -9,6 +9,8 @@ OUTPUT = Path(__file__).resolve().parents[1] / "assets/models/maps/m10_pickups.j
 
 # Match template names, never projectile/explosion templates by substring.
 ALIASES = {
+    "shield": "shieldrecharge shield",
+    "fullshield": "fullshield",
     "health": "healthpack",
     "bacta": "bactatank bacta",
     "energy": "energy energycell energycells ecell ecells",
@@ -117,3 +119,26 @@ def write_pickups(text, scale=10.0, output=OUTPUT):
         raise ValueError("No m10 pickups recognized. Existing layout left intact.")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def refresh(archive, output=OUTPUT, scale=10.0):
+    """Refresh only the supply layout, leaving map meshes and audio alone."""
+    from jkl_to_godot import read_gob_entries
+    for name, data in read_gob_entries(archive).items():
+        if name.split("/")[-1] == "m10.jkl":
+            write_pickups(data.decode("latin1"), scale, output)
+            return
+    raise ValueError(f"No m10.jkl in {archive}")
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=refresh.__doc__)
+    parser.add_argument("archive", type=Path, nargs="?",
+                        default=Path("C:/Program Files (x86)/Steam/steamapps/common/Star Wars Jedi Knight/Episode/JK1MP.GOB"))
+    parser.add_argument("--scale", type=float, default=10.0)
+    args = parser.parse_args()
+    try:
+        refresh(args.archive, scale=args.scale)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))

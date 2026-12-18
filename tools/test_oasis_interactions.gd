@@ -23,6 +23,18 @@ func check(ok: bool, reason: String) -> void:
 		push_error(reason)
 
 
+func solid(parent: Node3D, size: Vector3, center: Vector3, tilt := 0.0) -> void:
+	var body := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	body.position = center
+	body.rotation.x = tilt
+	parent.add_child(body)
+
+
 func run() -> void:
 	var map := Fixture.new()
 	var floor_mesh := MeshInstance3D.new()
@@ -45,6 +57,28 @@ func run() -> void:
 	map._spawn_water_volumes(tris, AABB(Vector3(-24,-2,-24),Vector3(48,10,48)), null,1,null,6)
 	await physics_frame
 	await physics_frame
+	# Rotated, descending 4 m ledge, with an outer wall and an open drop.
+	var ramp := Node3D.new()
+	map.add_child(ramp)
+	ramp.position = Vector3(40, 5, 0)
+	ramp.rotation.y = 0.58
+	solid(ramp, Vector3(4, 0.2, 16), Vector3(2, -0.1, 0), 0.18)
+	solid(ramp, Vector3(1, 8, 16), Vector3(-0.5, 0, 0))
+	await physics_frame
+	await physics_frame
+	var rows := []
+	for z in [-3, 0, 3]:
+		var spot := ramp.to_global(Vector3(0.32, 0.36 - tan(0.18) * z, z))
+		rows.append(["shield", [spot.x, spot.y, spot.z], null])
+	rows.append(["fullshield", [10, 0.35, -5], null])
+	var placed := Layout.generate(map, {"items":rows})
+	for i in 3:
+		var local := ramp.to_local(placed[i][1])
+		check(absf(local.x - 2) < 0.15 and absf(local.z - (i-1)*3) < 0.01, "Ramp center and spacing %s" % local)
+		check(absf(local.y + tan(0.18)*local.z - 0.36) < 0.01, "Ramp height")
+	check(placed[3][0] == "fullshield" and placed[3][1].is_equal_approx(Vector3(10,0.35,-5)), "Original flat placement")
+	check(placed.filter(func(row): return row[0] == "shield").size() == 3, "No duplicate generated shields")
+	ramp.free()
 	var entries := Layout.generate(map)
 	check(entries.size() == 38, "Layout size %d" % entries.size())
 	var arena := Arena.new()
@@ -82,6 +116,9 @@ func run() -> void:
 	root.add_child(pawn)
 	pawn.set_physics_process(false)
 	pawn.health = 60
+	pawn.shields = 8
+	pawn.collect_supply("fullshield", 0)
+	check(pawn.shields == 100 and pawn.health == 60, "Full shield")
 	pawn.shields = 70
 	for i in 8:
 		await physics_frame

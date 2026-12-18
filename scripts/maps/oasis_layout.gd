@@ -14,6 +14,55 @@ static func original_layout() -> Dictionary:
 	return {}
 
 
+# Only move wall-side supplies on a narrow ledge with a real drop opposite.
+# The nearest wall normal follows bends without assuming a fixed canyon center.
+static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3) -> Vector3:
+	var eye := floor_pos + Vector3.UP * 0.48
+	var wall := {}
+	var nearest := 1.45
+	for i in 8:
+		var end := eye + Vector3.RIGHT.rotated(Vector3.UP, i * PI / 4) * nearest
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, end))
+		if hit.is_empty() or absf(hit.normal.y) > 0.35 or not hit.collider is StaticBody3D:
+			continue
+		wall = hit
+		nearest = eye.distance_to(hit.position)
+	if wall.is_empty():
+		return floor_pos
+	var inward: Vector3 = wall.normal
+	inward.y = 0
+	inward = inward.normalized()
+	var gap: float = (eye - wall.position).dot(inward)
+	if gap < 0:
+		return floor_pos
+	# Walk across the shelf. A second wall or a step up is not a drop.
+	var limit := eye + inward * 6.5
+	var obstruction := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, limit))
+	if not obstruction.is_empty():
+		# Ignore distant walls across the void, but never cross one on the shelf.
+		limit = obstruction.position
+	for i in range(1, 27):
+		var distance := i * 0.25
+		if distance >= eye.distance_to(limit):
+			break
+		var probe := floor_pos + inward * distance
+		var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.4, probe - Vector3.UP * 0.9))
+		if not floor_hit.is_empty():
+			if floor_hit.normal.y < 0.7 or absf(floor_hit.position.y - floor_pos.y) > 0.36:
+				break
+			continue
+		var width := gap + distance - 0.125
+		var shift := width * 0.5 - gap
+		if width < 1.4 or width > 6.5 or shift < 0.24:
+			break
+		var mid := floor_pos + inward * shift
+		var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + Vector3.UP * 0.4, mid - Vector3.UP * 0.4))
+		if not support.is_empty() and support.normal.y > 0.7:
+			return support.position
+		break
+	return floor_pos
+
+
 static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	var mesh: ArrayMesh = map.get_node("MapMesh").mesh
 	var center: Vector3 = map.get_meta("plunge_center", mesh.get_aabb().get_center())
@@ -25,15 +74,18 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	for row in original.get("items", []):
 		var pos := Vector3(row[1][0], row[1][1], row[1][2])
 		reserved.append(pos)
-		if row[0] not in ["power","energy","rail","detonator","thermal","rifle","bryar","crossbow","health","bacta"]:
+		if row[0] not in ["power","energy","rail","detonator","thermal","rifle","bryar","crossbow","health","bacta","shield","fullshield"]:
 			continue # Keep original repeater positions clear.
 		var clearance := 0.39 if row[0] == "bacta" else 0.31
 		if row[2] != null:
 			pos.y = row[2] + clearance
 		else:
-			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 0.4))
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 0.85))
 			if not ground.is_empty() and ground.normal.y > 0.7:
-				pos.y = maxf(pos.y, ground.position.y + clearance)
+				var foot: Vector3 = ground.position
+				var adjusted := _ledge_center(space, foot)
+				pos = adjusted + Vector3.UP * maxf(pos.y - foot.y, clearance)
+				reserved[-1] = pos
 		entries.append([row[0], pos])
 		imported[row[0]] = true
 	for rack in original.get("racks", []):
@@ -129,6 +181,10 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 				score = value
 				best = i
 		var floor_pos: Vector3 = sites.pop_at(best).pos
+		if kind not in ["rock","cargo","scrap","switch"]:
+			var shifted := _ledge_center(space, floor_pos)
+			if not entries.any(func(entry): return entry[1].distance_squared_to(shifted) < 1.0):
+				floor_pos = shifted
 		var height := 0.32 if kind in ["rock","cargo","scrap"] else (0.72 if kind == "switch" else 0.48)
 		entries.append([kind, floor_pos + Vector3.UP * height])
 	for i in 6:

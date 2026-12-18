@@ -55,6 +55,22 @@ section: things
         self.assertEqual([row[0] for row in data["items"]], ["health", "bacta"])
         self.assertFalse(data["racks"])
 
+    def test_supply_refresh(self):
+        names = "shieldrecharge fullshield healthpack bactatank crossbow rail railcharges strifle powercell energycell thermaldets bryar".split()
+        level = "section: things\n" + "".join(
+            f"{i}: +{name} item {i} 2 3 0 0 0 {i}\n" for i, name in enumerate(names))
+        with TemporaryDirectory() as temp:
+            source = Path(temp) / "JK1MP.GOB"
+            output = Path(temp) / "items.json"
+            archive(source, {b"jkl/M10.JKL": level.encode()})
+            oasis_stations.refresh(source, output)
+            rows = json.loads(output.read_text())["items"]
+            self.assertEqual([row[0] for row in rows], [
+                "shield", "fullshield", "health", "bacta", "crossbow", "detonator",
+                "rail", "rifle", "power", "energy", "thermal", "bryar"])
+            for i, row in enumerate(rows):
+                self.assertEqual(row[1], [10*i, 30, -20])
+
     def test_combined(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

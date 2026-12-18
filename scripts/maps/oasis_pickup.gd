@@ -72,7 +72,7 @@ func can_force_pull(pawn: Node) -> bool:
 		"pack": return pawn.needs_pack(loot)
 		"bacta": return pawn.bacta < pawn.MAX_BACTA
 		"health": return pawn.health < 100
-		"shield": return pawn.shields < 100
+		"shield", "fullshield": return pawn.shields < 100
 		"energy": return pawn.ammo < 300
 		"bryar": return not pawn.has_weapon(2) or pawn.ammo < 300
 		"rifle": return not pawn.has_weapon(3) or pawn.ammo < 300

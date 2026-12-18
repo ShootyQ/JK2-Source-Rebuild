@@ -1357,10 +1357,12 @@ func collect_supply(kind: String, energy: int) -> void:
 				return
 			label = "BACTA TANK"
 			amount = 1
-		"health", "shield":
-			amount = ceili(minf(25, 100 - (health if kind == "health" else shields)))
+		"health", "shield", "fullshield":
+			if kind == "fullshield":
+				label = "FULL SHIELD"
+			amount = ceili(minf(100 if kind == "fullshield" else 25, 100 - (health if kind == "health" else shields)))
 			_rpc_sync_vitals.rpc(minf(100, health + amount) if kind == "health" else health,
-				minf(100, shields + amount) if kind == "shield" else shields, false)
+				minf(100, shields + amount) if kind != "health" else shields, false)
 		"bryar", "rifle", "energy":
 			if kind != "energy":
 				var slot := 2 if kind == "bryar" else 3

@@ -81,7 +81,7 @@ static func pickup(root: Node3D, kind: String) -> void:
 			root.add_child(weapon)
 		"health", "bacta", "thermal":
 			root.add_child(Models.build(kind))
-		"shield":
+		"shield", "fullshield":
 			part(root, Vector3(0.34, 0.5, 0.34), Vector3.ZERO, DARK, false, true)
 			for y in [-0.12, 0.0, 0.12]:
 				part(root, Vector3(0.36, 0.065, 0.36), Vector3(0, y, 0), Color.DEEP_SKY_BLUE, true, true)
