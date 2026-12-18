@@ -14,84 +14,138 @@ static func original_layout() -> Dictionary:
 	return {}
 
 
+static func _nearest_wall_inward(space: PhysicsDirectSpaceState3D, floor_pos: Vector3, max_dist: float = 4.2) -> Vector3:
+	var inward := Vector3.ZERO
+	var nearest: float = max_dist
+	for h in [0.65, 1.25]:
+		var eye: Vector3 = floor_pos + Vector3.UP * float(h)
+		for i in 16:
+			var end: Vector3 = eye + Vector3.RIGHT.rotated(Vector3.UP, float(i) * PI / 8.0) * nearest
+			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, end))
+			if hit.is_empty():
+				continue
+			var hn: Vector3 = hit["normal"]
+			if absf(hn.y) > 0.78 or not (hit["collider"] is StaticBody3D):
+				continue
+			var hp: Vector3 = hit["position"]
+			var d: float = eye.distance_to(hp)
+			if d < nearest:
+				nearest = d
+				inward = Vector3(hn.x, 0.0, hn.z).normalized()
+				if inward.dot(eye - hp) < 0.0:
+					inward = -inward
+	return inward
+
+
 # Use the wall only to find the cross-ramp direction. Measure both edges
 # on walkable ground, so the rock bevel doesn't count toward the width.
 static func _ledge_center(space: PhysicsDirectSpaceState3D, floor_pos: Vector3, faces = null) -> Vector3:
-	var eye := floor_pos + Vector3.UP * 0.65
-	var inward := Vector3.ZERO
-	var nearest := 2.6
-	for i in 12:
-		var end := eye + Vector3.RIGHT.rotated(Vector3.UP, i * PI / 6) * nearest
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, end))
-		if hit.is_empty() or absf(hit.normal.y) > 0.78 or not hit.collider is StaticBody3D:
-			continue
-		nearest = eye.distance_to(hit.position)
-		inward = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
-		if inward.dot(eye - hit.position) < 0:
-			inward = -inward
+	var eye: Vector3 = floor_pos + Vector3.UP * 0.65
+	var inward: Vector3 = _nearest_wall_inward(space, floor_pos, 4.2)
 	if inward == Vector3.ZERO:
+		if faces != null:
+			var auto_mid: Vector3 = _checked_narrowest(space, faces, floor_pos, Vector3.ZERO)
+			if auto_mid.is_finite():
+				return auto_mid
 		return floor_pos
 
 	if faces != null:
-		var mid: Vector3 = _checked_center(space, faces, floor_pos, inward)
-		if mid.is_finite():
-			return mid
+		var mid_f: Vector3 = _checked_center(space, faces, floor_pos, inward)
+		if mid_f.is_finite() and mid_f != floor_pos:
+			return mid_f
+		var narrow_mid: Vector3 = _checked_narrowest(space, faces, floor_pos, inward)
+		if narrow_mid.is_finite():
+			return narrow_mid
+		if mid_f == floor_pos:
+			return mid_f
 
-	var near_edge := 0.0
-	var far_edge := 0.0
+	var near_edge: float = 0.0
+	var far_edge: float = 0.0
 	for side in [-1.0, 1.0]:
-		var previous := floor_pos
-		for i in range(1, 50):
-			var probe: Vector3 = floor_pos + inward * (side * i * 0.2)
+		var s_val: float = float(side)
+		var previous: Vector3 = floor_pos
+		for i in range(1, 56):
+			var probe: Vector3 = floor_pos + inward * (s_val * float(i) * 0.2)
 			probe.y = previous.y
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.25, probe - Vector3.UP * 0.65))
-			var distance := i * 0.2 - 0.1
-			if side < 0 and (distance >= nearest or hit.is_empty() or hit.normal.y < 0.83 or absf(hit.position.y - previous.y) > 0.12):
+			var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.45, probe - Vector3.UP * 0.85))
+			var distance: float = float(i) * 0.2 - 0.1
+			if s_val < 0.0 and (hit.is_empty() or Vector3(hit["normal"]).y < 0.83 or absf(Vector3(hit["position"]).y - previous.y) > 0.16):
 				near_edge = distance
 				break
-			if hit.is_empty() or hit.position.y < previous.y - 0.5:
+			if hit.is_empty() or Vector3(hit["position"]).y < previous.y - 0.45:
 				far_edge = distance
 				break
-			if hit.normal.y < 0.75 or absf(hit.position.y - previous.y) > 0.15:
+			if Vector3(hit["normal"]).y < 0.75 or absf(Vector3(hit["position"]).y - previous.y) > 0.22:
+				if s_val > 0.0 and distance >= 1.4:
+					far_edge = distance
+					break
 				return floor_pos
-			previous = hit.position
-	var width := near_edge + far_edge
-	var shift := (far_edge - near_edge) * 0.5
-	if width < 1.4 or width > 10 or shift < 0.2:
+			previous = hit["position"]
+	var width: float = near_edge + far_edge
+	var shift: float = (far_edge - near_edge) * 0.5
+	if width < 1.3 or width > 11.5 or shift < 0.18:
 		return floor_pos
-	var mid := floor_pos + inward * shift
-	var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + Vector3.UP, mid - Vector3.UP))
-	if support.is_empty() or support.normal.y < 0.83:
+	var mid: Vector3 = floor_pos + inward * shift
+	var support: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + Vector3.UP * 1.1, mid - Vector3.UP * 1.1))
+	if support.is_empty() or Vector3(support["normal"]).y < 0.80:
 		return floor_pos
-	var headroom: Vector3 = support.position + Vector3.UP * 0.65
+	var sup_pos: Vector3 = support["position"]
+	var headroom: Vector3 = sup_pos + Vector3.UP * 0.65
 	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, headroom)).is_empty():
 		return floor_pos
-	return support.position
+	return sup_pos
 
 
-static func _checked_center(space: PhysicsDirectSpaceState3D, faces, foot: Vector3, across: Vector3) -> Vector3:
-	var mid: Vector3 = faces.ramp_center(foot, across)
+static func _validate_mid(space: PhysicsDirectSpaceState3D, foot: Vector3, mid: Vector3) -> Vector3:
 	if not mid.is_finite() or mid == foot:
 		return mid
-	var up := Vector3.UP * 0.55
-	var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + up, mid - up))
-	if not support.is_empty() and support.normal.y > 0.8:
-		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(foot + up, support.position + up))
+	var up: Vector3 = Vector3.UP * 0.75
+	var support: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + up, mid - up * 1.4))
+	if not support.is_empty() and Vector3(support["normal"]).y > 0.80:
+		var sup_pos: Vector3 = support["position"]
+		var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(foot + up, sup_pos + up))
 		if wall.is_empty():
-			return support.position
+			return sup_pos
 	return Vector3.INF
 
 
+static func _checked_center(space: PhysicsDirectSpaceState3D, faces, foot: Vector3, across: Vector3) -> Vector3:
+	var candidate: Vector3 = faces.ramp_center(foot, across)
+	return _validate_mid(space, foot, candidate)
+
+
+static func _checked_narrowest(space: PhysicsDirectSpaceState3D, faces, foot: Vector3, preferred: Vector3) -> Vector3:
+	var candidate: Vector3 = faces.narrowest_center(foot, preferred)
+	return _validate_mid(space, foot, candidate)
+
+
 static func _supply_center(space: PhysicsDirectSpaceState3D, ground: Dictionary) -> Vector3:
-	var foot: Vector3 = ground.position
-	if not ground.collider.has_meta("oasis_faces"):
+	var foot: Vector3 = ground["position"]
+	var gn: Vector3 = ground["normal"]
+	var col: Object = ground["collider"]
+	if not col.has_meta("oasis_faces"):
 		return _ledge_center(space, foot)
-	var faces = ground.collider.get_meta("oasis_faces")
-	if ground.normal.y >= 0.8:
-		var mid := _checked_center(space, faces, foot, ground.normal.cross(Vector3.UP))
-		if mid.is_finite():
-			return mid
-	# Level landings have no grade. Use the nearby wall as the cross direction.
+	var faces = col.get_meta("oasis_faces")
+	# 1. Prefer the nearby cliff wall normal + narrowest walkway chord first!
+	# Sculpted rock ramps have 3D vertex noise, so a single triangle's `ground.normal.cross(UP)`
+	# often points diagonally along the ramp instead of straight across the walkway.
+	var inward: Vector3 = _nearest_wall_inward(space, foot, 4.2)
+	if inward != Vector3.ZERO:
+		var narrow_wall: Vector3 = _checked_narrowest(space, faces, foot, inward)
+		if narrow_wall.is_finite() and narrow_wall != foot:
+			return narrow_wall
+		var wall_mid: Vector3 = _checked_center(space, faces, foot, inward)
+		if wall_mid.is_finite() and wall_mid != foot:
+			return wall_mid
+	# 2. Try automatic narrowest cross-walkway chord (handles open bridges/ramps without an adjacent wall).
+	var auto_narrow: Vector3 = _checked_narrowest(space, faces, foot, gn.cross(Vector3.UP))
+	if auto_narrow.is_finite() and auto_narrow != foot:
+		return auto_narrow
+	# 3. Clean planar slope grade fallback (e.g. crisp metal ramps without an outer wall).
+	if gn.y >= 0.8:
+		var grade_mid: Vector3 = _checked_center(space, faces, foot, gn.cross(Vector3.UP))
+		if grade_mid.is_finite():
+			return grade_mid
 	return _ledge_center(space, foot, faces)
 
 
@@ -108,14 +162,16 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		reserved.append(pos)
 		if row[0] not in ["power","energy","rail","detonator","thermal","rifle","bryar","crossbow","health","bacta","shield","fullshield"]:
 			continue # Keep original repeater positions clear.
-		var clearance := 0.39 if row[0] == "bacta" else 0.31
+		var clearance: float = 0.39 if row[0] == "bacta" else 0.31
 		if row[2] != null:
-			pos.y = row[2] + clearance
+			pos.y = float(row[2]) + clearance
 		else:
-			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.18, pos + Vector3.DOWN * 1.5))
-			if not ground.is_empty() and ground.normal.y > 0.7:
-				var foot: Vector3 = ground.position
-				var adjusted := _supply_center(space, ground)
+			var ground: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.65, pos + Vector3.DOWN * 1.6))
+			# Allow normal.y > 0.42 because Laplacian rock rounding bevels the wall-to-floor corner (~45 deg)
+			# right under wall-hugging JK item coordinates!
+			if not ground.is_empty() and Vector3(ground["normal"]).y > 0.42:
+				var foot: Vector3 = ground["position"]
+				var adjusted: Vector3 = _supply_center(space, ground)
 				pos = adjusted + Vector3.UP * maxf(pos.y - foot.y, clearance)
 				reserved[-1] = pos
 		entries.append([row[0], pos])
@@ -172,10 +228,10 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	clear.shape = volume
 	var sites := []
 	for seed in seeds:
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(seed + Vector3.UP * 1.1, seed + Vector3.DOWN * 2.2))
-		if hit.is_empty() or hit.normal.y < 0.92:
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(seed + Vector3.UP * 1.1, seed + Vector3.DOWN * 2.2))
+		if hit.is_empty() or Vector3(hit["normal"]).y < 0.92:
 			continue
-		var point: Vector3 = hit.position
+		var point: Vector3 = hit["position"]
 		if reserved.any(func(p: Vector3): return p.distance_squared_to(point) < 6.25):
 			continue
 		if water.any(func(pool): return pool.get_meta("surface_y") > point.y and pool.contains_surface(Vector2(point.x, point.z))):
@@ -183,7 +239,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		clear.transform.origin = point + Vector3.UP * 1.05
 		if not space.intersect_shape(clear, 1).is_empty():
 			continue
-		var roof := space.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.UP * 8))
+		var roof: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.UP * 8))
 		sites.append({"ground": hit, "pos": point, "covered": not roof.is_empty(), "metal": metal.has(seed)})
 		reserved.append(point)
 		if sites.size() >= 160:
@@ -198,27 +254,29 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		var score := -INF
 		for i in sites.size():
 			var site: Dictionary = sites[i]
+			var site_pos: Vector3 = site["pos"]
 			var value := 0.0
 			if kind == "rock":
-				value = -center.distance_to(site.pos)
+				value = -center.distance_to(site_pos)
 			elif kind in ["scrap", "switch"]:
-				value = 1000 if site.covered else 0
+				value = 1000.0 if bool(site["covered"]) else 0.0
 			elif kind == "cargo":
-				value = 1000 if site.metal else 0
+				value = 1000.0 if bool(site["metal"]) else 0.0
 			var nearest := 15.0
 			for entry in entries:
-				nearest = minf(nearest, entry[1].distance_to(site.pos))
+				nearest = minf(nearest, Vector3(entry[1]).distance_to(site_pos))
 			value += nearest * (0.2 if kind == "rock" else 1.0)
 			if value > score:
 				score = value
 				best = i
 		var chosen: Dictionary = sites.pop_at(best)
-		var floor_pos: Vector3 = chosen.pos
+		var floor_pos: Vector3 = chosen["pos"]
 		if kind not in ["rock","cargo","scrap","switch"]:
-			var shifted := _supply_center(space, chosen.ground)
-			if not entries.any(func(entry): return entry[1].distance_squared_to(shifted) < 1.0):
+			var ch_ground: Dictionary = chosen["ground"]
+			var shifted: Vector3 = _supply_center(space, ch_ground)
+			if not entries.any(func(entry): return Vector3(entry[1]).distance_squared_to(shifted) < 1.0):
 				floor_pos = shifted
-		var height := 0.32 if kind in ["rock","cargo","scrap"] else (0.72 if kind == "switch" else 0.48)
+		var height: float = 0.32 if kind in ["rock","cargo","scrap"] else (0.72 if kind == "switch" else 0.48)
 		entries.append([kind, floor_pos + Vector3.UP * height])
 	for i in 6:
 		entries.append(["pack", Vector3.ZERO, true])

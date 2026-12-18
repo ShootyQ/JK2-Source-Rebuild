@@ -33,20 +33,21 @@ func nearby(point: Vector3, radius: float) -> Dictionary:
 	return result
 
 
-# Slice the slope across its grade. Join only touching, walkable segments
-# at the pickup's elevation, never the floor below or a deck overhead.
-func ramp_center(pos: Vector3, across: Vector3) -> Vector3:
+# Slice the walkway across a horizontal axis. Join only touching, walkable
+# paved segments (abs(n.y) >= 0.85, matching paved_ledges and excluding the
+# sculpted wall-to-floor bevel!) at the pickup's elevation.
+func ramp_span(pos: Vector3, across: Vector3) -> Vector2:
 	if across.length() < 0.025:
-		return Vector3.INF
+		return Vector2(INF, -INF)
 	across = across.normalized()
 	var along := across.cross(Vector3.UP)
 	var spans: Array[Vector2] = []
-	for i in nearby(pos, 12.0):
+	for i in nearby(pos, 14.0):
 		var a := points[i] - pos
 		var b := points[i+1] - pos
 		var c := points[i+2] - pos
 		var n := (b-a).cross(c-a).normalized()
-		if absf(n.y) < 0.8:
+		if absf(n.y) < 0.85:
 			continue
 		var ends := PackedFloat32Array()
 		var tri := [a,b,c]
@@ -63,21 +64,89 @@ func ramp_center(pos: Vector3, across: Vector3) -> Vector3:
 			continue
 		ends.sort()
 		var span := Vector2(ends[0], ends[-1])
-		var closest := clampf(0, span.x, span.y)
-		if absf(n.dot(a - across * closest) / n.y) <= 0.32:
+		var closest := clampf(0.0, span.x, span.y)
+		if absf(n.dot(a - across * closest) / n.y) <= 0.48:
 			spans.append(span)
+	if spans.is_empty():
+		return Vector2(INF, -INF)
 	spans.sort()
-	var left := INF
-	var right := -INF
-	for span in spans:
-		if span.x > right + 0.08:
-			if left <= 0.05 and right >= -0.05:
-				break
-			left = span.x
-		right = maxf(right, span.y)
-	if left > 0.05 or right < -0.05 or right-left < 1.4 or right-left > 12:
+	# Merge overlapping/adjacent triangle chords into contiguous walkway intervals,
+	# then pick the interval containing (or closest within 0.65m of) the pickup!
+	var merged: Array[Vector2] = []
+	var cur := spans[0]
+	for k in range(1, spans.size()):
+		var sp := spans[k]
+		if sp.x <= cur.y + 0.16:
+			cur.y = maxf(cur.y, sp.y)
+		else:
+			merged.append(cur)
+			cur = sp
+	merged.append(cur)
+	var best := Vector2(INF, -INF)
+	var best_gap := INF
+	for seg in merged:
+		var gap := 0.0
+		if 0.0 < seg.x:
+			gap = seg.x
+		elif 0.0 > seg.y:
+			gap = -seg.y
+		if gap <= 0.65 and gap < best_gap:
+			best_gap = gap
+			best = seg
+	return best
+
+
+func ramp_center(pos: Vector3, across: Vector3) -> Vector3:
+	if across.length() < 0.025:
 		return Vector3.INF
-	var shift := (left+right) * 0.5
-	if absf(shift) < 0.20:
+	var dir := Vector3(across.x, 0.0, across.z)
+	if dir.length() < 0.025:
+		return Vector3.INF
+	dir = dir.normalized()
+	var span := ramp_span(pos, dir)
+	var width := span.y - span.x
+	if not is_finite(span.x) or width < 1.3 or width > 13.0:
+		return Vector3.INF
+	var shift := (span.x + span.y) * 0.5
+	if absf(shift) < 0.18:
 		return pos
-	return pos + across * shift
+	return pos + dir * shift
+
+
+# Find the narrowest cross-walkway chord at `pos` across 12 azimuth angles so curved
+# ramps and organic rock noise on floor normals never misalign the cross axis!
+func narrowest_center(pos: Vector3, preferred_across: Vector3 = Vector3.ZERO) -> Vector3:
+	var best_dir := Vector3.ZERO
+	var best_span := Vector2(INF, -INF)
+	var best_score := INF
+	var pref := Vector3(preferred_across.x, 0.0, preferred_across.z)
+	var has_pref: bool = pref.length() >= 0.1
+	if has_pref:
+		pref = pref.normalized()
+	for i in 12:
+		var angle: float = float(i) * PI / 12.0
+		var dir := Vector3(cos(angle), 0.0, sin(angle))
+		var span: Vector2 = ramp_span(pos, dir)
+		var width: float = span.y - span.x
+		if not is_finite(span.x) or width < 1.3 or width > 11.5:
+			continue
+		# Require that perpendicular to `dir` (along the walkway) is wider than the cross width
+		# (or at least 4.5m along a curving ramp) so open courtyards aren't shifted!
+		var along_dir := Vector3(-dir.z, 0.0, dir.x)
+		var along_span: Vector2 = ramp_span(pos, along_dir)
+		var length: float = along_span.y - along_span.x
+		if not is_finite(along_span.x) or (length < width * 1.25 and length < 4.5):
+			continue
+		var align_bonus: float = absf(dir.dot(pref)) if has_pref else 1.0
+		var score: float = width / maxf(0.45, align_bonus)
+		if score < best_score:
+			best_score = score
+			best_dir = dir
+			best_span = span
+	if best_dir == Vector3.ZERO:
+		return Vector3.INF
+	var shift: float = (best_span.x + best_span.y) * 0.5
+	if absf(shift) < 0.18:
+		return pos
+	return pos + best_dir * shift
+
