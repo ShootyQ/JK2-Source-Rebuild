@@ -87,7 +87,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Phase 8C.1 and 8C.3 — catalog-backed weapons, sabers and surface-aware movement
 - [x] Phases 8C.2, 8C.4 and 8D — Force, supplies, player feedback and spatial audio
 - [x] Six character backpack styles and first-claim multiplayer loot drops on Oasis
-- [x] Four 3D pack styles, field medic case and carryable Bacta tanks
+- [x] Six textured GLB pack styles, field medic case and carryable Bacta tanks
 - [x] Remove extra blank line at end of player script
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
@@ -124,6 +124,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-18 — GLB loot backpacks (Codex)
+
+* [Model mapping and playtest](updates/2026-12-18_codex_pack_glbs.md)
+* Outlander and Orbit now use the supplied models. All six packs share a centered 55 cm preview and drop.
+* Allow a full Godot import after pulling the new asset paths. Profile IDs are unchanged.
 
 ### 2026-12-18 — Dark visuals (Codex)
 

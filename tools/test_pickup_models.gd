@@ -38,14 +38,14 @@ func run() -> void:
 			model = bag._pack
 			check(preview._turntable.get_child_count() == 1, "One preview only")
 			check(preview._turntable.get_child(0).get_class() == model.get_class(), "Preview matches drop")
-		if id in ["orbit", "outlander"]:
-			check(not (model is Sprite3D) and bag.is_processing(), "3D procedural pack " + id)
-			bag.apply_state(Vector3.ZERO, false, false, 2)
-			check(not bag.visible and not bag.is_processing(), "Inactive slot")
-			continue
+			var path := "res://assets/models/backpacks/%s.glb" % id
+			check(preview._turntable.get_child(0).scene_file_path == path and model.scene_file_path == path, "GLB for " + id)
 		var mesh: MeshInstance3D = model if model is MeshInstance3D else model.find_children("*","MeshInstance3D",true,false)[0]
-		var bounds := (model.global_transform.affine_inverse() * mesh.global_transform) * mesh.get_aabb()
-		var size := bounds.size * model.scale
+		var pose := mesh.global_transform
+		if not medical:
+			pose = bag._display.global_transform.affine_inverse() * pose
+		var bounds := pose * mesh.get_aabb()
+		var size := bounds.size
 		print(id, " ", size)
 		check(bounds.get_center().length() < 0.002, "Centered " + id)
 		check(mesh.get_active_material(0).albedo_texture != null, "Texture " + id)
@@ -59,5 +59,5 @@ func run() -> void:
 	preview.free()
 	bag.free()
 	if failures == 0:
-		print("PASS: six textured GLBs, dimensions, previews, drop reuse and both fallback skins")
+		print("PASS: six textured GLB backpacks, medical models, dimensions, previews and drop reuse")
 	quit(1 if failures else 0)
