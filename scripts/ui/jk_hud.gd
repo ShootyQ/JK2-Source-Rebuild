@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const Bars := preload("res://scripts/ui/action_bars.gd")
+var bars := Bars.new()
+
 # Modernized homage to the iconic OG JK: DF2 circular dual-dial HUD
 # blended with the sleek glowing cyan sci-fi aesthetic from ART_DIRECTION.md.
 
@@ -239,7 +242,7 @@ func _on_draw_hud() -> void:
 		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.04, 0.06, 0.09, 0.84))
 		draw_layer.draw_rect(Rect2(bx0, by0, bw * clampf(grenade_charge, 0.05, 1.0), bh), fill_col)
 		draw_layer.draw_rect(Rect2(bx0 - 2.0, by0 - 2.0, bw + 4.0, bh + 4.0), Color(0.95, 0.45, 0.18, 0.72), false, 1.2)
-		var mode_str := "THERMAL DETONATOR  //  IMPACT  [RMB: TIMED]" if grenade_impact_mode else "THERMAL DETONATOR  //  TIMED  [RMB: IMPACT]"
+		var mode_str := ("THERMAL DETONATOR  //  IMPACT  [%s: TIMED]" if grenade_impact_mode else "THERMAL DETONATOR  //  TIMED  [%s: IMPACT]") % Bars.key("aim_ads")
 		if overcooking:
 			mode_str = "!!  DETONATOR OVERCOOKING — THROW NOW!  !!"
 		var mw := font.get_string_size(mode_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
@@ -262,15 +265,20 @@ func _on_draw_hud() -> void:
 
 	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "1-5: WEAPONS  |  RMB: ADS  |  HOLD G: DETONATOR (%d)  |  TAB: SCORES  |  F1/V: %s" % [grenades, cam_tag]
+	var hint := "%s ADS   |   HOLD %s THERMAL   |   %s SCORES   |   %s %s" % [
+		Bars.key("aim_ads"), Bars.key("throw_detonator"), Bars.key("scoreboard"), Bars.key("toggle_camera"), cam_tag]
+	if vp.x < 850:
+		hint = "%s SCORES   |   %s %s" % [Bars.key("scoreboard"), Bars.key("toggle_camera"), cam_tag]
+	if not is_dead:
+		bars.draw(draw_layer, vp, force_info, grenade_charging)
 	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
 
 	# Bottom-center swimming badge when in water
 	if is_in_water:
-		var swim_txt := "SWIMMING  |  SPACE: UP / BREACH  |  C / CTRL: DIVE"
+		var swim_txt := "SWIMMING  |  %s: UP / BREACH  |  C / CTRL: DIVE" % Bars.key("jump")
 		var sw := font.get_string_size(swim_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		draw_layer.draw_string(font, Vector2((vp.x - sw) * 0.5, vp.y - 26.0), swim_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.38, 0.94, 1.0, 0.92))
+		draw_layer.draw_string(font, Vector2((vp.x - sw) * 0.5, vp.y - 236.0), swim_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.38, 0.94, 1.0, 0.92))
 
 	# =========================================================================
 	# 3. BOTTOM-LEFT: OG JK CIRCULAR HEALTH & SHIELDS DIAL
@@ -311,13 +319,14 @@ func _on_draw_hud() -> void:
 	# Sleek horizontal extension bars to the right of the left dial
 	var bx := bl.x + r_dial + 14.0
 	var by := bl.y + 8.0
-	if force_info.has("bacta"):
-		draw_layer.draw_string(font, Vector2(bx, by - 9), force_info.bacta, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cyan)
-	draw_layer.draw_rect(Rect2(bx, by, 108, 9), Color(0.06, 0.10, 0.15, 0.75))
-	draw_layer.draw_rect(Rect2(bx, by, 108 * hp_ratio, 9), hp_col)
-	draw_layer.draw_rect(Rect2(bx, by + 15, 108, 9), Color(0.06, 0.10, 0.15, 0.75))
-	draw_layer.draw_rect(Rect2(bx, by + 15, 108 * sh_ratio, 9), Color(0.18, 0.78, 1.0, 0.92))
-	draw_layer.draw_line(Vector2(bl.x + 28, bl.y + r_dial + 4), Vector2(bx + 116, bl.y + r_dial + 4), cyan_dim, 1.5, true)
+	if vp.x >= 1000:
+		if force_info.has("bacta"):
+			draw_layer.draw_string(font, Vector2(bx, by - 9), force_info.bacta, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cyan)
+		draw_layer.draw_rect(Rect2(bx, by, 108, 9), Color(0.06, 0.10, 0.15, 0.75))
+		draw_layer.draw_rect(Rect2(bx, by, 108 * hp_ratio, 9), hp_col)
+		draw_layer.draw_rect(Rect2(bx, by + 15, 108, 9), Color(0.06, 0.10, 0.15, 0.75))
+		draw_layer.draw_rect(Rect2(bx, by + 15, 108 * sh_ratio, 9), Color(0.18, 0.78, 1.0, 0.92))
+		draw_layer.draw_line(Vector2(bl.x + 28, bl.y + r_dial + 4), Vector2(bx + 116, bl.y + r_dial + 4), cyan_dim, 1.5, true)
 
 	# =========================================================================
 	# 4. BOTTOM-RIGHT: OG JK CIRCULAR AMMO & FORCE MANA DIAL
@@ -347,21 +356,13 @@ func _on_draw_hud() -> void:
 	# Sleek left-extending Weapon + Force Power status bar
 	var rx := br.x - r_dial - 122.0
 	var ry := br.y + 12.0
-	draw_layer.draw_string(font, Vector2(rx, ry - 18), weapon_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ammo_col)
-	var p_label := String(force_info.get("power_label", ""))
-	var force_label := "FORCE READY" if max_mana > 0 else "NO FORCE"
-	if not p_label.is_empty():
-		var pst := int(force_info.get("power_stars", 0))
-		var pcost := int(force_info.get("power_cost", 0))
-		force_label = "[F] %s %d★ (%dF)  Z/X" % [p_label, pst, pcost]
-	elif force_speed_active:
-		force_label = "FORCE SPEED"
-	draw_layer.draw_string(font, Vector2(rx - 44.0, ry - 4), force_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mana_col)
-	draw_layer.draw_rect(Rect2(rx, ry + 4, 108, 8), Color(0.06, 0.10, 0.15, 0.75))
-	draw_layer.draw_rect(Rect2(rx + 108 * (1.0 - mana_ratio), ry + 4, 108 * mana_ratio, 8), mana_col)
-	draw_layer.draw_line(Vector2(rx - 8, br.y + r_dial + 4), Vector2(br.x - 28, br.y + r_dial + 4), cyan_dim, 1.5, true)
+	if vp.x >= 1000:
+		draw_layer.draw_string(font, Vector2(rx, ry - 18), weapon_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ammo_col)
+		draw_layer.draw_rect(Rect2(rx, ry + 4, 108, 8), Color(0.06, 0.10, 0.15, 0.75))
+		draw_layer.draw_rect(Rect2(rx + 108 * (1.0 - mana_ratio), ry + 4, 108 * mana_ratio, 8), mana_col)
+		draw_layer.draw_line(Vector2(rx - 8, br.y + r_dial + 4), Vector2(br.x - 28, br.y + r_dial + 4), cyan_dim, 1.5, true)
 
-	# Active ongoing Force Power timers (Speed, Seeing, Persuasion, Absorb, Protection, Deadly Sight)
+	# Pickup feedback above the ammo dial.
 	var tags: Array = force_info.get("active_tags", [])
 	for ti in range(tags.size()):
 		var tag_txt := String(tags[ti])

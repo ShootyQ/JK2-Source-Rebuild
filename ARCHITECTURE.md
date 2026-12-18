@@ -90,3 +90,9 @@ Main adds StudioIntro once at startup, then reveals LobbyUI on completion or ski
 ### Blast marks
 
 BlastMark.terrain clips indexed triangles around the impact. The scorch shader fades by 3D distance across floors, bevels and walls. BlastMark.project samples collision on unindexed surfaces. During loading, scripts/weapons/blast_warmup.gd caches sounds and renders the effects in a separate offscreen world. Thermal and rail detonations share this visual effect. Damage resolution runs separately.
+
+### Force and equipment bars
+
+`scripts/ui/action_bars.gd` draws a read-only HUD using the existing power icons and the seven silhouettes in `assets/ui/inventory.svg`. The local player supplies inventory counts and ownership alongside the Force summary. The host includes remaining shared cooldown, outgoing Grip and Deadly Sight in Force snapshots. Their display copies tick down separately from cast validation.
+
+`user_settings.gd` stores Alt shortcuts in the existing key code field using KEY_MASK_ALT. Light and Dark shortcuts can overlap because characters cannot learn both. The player routes Force input before weapon selection. Direct powers and F share activation, and held powers recognize the base key release even if Alt was released first.

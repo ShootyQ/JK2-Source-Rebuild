@@ -24,6 +24,8 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "weapon_rifle", "label": "Slot 3 — E-11 Rifle", "group": "Combat", "type": "key", "code": KEY_3},
 	{"id": "weapon_crossbow", "label": "Slot 4 — Crossbow", "group": "Combat", "type": "key", "code": KEY_4},
 	{"id": "weapon_rail", "label": "Slot 5 — Rail Detonator", "group": "Combat", "type": "key", "code": KEY_5},
+	{"id": "slot_thermal", "label": "Slot 6 — Thermal (hold)", "group": "Combat", "type": "key", "code": KEY_6},
+	{"id": "slot_bacta", "label": "Slot 7 — Bacta", "group": "Combat", "type": "key", "code": KEY_7},
 	{"id": "toggle_saber", "label": "Ignite / Retract Saber", "group": "Combat", "type": "key", "code": KEY_Q},
 	{"id": "toggle_camera", "label": "Toggle 1st / 3rd Person", "group": "Combat", "type": "key", "code": KEY_V},
 	{"id": "scoreboard", "label": "Scoreboard (Hold)", "group": "Combat", "type": "key", "code": KEY_TAB},
@@ -31,10 +33,20 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "force_cast", "label": "Cast Equipped Force Power", "group": "Force", "type": "key", "code": KEY_F},
 	{"id": "force_prev", "label": "Previous Force Power", "group": "Force", "type": "key", "code": KEY_Z},
 	{"id": "force_next", "label": "Next Force Power", "group": "Force", "type": "key", "code": KEY_X},
-	{"id": "force_jump_key", "label": "Direct: Force Jump", "group": "Force", "type": "key", "code": KEY_F5},
-	{"id": "force_speed_key", "label": "Direct: Force Speed", "group": "Force", "type": "key", "code": KEY_F6},
-	{"id": "force_seeing_key", "label": "Direct: Force Seeing", "group": "Force", "type": "key", "code": KEY_F7},
-	{"id": "force_pull_key", "label": "Direct: Force Pull", "group": "Force", "type": "key", "code": KEY_F8},
+	{"id": "force_jump_key", "label": "Direct: Jump", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_1},
+	{"id": "force_speed_key", "label": "Direct: Speed", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_2},
+	{"id": "force_seeing_key", "label": "Direct: Seeing", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_3},
+	{"id": "force_pull_key", "label": "Direct: Pull", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_4},
+	{"id": "force_healing_key", "label": "Direct: Healing", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_5},
+	{"id": "force_persuasion_key", "label": "Direct: Persuasion", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_6},
+	{"id": "force_blinding_key", "label": "Direct: Blinding", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_7},
+	{"id": "force_absorb_key", "label": "Direct: Absorb", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_8},
+	{"id": "force_protection_key", "label": "Direct: Protection", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_9},
+	{"id": "force_throw_key", "label": "Direct: Throw", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_5},
+	{"id": "force_grip_key", "label": "Direct: Grip", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_6},
+	{"id": "force_lightning_key", "label": "Direct: Lightning", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_7},
+	{"id": "force_destruction_key", "label": "Direct: Destruction", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_8},
+	{"id": "force_deadly_sight_key", "label": "Direct: Deadly Sight", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_9},
 ]
 
 static var mouse_sensitivity_mult: float = 1.0
@@ -62,6 +74,43 @@ static func reset_defaults(save_after: bool = true) -> void:
 	apply_all()
 	if save_after:
 		save_to_disk()
+
+
+const Profiles := preload("res://scripts/player/character_profiles.gd")
+const LEGACY := {"force_jump_key": KEY_F5, "force_speed_key": KEY_F6, "force_seeing_key": KEY_F7, "force_pull_key": KEY_F8}
+
+
+static func is_force_chord(code: Key) -> bool:
+	# Even an unlearned slot must not fall through to weapon selection.
+	if code >= KEY_0 and code <= KEY_9:
+		return true
+	for action: String in bindings:
+		if action.begins_with("force_") and bindings[action].code == (KEY_MASK_ALT | code):
+			return true
+	return false
+
+
+static func conflict(action: String, kind: String, code: int) -> String:
+	if kind == "key" and code in [KEY_F11, KEY_MASK_ALT | KEY_ENTER]:
+		return "Fullscreen"
+	if kind == "key" and code in [KEY_MASK_ALT | KEY_TAB, KEY_MASK_ALT | KEY_F4]:
+		return "system shortcut"
+	if kind == "key" and code == KEY_ALT:
+		return "Force shortcuts"
+	if kind == "key" and code == KEY_F1 and action != "toggle_camera":
+		return "Toggle Camera"
+	for def in BIND_DEFS:
+		var other := String(def.id)
+		var binding: Dictionary = bindings.get(other, {})
+		if other == action or binding.get("type") != kind or binding.get("code") != code:
+			continue
+		# Opposite alignments never share a loadout.
+		var first: Dictionary = Profiles.POWERS.get(action.trim_prefix("force_").trim_suffix("_key"), {})
+		var second: Dictionary = Profiles.POWERS.get(other.trim_prefix("force_").trim_suffix("_key"), {})
+		if first.get("side") in ["light", "dark"] and second.get("side") in ["light", "dark"] and first.side != second.side:
+			continue
+		return def.label
+	return ""
 
 
 static func set_binding(action_id: String, ev_type: String, code: int) -> void:
@@ -102,7 +151,7 @@ static func apply_action(action_id: String) -> void:
 		InputMap.add_action(action_id)
 	InputMap.action_erase_events(action_id)
 	var b: Dictionary = bindings.get(action_id, {})
-	if b.is_empty():
+	if b.is_empty() or b.code == 0:
 		return
 	var ev := _make_event(String(b["type"]), int(b["code"]))
 	if ev != null:
@@ -121,14 +170,15 @@ static func _make_event(ev_type: String, code: int) -> InputEvent:
 		mb.button_index = code as MouseButton
 		return mb
 	var k := InputEventKey.new()
-	k.keycode = code as Key
-	k.physical_keycode = code as Key
+	k.alt_pressed = (code & KEY_MASK_ALT) != 0
+	k.keycode = (code & KEY_CODE_MASK) as Key
+	k.physical_keycode = k.keycode
 	return k
 
 
 static func binding_label(action_id: String) -> String:
 	var b: Dictionary = bindings.get(action_id, {})
-	if b.is_empty():
+	if b.is_empty() or b.code == 0:
 		return "Unbound"
 	if String(b["type"]) == "mouse":
 		match int(b["code"]):
@@ -151,6 +201,7 @@ static func save_to_disk(path: String = FILE) -> void:
 		"music_volume": volumes.Music,
 		"sfx_volume": volumes.SFX,
 		"bindings": bindings,
+		"action_bars": true,
 	}))
 	f.flush()
 
@@ -177,5 +228,11 @@ static func load_from_disk(path: String = FILE) -> void:
 				var rb: Dictionary = raw_binds[aid]
 				var t := String(rb.get("type", ""))
 				var c := int(rb.get("code", 0))
+				if not parsed.has("action_bars") and t == "key" and LEGACY.get(aid) == c:
+					continue
 				if (t == "key" or t == "mouse") and c > 0:
 					bindings[aid] = {"type": t, "code": c}
+		# A pre-existing custom bind takes priority over a new utility alias.
+		for alias in ["slot_thermal", "slot_bacta"]:
+			if not conflict(alias, "key", bindings[alias].code).is_empty() and bindings[alias].type == "key":
+				bindings[alias].code = 0

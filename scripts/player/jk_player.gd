@@ -145,6 +145,7 @@ var _fp_det_led_mat: StandardMaterial3D
 var _fp_det_light: OmniLight3D
 var _fp_det_base_xf: Transform3D
 var _grenade_charging: bool = false
+var _grenade_action := "throw_detonator"
 var _grenade_charge: float = 0.0
 var _grenade_cook_time: float = 0.0
 var _grenade_impact_mode: bool = false
@@ -805,6 +806,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sway_offset.x = clampf(_sway_offset.x - event.relative.x * 0.00045 * sway_mult, -0.045, 0.045)
 		_sway_offset.y = clampf(_sway_offset.y + event.relative.y * 0.00045 * sway_mult, -0.035, 0.035)
 
+	# Resolve direct Force chords before Godot matches their unmodified numbers.
+	if _force != null and _force.handle_input(event):
+		return
+	if event is InputEventKey and event.pressed and event.alt_pressed and UserSettings.is_force_chord(event.keycode):
+		return
+
 	# Toggle 1st / 3rd person camera (default V / F1)
 	if event.is_action_pressed("toggle_camera"):
 		is_third_person = not is_third_person
@@ -823,12 +830,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select_weapon(4)
 			elif event.is_action_pressed("weapon_rail"):
 				_select_weapon(5)
-		if event.is_action_pressed("use_bacta"):
+		if event.is_action_pressed("use_bacta") or event.is_action_pressed("slot_bacta"):
 			_request_bacta.rpc_id(1, _force._life)
-		if event.is_action_pressed("throw_detonator"):
+		if _grenade_charging:
+			if event.is_action_released(_grenade_action):
+				_release_grenade()
+		elif event.is_action_pressed("throw_detonator") or event.is_action_pressed("slot_thermal"):
+			_grenade_action = "slot_thermal" if event.is_action_pressed("slot_thermal") else "throw_detonator"
 			_start_grenade_charge()
-		elif event.is_action_released("throw_detonator") and _grenade_charging:
-			_release_grenade()
 
 		if event.is_action_pressed("aim_ads") and _grenade_charging:
 			_grenade_impact_mode = not _grenade_impact_mode
@@ -875,8 +884,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			saber_active = not saber_active
 			_sync_saber.rpc(saber_active)
 
-	if _force != null:
-		_force.handle_input(event)
 
 
 func _physics_process(delta: float) -> void:
@@ -1980,6 +1987,9 @@ func _update_hud(speed_boost: bool) -> void:
 		if current_weapon > 1 and not is_ads:
 			xhair_spread = clampf(_get_hip_spread(current_weapon == 3) / 0.085, 0.12, 1.35)
 		var f_info: Dictionary = _force.get_hud_summary() if _force != null else {}
+		f_info["weapon"] = current_weapon
+		f_info["missing"] = missing_weapons
+		f_info["counts"] = [-1, ammo, ammo, power_cells, rail_charges, grenades, bacta]
 		if bacta > 0 and not is_dead:
 			f_info["bacta"] = "[%s] BACTA x%d" % [UserSettings.binding_label("use_bacta"), bacta]
 		if _pickup_time > 0:

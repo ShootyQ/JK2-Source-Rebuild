@@ -207,7 +207,7 @@ func _build_ui() -> void:
 
 	# Status hint
 	_status_lbl = Label.new()
-	_status_lbl.text = "Click any keybind to reassign it (supports keyboard keys & mouse buttons)."
+	_status_lbl.text = "Choose a binding, then press a key or mouse button. Force powers also accept Alt + key."
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.add_theme_font_size_override("font_size", 14)
 	_status_lbl.add_theme_color_override("font_color", ICE)
@@ -301,23 +301,33 @@ func _input(event: InputEvent) -> void:
 				_refresh_all()
 				_status_lbl.text = "Rebind cancelled."
 				return
-			var target := _listening_action
-			_listening_action = ""
-			UserSettings.set_binding(target, "key", int(ke.keycode))
-			_refresh_all()
-			_status_lbl.text = "Bound '%s' to %s." % [_label_for_action(target), UserSettings.binding_label(target)]
+			var code := int(ke.keycode)
+			if _listening_action.begins_with("force_"):
+				if code == KEY_ALT:
+					_status_lbl.text = "Hold Alt and press a key."
+					return
+				if ke.alt_pressed:
+					code |= KEY_MASK_ALT
+			_accept_binding("key", code)
 			return
 		elif event is InputEventMouseButton and event.pressed:
 			var mb := event as InputEventMouseButton
 			if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				return
 			get_viewport().set_input_as_handled()
-			var target := _listening_action
-			_listening_action = ""
-			UserSettings.set_binding(target, "mouse", int(mb.button_index))
-			_refresh_all()
-			_status_lbl.text = "Bound '%s' to %s." % [_label_for_action(target), UserSettings.binding_label(target)]
+			_accept_binding("mouse", int(mb.button_index))
 			return
 	elif event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close_menu()
+
+func _accept_binding(kind: String, code: int) -> void:
+	var conflict := UserSettings.conflict(_listening_action, kind, code)
+	if not conflict.is_empty():
+		_status_lbl.text = "Already bound to %s. Try another key or Esc." % conflict
+		return
+	var target := _listening_action
+	_listening_action = ""
+	UserSettings.set_binding(target, kind, code)
+	_refresh_all()
+	_status_lbl.text = "Bound '%s' to %s." % [_label_for_action(target), UserSettings.binding_label(target)]

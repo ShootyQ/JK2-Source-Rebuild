@@ -1,5 +1,6 @@
 extends Node
 
+const Settings := preload("res://scripts/settings/user_settings.gd")
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const ArenaAudio := preload("res://scripts/audio/arena_audio.gd")
 const BURST_SHADER := preload("res://shaders/plasma_impact_burst.gdshader")
@@ -91,9 +92,9 @@ func _rebuild_equipped_list() -> void:
 	equipped_list.clear()
 	var powers: Dictionary = player.get("force_powers")
 	var order: Array[String] = [
+		"jump", "speed", "seeing", "pull",
 		"healing", "persuasion", "blinding", "absorb", "protection",
 		"throw", "grip", "lightning", "destruction", "deadly_sight",
-		"pull", "seeing", "speed", "jump"
 	]
 	for pid in order:
 		if int(powers.get(pid, 0)) > 0:
@@ -170,9 +171,16 @@ func cycle_power(step: int) -> void:
 	if equipped_list.is_empty():
 		return
 	equipped_index = posmod(equipped_index + step, equipped_list.size())
+	_denied = false
+	_notice = current_power_id()
+	_notice_left = 1.4
 
 
 func reset_life() -> void:
+	_notice_left = 0.0
+	_remote_grip = 0.0
+	_remote_sight = 0.0
+	_remote_cooldown = 0.0
 	interrupt_grip()
 	_clear_grip()
 	_sight_hits = 0
@@ -345,47 +353,77 @@ func filter_incoming_damage(amount: float, weapon_name: String) -> float:
 	return amount
 
 
+var _channel_action := ""
+var _denied := false
+var _notice := ""
+var _notice_left := 0.0
+
+
+func _pressed(event: InputEvent, action: String) -> bool:
+	if not event.is_action_pressed(action):
+		return false
+	if event is InputEventKey:
+		# Allow sprinting while casting, but distinguish Alt chords from plain keys.
+		return event.alt_pressed == ((int(Settings.bindings[action].code) & KEY_MASK_ALT) != 0)
+	return true
+
+
+func _released_key(event: InputEvent, action: String) -> bool:
+	# The player can lift Alt before lifting the number.
+	if event is InputEventKey and not event.pressed and Settings.bindings[action].type == "key":
+		return event.keycode == (int(Settings.bindings[action].code) & KEY_CODE_MASK)
+	return event.is_action_released(action)
+
+
 func handle_input(event: InputEvent) -> bool:
 	if player == null or not player.is_multiplayer_authority() or bool(player.get("is_dead")):
 		return false
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		cancel_aim()
 		return false
-	if charging_jump() and event.is_action_released(_jump_action):
+	if not _channel_action.is_empty() and _released_key(event, _channel_action):
+		_channel_action = ""
+		return true
+	if charging_jump() and _released_key(event, _jump_action):
 		_jump_release = true
 		return true
-	if is_aiming() and event.is_action_released(_aim_action):
+	if is_aiming() and _released_key(event, _aim_action):
 		_released = true
 		return true
-	if event.is_action_pressed("force_prev"):
+	if not (event is InputEventKey or event is InputEventMouseButton or event is InputEventAction) or not event.is_pressed():
+		return false
+	if _pressed(event, "force_prev"):
 		cycle_power(-1)
 		return true
-	elif event.is_action_pressed("force_next"):
+	if _pressed(event, "force_next"):
 		cycle_power(1)
 		return true
-	elif event.is_action_pressed("force_cast"):
-		if current_power_id() == "jump":
-			begin_jump("force_cast")
-		elif current_power_id() in TARGETED:
-			_begin_aim(current_power_id(), "force_cast")
-		elif current_power_id() == "lightning":
-			_channel_lightning()
-		else:
-			cast_power(current_power_id())
+	if _pressed(event, "force_cast"):
+		_activate(current_power_id(), "force_cast")
 		return true
-	elif event.is_action_pressed("force_jump_key"):
-		begin_jump("force_jump_key")
-		return true
-	elif event.is_action_pressed("force_speed_key"):
-		cast_power("speed")
-		return true
-	elif event.is_action_pressed("force_seeing_key"):
-		cast_power("seeing")
-		return true
-	elif event.is_action_pressed("force_pull_key"):
-		_begin_aim("pull", "force_pull_key")
-		return true
+	for pid in equipped_list:
+		var action := "force_%s_key" % pid
+		if _pressed(event, action):
+			_activate(pid, action)
+			return true
 	return false
+
+
+func _activate(pid: String, action: String) -> void:
+	if pid.is_empty():
+		return
+	_denied = _low_energy(pid)
+	_notice = pid
+	_notice_left = 1.4
+	if pid == "jump":
+		begin_jump(action)
+	elif pid in TARGETED:
+		_begin_aim(pid, action)
+	elif pid == "lightning":
+		_channel_action = action
+		_channel_lightning()
+	else:
+		cast_power(pid)
 
 
 func _notification(what: int) -> void:
@@ -398,6 +436,7 @@ func is_aiming() -> bool:
 
 
 func cancel_aim() -> void:
+	_channel_action = ""
 	_jump_action = ""
 	_jump_elapsed = 0.0
 	_jump_release = false
@@ -567,13 +606,17 @@ func _cost(pid: String) -> float:
 	return float(Profiles.POWERS[pid].cost)
 
 
+func _low_energy(pid: String) -> bool:
+	var energy := float(player.get("force_mana"))
+	return energy <= 0.0 or (pid != "protection" and energy < _cost(pid))
+
+
 func _can_cast(pid: String) -> bool:
 	if bool(player.get("is_dead")) or not equipped_list.has(pid) or stars(pid) <= 0:
 		return false
 	if blinded_timer > 0.0 and pid in ["grip", "throw", "lightning", "destruction", "deadly_sight", "blinding", "pull"]:
 		return false
-	var energy := float(player.get("force_mana"))
-	if energy <= 0.0 or (pid != "protection" and energy < _cost(pid)):
+	if _low_energy(pid):
 		return false
 	if _cast_cooldown > 0.0 and pid != "lightning" and pid != "jump":
 		return false
@@ -700,6 +743,13 @@ func _feedback(pid: String) -> void:
 
 
 func tick(delta: float) -> void:
+	_notice_left = maxf(_notice_left - delta, 0.0)
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_channel_action = ""
+	if not multiplayer.is_server():
+		_remote_grip = maxf(0, _remote_grip - delta)
+		_remote_sight = maxf(0, _remote_sight - delta)
+		_remote_cooldown = maxf(0, _remote_cooldown - delta)
 	if player == null:
 		return
 
@@ -757,7 +807,7 @@ func _tick_casts(delta: float) -> void:
 	_lightning_tick = maxf(0.0, _lightning_tick - delta)
 	_local_lightning = maxf(0.0, _local_lightning - delta)
 	if player.is_multiplayer_authority() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
-			and Input.is_action_pressed("force_cast") and current_power_id() == "lightning" and _local_lightning <= 0.0:
+			and not _channel_action.is_empty() and _local_lightning <= 0.0:
 		_channel_lightning()
 
 	if multiplayer.is_server():
@@ -832,6 +882,7 @@ func _start_grip(source: Node, level: int) -> void:
 func _clear_grip() -> void:
 	if is_instance_valid(_grip_source) and _grip_source._grip_victim == self:
 		_grip_source._grip_victim = null
+		_grip_source._publish()
 	_grip_source = null
 	gripped_timer = 0.0
 	_grip_attacker = 0
@@ -886,28 +937,40 @@ func _debris_for(target: Node3D) -> Array[RigidBody3D]:
 	return found
 
 
+# Display-only replicas. Cast eligibility always uses the existing simulation.
+var _remote_grip := 0.0
+var _remote_sight := 0.0
+var _remote_cooldown := 0.0
+
+
+func _grip_left() -> float:
+	return _grip_victim.gripped_timer if is_instance_valid(_grip_victim) else 0.0
+
+
+func _sight_left() -> float:
+	return (_sight_hits - 1) * SIGHT_INTERVAL + _ds_tick if deadly_sight_active else 0.0
+
+
 func get_hud_summary() -> Dictionary:
 	var active_tags: Array[String] = []
-	if not player.has_weapon(2):
-		active_tags.append("BRYAR LOST")
-	if not player.has_weapon(3):
-		active_tags.append("E-11 LOST")
-	if not player.has_weapon(4):
-		active_tags.append("CROSSBOW LOST")
-	if not player.has_weapon(5):
-		active_tags.append("RAIL DETONATOR LOST")
-	if speed_timer > 0.0:
-		active_tags.append("SPEED %.0fs" % ceilf(speed_timer))
-	if seeing_timer > 0.0:
-		active_tags.append("SEEING %.0fs" % ceilf(seeing_timer))
-	if persuasion_timer > 0.0:
-		active_tags.append("INVIS %.0fs" % ceilf(persuasion_timer))
-	if absorb_timer > 0.0:
-		active_tags.append("ABSORB %.0fs" % ceilf(absorb_timer))
-	if protection_timer > 0.0:
-		active_tags.append("PROTECT %.0fs" % ceilf(protection_timer))
-	if deadly_sight_active:
-		active_tags.append("DEADLY SIGHT")
+	var host := multiplayer.is_server()
+	var times := {"speed": speed_timer, "seeing": seeing_timer, "absorb": absorb_timer,
+		"persuasion": persuasion_timer, "protection": protection_timer,
+		"deadly_sight": _sight_left() if host else _remote_sight,
+		"grip": _grip_left() if host else _remote_grip}
+	var slots := []
+	for power in equipped_list:
+		var cd := _cast_cooldown if host else _remote_cooldown
+		if power == "jump":
+			cd = _jump_delay
+		elif power == "lightning":
+			cd = maxf(_lightning_tick, _local_lightning)
+		var price := ceili(_cost(power))
+		if power == "protection":
+			price = mini(price, ceili(player.force_mana))
+		slots.append({"id": power, "stars": stars(power), "cost": price,
+			"low": _low_energy(power),
+			"left": times.get(power, 0.0), "cd": cd})
 	var pid := current_power_id()
 	var label := ""
 	var cost := 0
@@ -920,6 +983,7 @@ func get_hud_summary() -> Dictionary:
 		st = stars(pid)
 	return {
 		"power_id": pid,
+		"slots": slots, "denied": _denied, "notice": _notice, "notice_left": _notice_left,
 		"aim": _aim_hud(),
 		"jump_charge": _jump_elapsed / CHARGE_TIME if charging_jump() else -1.0,
 		"power_label": label,
@@ -957,7 +1021,8 @@ func _request_state() -> void:
 func _snapshot() -> PackedFloat32Array:
 	return PackedFloat32Array([player.get("force_mana"), speed_timer, seeing_timer,
 		persuasion_timer, absorb_timer, protection_timer, protection_shields,
-		blinded_timer, gripped_timer, float(deadly_sight_active), _heal_flash])
+		blinded_timer, gripped_timer, float(deadly_sight_active), _heal_flash,
+		_cast_cooldown, _grip_left(), _sight_left()])
 
 
 func _publish() -> void:
@@ -983,6 +1048,10 @@ func _receive(state: PackedFloat32Array, life: int, ack: int) -> void:
 	gripped_timer = state[8]
 	deadly_sight_active = state[9] > 0.0
 	_heal_flash = state[10]
+	if state.size() >= 14:
+		_remote_cooldown = state[11]
+		_remote_grip = state[12]
+		_remote_sight = state[13]
 
 
 @rpc("authority", "call_remote", "reliable")
