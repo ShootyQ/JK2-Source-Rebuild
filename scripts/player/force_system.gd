@@ -463,7 +463,7 @@ func _available(pid: String, body: Node3D) -> bool:
 	if float(victim.get("persuasion_timer")) > 0.0 and seeing_timer <= 0.0:
 		return false
 	if pid == "pull":
-		return body.get("current_weapon") in [2, 3, 4] and float(victim.get("absorb_timer")) <= 0.0
+		return body.get("current_weapon") in [2, 3, 4, 5] and float(victim.get("absorb_timer")) <= 0.0
 	return true
 
 
@@ -894,6 +894,8 @@ func get_hud_summary() -> Dictionary:
 		active_tags.append("E-11 LOST")
 	if not player.has_weapon(4):
 		active_tags.append("CROSSBOW LOST")
+	if not player.has_weapon(5):
+		active_tags.append("RAIL DETONATOR LOST")
 	if speed_timer > 0.0:
 		active_tags.append("SPEED %.0fs" % ceilf(speed_timer))
 	if seeing_timer > 0.0:

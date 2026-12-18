@@ -105,7 +105,8 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Crossbow (slot 4), charged spread and secondary fire binding with heavy saber swing
 - [x] Continuous charge audio and ricochets on CSG arena walls
 - [ ] Imperial Repeater
-- [ ] Rail Detonator & Concussion Rifle
+- [x] Rail Detonator (slot 5), impact and sticky charges, rack and thermal belt pickups
+- [ ] Concussion Rifle
 - [ ] Drop-in Meshy `.GLB` weapon & character models (`assets/`)
 
 ### Phase 5 — Full Force Roster & Classic MP Modes
@@ -119,6 +120,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Rail Detonator (Codex)
+* [Controls, tuning and network limits](updates/2026-12-17_codex_rail.md)
+* Update both peers. Use 5, left click for impact and middle mouse for sticky fire.
+* Existing Oasis racks now support launchers. Thermal belts refill G.
 
 ### 2026-12-17 — 3D loot and medical pickups (Codex)
 * [Model mapping, Bacta controls and playtest](updates/2026-12-17_codex_medical_packs.md)

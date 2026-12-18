@@ -235,12 +235,16 @@ func _detonate() -> void:
 				var shake := clampf(1.0 - (dist / 24.0), 0.0, 1.0)
 				node.call("add_camera_shake", shake * shake * 0.55)
 
+	_blast_effects(root, pos, "explosion.wav")
+
+
+func _blast_effects(root: Node, pos: Vector3, sound: String) -> void:
 	# Check if detonating inside or right on the oasis water -> towering water geyser!
 	var water_y := _find_water_surface_y(pos)
 	if water_y > -9000.0:
 		_spawn_water_geyser(root, Vector3(pos.x, water_y, pos.z))
 		_play_3d_sfx("water_splash.wav", Vector3(pos.x, water_y, pos.z), 3.0, randf_range(0.68, 0.80), 65.0)
-		_play_3d_sfx("explosion.wav", pos, 1.5, randf_range(0.76, 0.86), 70.0)
+		_play_3d_sfx(sound, pos, 1.5, randf_range(0.76, 0.86), 70.0)
 		queue_free()
 		return
 
@@ -469,7 +473,7 @@ func _detonate() -> void:
 	root.get_tree().create_timer(2.8).timeout.connect(embers.queue_free)
 
 	# 7. Loud 3D explosion audio (OG explosion WAV or punchy synth fallback!)
-	_play_3d_sfx("explosion.wav", pos, 3.0, randf_range(0.94, 1.06), 75.0)
+	_play_3d_sfx(sound, pos, 3.0, randf_range(0.94, 1.06), 75.0)
 
 	queue_free()
 

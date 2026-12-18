@@ -21,6 +21,7 @@ const FORCE := {
 	"lightning": ["forcelightnin01.wav", "forcelitning02.wav"],
 }
 const SUPPLY := {
+	"thermal": "thermclick01.wav", "detonator": "crpickup01.wav",
 	"bacta": "bactapu1.wav", "health": "helthpu1.wav", "shield": "forcefieldon01.wav",
 	"energy": "nrgpu1.wav", "crossbow": "powerpu1.wav", "power": "powerpu1.wav", "rail": "crpickup01.wav",
 	"bryar": "pistout1.wav", "rifle": "trprout.wav",
@@ -31,7 +32,8 @@ const PAIN := {
 	"magic": ["kyljpa.wav","kylgtsb.wav","kylgtsc.wav","kylgtlc.wav"],
 	"fire": ["kyljpd.wav","kylgtsa.wav","kylgtsb.wav","kylgtla.wav"],
 }
-const OTHER := ["bactause01.wav","bcfire01.wav","bcfire02.wav","kshieldhit01.wav","kbodyhit01.wav","i00ic19z.wav","i00ic21z.wav","kylgnb.wav",
+const OTHER := ["railchargefire01.wav","railchargearm01.wav","railchargeattach.wav","railchargeempty01.wav","expl_07.wav",
+	"bactause01.wav","bcfire01.wav","bcfire02.wav","kshieldhit01.wav","kbodyhit01.wav","i00ic19z.wav","i00ic21z.wav","kylgnb.wav",
 	"activate01.wav","forcedestruct02.wav","fsout1.wav",
 	"i00ky106.wav","lvrclik1.wav","lvrclik2.wav","activate02.wav"]
 
@@ -56,6 +58,7 @@ func _ready() -> void:
 	_previous = pawn.global_position
 	if local:
 		Audio.load_wav("bcchargeup.wav", true)
+		Audio.load_wav("railchargefly01.wav", true)
 		for group in FORCE.values() + PAIN.values() + [SUPPLY.values(), OTHER]:
 			for sound in group:
 				Audio.load_wav(sound)

@@ -2,6 +2,7 @@ extends RefCounted
 
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const SCENES := {
+	"thermal": "res://detantator_belt.glb",
 	"health": "res://Meshy_AI_Field_Medic_Case_20261218_texture.glb",
 	"bacta": "res://BactaTank.glb",
 	"sparkle": "res://UnicornPack.glb",
@@ -39,5 +40,7 @@ static func build(id: String) -> Node3D:
 	var scale_factor := (0.65 if id == "bacta" else 0.55) / size.y
 	if id == "health":
 		scale_factor = 0.45 / size.x
+	if id == "thermal":
+		scale_factor = 0.62 / size.x
 	model.scale = Vector3.ONE * scale_factor
 	return model

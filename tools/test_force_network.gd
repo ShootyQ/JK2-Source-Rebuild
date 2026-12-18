@@ -262,7 +262,7 @@ func run() -> void:
 	world.bodies[0].launch_at(Vector3(8,3,-12),1)
 	await settle()
 	await settle()
-	check(local.rail_charges == 3 and guest.rail_charges == 3, "Single rail pack")
+	check(local.rail_charges == 6 and guest.rail_charges == 6, "Single rail pack")
 	check(mirror.bodies[0].position.z < -4.1, "Replicated launch")
 	world.bodies[0].sleeping = true
 	for i in 65:
@@ -277,7 +277,7 @@ func run() -> void:
 	bag.force_pull(host)
 	await settle()
 	check(host.ammo == original_energy and guest.ammo == 187 and local.ammo == 187, "Only first peer gets pack")
-	check(local.has_weapon(2) and local.power_cells == 60 and local.rail_charges == 5 and local.grenades == guest.grenades, "Loot synchronized")
+	check(local.has_weapon(2) and local.power_cells == 60 and local.rail_charges == 8 and local.grenades == guest.grenades, "Loot synchronized")
 	check(not mirror.items[3].visible and mirror.items[3].loot.is_empty(), "Claim replicated")
 	local._sync_weapon.rpc(4)
 	local._bow.begin()
@@ -295,6 +295,28 @@ func run() -> void:
 	local._request_bacta.rpc_id(1, local._force._life)
 	await settle()
 	check(local.bacta == 0 and guest.bacta == 0 and guest.health == 85 and local.health == 85, "Single host-confirmed Bacta use")
+	host.position = Vector3(0, 0, -4)
+	host._rpc_sync_vitals.rpc(100, 100, false)
+	local._sync_weapon.rpc(5)
+	await settle()
+	var origin: Vector3 = guest.global_position + Vector3.UP
+	var aim: Vector3 = host.global_position + Vector3.UP
+	local._rail._request.rpc_id(1, origin, aim, true, local._force._life)
+	local._rail._request.rpc_id(1, origin, aim, true, local._force._life)
+	for frame in 20:
+		await physics_frame
+	check(local.rail_charges == 7 and guest.rail_charges == 7, "One confirmed charge")
+	var shot = guest._rail.shots.get(1)
+	check(shot != null and shot.target == host and local._rail.shots.has(1), "Sticky replicated")
+	if shot:
+		host.position.x += 2.0
+		shot.remaining = 0.01
+		await settle()
+		check(guest._rail.shots.is_empty() and local._rail.shots.is_empty(), "Charge removed on both peers")
+		check(host.health + host.shields == 100 and observer.shields == host.shields, "One moving target hit")
+	guest.disarm_to(host)
+	await settle()
+	check(not local.has_weapon(5) and local.current_weapon == 1, "Rail disarm")
 	arena.free()
 	replica.free()
 	client.close()

@@ -20,7 +20,13 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	model_pivot.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	root.add_child(model_pivot)
 
-	if bow:
+	if weapon_id == "detonator":
+		var launcher := preload("res://railgun-2K.glb").instantiate() as Node3D
+		launcher.position.x = -0.30 # Grip is near the +X end of this centered export.
+		_disable_shadows_recursive(launcher)
+		model_pivot.add_child(launcher)
+		muzzle_pos = Vector3(0, 0.034, -0.654)
+	elif bow:
 		var body := MeshInstance3D.new()
 		body.mesh = preload("res://Meshy_AI_Orbital_Crossbow_20261217_texture.obj")
 		var finish := ShaderMaterial.new()

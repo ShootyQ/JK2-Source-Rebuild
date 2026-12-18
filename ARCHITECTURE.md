@@ -76,3 +76,9 @@ tools/extract_jk_sounds.py keeps runtime aliases under assets/audio/jk and store
 JKAudioLoader indexes the local 8B catalog once, tries exact samples before flat aliases and synthesized fallbacks, and caches by sound name and loop mode. scripts/audio/movement_audio.gd maps ground ray face indices to converted mesh material names. Jolt face indices are enabled for that lookup. Saber contacts reuse server hit confirmation and do not affect damage.
 
 scripts/audio/arena_audio.gd runs under each player. Confirmed casts and vitals drive feedback. Local channels play in 2D, while remote channels follow the pawn in 3D and respect Persuasion. Remote steps use replicated motion. The local listener controls SFX bus slots 0 (reverb from map cover) and 1 (underwater low-pass), resetting both on exit. Music stays on its own bus.
+
+### Rail Detonator
+
+Each pawn owns a server-authoritative RailLauncher child. The owner submits aim, muzzle, mode and life ID. The host validates the request, spends one charge, and broadcasts launch, attachment and removal by shot ID. RailCharge sweeps each physics step on the host. Clients animate flight and follow the attachment in target-local space. Only the host applies damage and routes knockback through the existing Force impulse RPC. The thermal blast renderer is shared independently of thermal damage.
+
+Oasis uses `detonator` for the launcher, `rail` for three charges and `thermal` for the three-grenade belt. The single projectile GLB is separate from the triple ammo pack.

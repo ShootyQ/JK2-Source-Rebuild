@@ -262,7 +262,7 @@ func _on_draw_hud() -> void:
 
 	# Top-right subtle controls hint (properly right-aligned inside viewport)
 	var cam_tag := "3RD" if is_third_person else "1ST"
-	var hint := "1-4: WEAPONS  |  RMB: ADS  |  HOLD G: DETONATOR (%d)  |  TAB: SCORES  |  F1/V: %s" % [grenades, cam_tag]
+	var hint := "1-5: WEAPONS  |  RMB: ADS  |  HOLD G: DETONATOR (%d)  |  TAB: SCORES  |  F1/V: %s" % [grenades, cam_tag]
 	var hint_w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_layer.draw_string(font, Vector2(vp.x - 22.0 - hint_w, 26.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.86, 0.96, 0.75))
 

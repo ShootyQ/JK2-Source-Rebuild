@@ -18,6 +18,7 @@ ALIASES = {
     "bryar": "bryar bryarpistol",
     "crossbow": "crossbow bowcaster",
     "repeater": "repeater repeaterrifle rpt repeatergun",
+    "thermal": "thermaldet thermaldets thermaldetonator thermaldetonators",
     "detonator": "rail railgun raildet raildetonator",
 }
 KINDS = {alias: kind for kind, names in ALIASES.items() for alias in names.split()}

@@ -9,6 +9,8 @@ const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
 const BlasterVisual := preload("res://scripts/weapons/blaster_visual.gd")
 const Crossbow := preload("res://scripts/weapons/crossbow.gd")
 var _bow: Crossbow
+const Rail := preload("res://scripts/weapons/rail_launcher.gd")
+var _rail: Rail
 const BlasterBolt := preload("res://scripts/weapons/blaster_bolt.gd")
 const ThermalDetonator := preload("res://scripts/weapons/thermal_detonator.gd")
 const SHARED_ANIM_SOURCE_PATH := "res://assets/models/characters/carlson_model.glb"
@@ -19,6 +21,7 @@ const WEAPON_SPEED_MULT := {
 	1: 1.00, # Lightsaber — full agile Jedi speed
 	2: 0.94, # Bryar Pistol — light sidearm
 	4: 0.85,
+	5: 0.85,
 	3: 0.85, # Stormtrooper E-11 Rifle — heavier carbine
 }
 
@@ -68,7 +71,7 @@ var force_mana: float = 100.0
 var ammo: int = 150  # Energy cells shared by the Bryar and E-11
 const START_POWER := 24
 var power_cells := START_POWER
-var rail_charges := 0
+var rail_charges := 3
 var _pickup_label := ""
 var _pickup_time := 0.0
 var grenades: int = 5
@@ -80,7 +83,7 @@ var _hip_bloom: float = 0.0
 var _damage_flash: float = 0.0
 var _hitmarker_timer: float = 0.0
 var _hitmarker_kill: bool = false
-# Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle, 4 = Crossbow
+# Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle, 4 = Crossbow, 5 = Rail Detonator
 var current_weapon: int = 1
 var missing_weapons := 0
 # Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
@@ -206,6 +209,9 @@ func _ready() -> void:
 	_bow = Crossbow.new()
 	_bow.name = "Crossbow"
 	add_child(_bow)
+	_rail = Rail.new()
+	_rail.name = "RailLauncher"
+	add_child(_rail)
 	_setup_first_person_saber()
 	_setup_first_person_blasters()
 	_setup_character_model()
@@ -277,6 +283,15 @@ func _setup_first_person_blasters() -> void:
 	_fp_blasters[4] = bow
 	_fp_blaster_base[4] = bow_root.transform
 	_fp_blaster_ads[4] = Transform3D(Basis.IDENTITY, Vector3(0, -0.112, -0.38))
+
+	var rail := BlasterVisual.build_blaster("detonator")
+	var launcher: Node3D = rail.root
+	launcher.position = Vector3(0.21, -0.20, -0.32)
+	launcher.visible = false
+	head.add_child(launcher)
+	_fp_blasters[5] = rail
+	_fp_blaster_base[5] = launcher.transform
+	_fp_blaster_ads[5] = Transform3D(Basis.IDENTITY, Vector3(0, -0.135, -0.29))
 
 	# Hot-button Thermal Detonator (Hold G to prime & charge throw, RMB while charging for Impact mode!)
 	_fp_detonator = Node3D.new()
@@ -499,8 +514,8 @@ func _attach_third_person_saber() -> void:
 	_tp_light = parts["light"]
 
 	# Attach all ranged weapons to RightHand for multiplayer & 3rd-person
-	for slot in [2, 3, 4]:
-		var wid: String = {2:"bryar", 3:"rifle", 4:"crossbow"}[slot]
+	for slot in [2, 3, 4, 5]:
+		var wid: String = {2:"bryar", 3:"rifle", 4:"crossbow", 5:"detonator"}[slot]
 		var b_parts := BlasterVisual.build_blaster(wid)
 		var b_root: Node3D = b_parts["root"]
 		b_root.position = Vector3(0.0, 0.11, -0.04)
@@ -806,6 +821,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select_weapon(3)
 			elif event.is_action_pressed("weapon_crossbow"):
 				_select_weapon(4)
+			elif event.is_action_pressed("weapon_rail"):
+				_select_weapon(5)
 		if event.is_action_pressed("use_bacta"):
 			_request_bacta.rpc_id(1, _force._life)
 		if event.is_action_pressed("throw_detonator"):
@@ -822,8 +839,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var base_slot := _pending_weapon if _swap_state != 0 else current_weapon
 		if not _grenade_charging and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
-			for offset in range(1, 5):
-				var slot := 1 + posmod(base_slot - 1 + offset * step, 4)
+			for offset in range(1, 6):
+				var slot := 1 + posmod(base_slot - 1 + offset * step, 5)
 				if has_weapon(slot):
 					_select_weapon(slot)
 					break
@@ -836,7 +853,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_bow.cancel()
 	var secondary := event.is_action_pressed("secondary_attack")
 	if can_attack and (secondary or event.is_action_pressed("primary_attack")):
-		if current_weapon == 4:
+		if current_weapon == 5:
+			_rail.fire(secondary)
+		elif current_weapon == 4:
 			if secondary:
 				_bow.release(true)
 			else:
@@ -1126,7 +1145,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 				else:
 					if _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 						(_fp_blasters[current_weapon]["root"] as Node3D).transform = _apply_swap_offset(_fp_blaster_base[current_weapon], 1.0)
-					var draw: String = {2:"pistout1.wav", 3:"trprout.wav", 4:"weapon_swap.wav"}[current_weapon]
+					var draw: String = {2:"pistout1.wav", 3:"trprout.wav", 4:"weapon_swap.wav", 5:"weapon_swap.wav"}[current_weapon]
 					_play_sfx(draw if JKAudio.load_wav(draw) else "weapon_swap.wav", -4.5)
 				_swap_state = 2
 		elif _swap_state == 2:
@@ -1349,8 +1368,13 @@ func collect_supply(kind: String, energy: int) -> void:
 					_sync_inventory.rpc(missing_weapons & ~(1 << slot), current_weapon)
 			amount = mini(energy, 300 - ammo)
 			label = {"energy":"ENERGY CELLS", "bryar":"BRYAR", "rifle":"E-11"}[kind]
-		"rail":
-			label = "RAIL CHARGES"
+		"thermal":
+			label = "THERMAL DETONATORS"
+			amount = mini(3, MAX_GRENADES - grenades)
+		"rail", "detonator":
+			if kind == "detonator" and not has_weapon(5):
+				_sync_inventory.rpc(missing_weapons & ~(1 << 5), current_weapon)
+			label = "RAIL CHARGES" if kind == "rail" else "RAIL DETONATOR"
 			amount = mini(3, 30 - rail_charges)
 		"power", "crossbow":
 			if kind == "crossbow" and not has_weapon(4):
@@ -1372,7 +1396,8 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 		"bacta": bacta = mini(MAX_BACTA, bacta + amount)
 		"energy", "bryar", "rifle": ammo = mini(300, ammo + amount)
 		"power", "crossbow": power_cells = mini(300, power_cells + amount)
-		"rail": rail_charges = mini(30, rail_charges + amount)
+		"thermal": grenades = mini(MAX_GRENADES, grenades + amount)
+		"rail", "detonator": rail_charges = mini(30, rail_charges + amount)
 	_pickup_label = label + (" +%d" % amount if amount > 0 else "")
 	_pickup_time = 2.0
 	if is_multiplayer_authority() and ArenaAudio.SUPPLY.has(kind):
@@ -1381,7 +1406,7 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 
 # Only the host snapshots inventory. Sabers are personal and cannot be lost.
 func pack_contents() -> Dictionary:
-	return {"skin": pack_id, "guns": ((1 << 2) | (1 << 3) | (1 << 4)) & ~missing_weapons,
+	return {"skin": pack_id, "guns": ((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5)) & ~missing_weapons,
 		"energy": ammo, "power": power_cells, "rail": rail_charges, "thermal": grenades}
 
 
@@ -1416,7 +1441,7 @@ func _receive_pack(loot: Dictionary) -> void:
 
 
 func has_weapon(slot: int) -> bool:
-	return slot >= 1 and slot <= 4 and (missing_weapons & (1 << slot)) == 0
+	return slot >= 1 and slot <= 5 and (missing_weapons & (1 << slot)) == 0
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1433,7 +1458,7 @@ func _sync_inventory(missing: int, equipped: int) -> void:
 
 
 func disarm_to(caster: CharacterBody3D) -> void:
-	if not multiplayer.is_server() or current_weapon not in [2, 3, 4]:
+	if not multiplayer.is_server() or current_weapon not in [2, 3, 4, 5]:
 		return
 	var bit := 1 << current_weapon
 	_sync_inventory.rpc(missing_weapons | bit, 1)
@@ -1814,7 +1839,7 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	missing_weapons = 0
 	ammo = 150
 	power_cells = START_POWER
-	rail_charges = 0
+	rail_charges = 3
 	_pickup_time = 0
 	bacta = 0
 	grenades = 5
@@ -1852,7 +1877,7 @@ func _apply_camera_mode() -> void:
 		saber_pivot.visible = (current_weapon == 1) and not show_body and not is_dead
 	if _tp_saber_root != null:
 		_tp_saber_root.visible = (current_weapon == 1) and show_body
-	for slot in [2, 3, 4]:
+	for slot in [2, 3, 4, 5]:
 		if _fp_blasters.has(slot):
 			(_fp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and not show_body and not is_dead
 		if _tp_blasters.has(slot):
@@ -1945,7 +1970,7 @@ func _sync_anim(anim_name: String, speed: float) -> void:
 
 func _update_hud(speed_boost: bool) -> void:
 	if jk_hud and jk_hud.has_method("update_stats"):
-		var weapon_label: String = ["", "LIGHTSABER", "BRYAR PISTOL", "E-11 RIFLE", "CROSSBOW"][current_weapon]
+		var weapon_label: String = ["", "LIGHTSABER", "BRYAR PISTOL", "E-11 RIFLE", "CROSSBOW", "RAIL DETONATOR"][current_weapon]
 		if current_weapon == 4 and _bow.started >= 0:
 			weapon_label += " x%d" % _bow.count()
 		var scope_alpha := clampf((_ads_blend - 0.65) / 0.35, 0.0, 1.0) if (current_weapon == 3 and not is_third_person) else 0.0
@@ -1961,7 +1986,7 @@ func _update_hud(speed_boost: bool) -> void:
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
-			"", is_in_water, is_submerged, power_cells if current_weapon == 4 else ammo, weapon_label, grenades, is_ads, scope_alpha,
+			"", is_in_water, is_submerged, rail_charges if current_weapon == 5 else (power_cells if current_weapon == 4 else ammo), weapon_label, grenades, is_ads, scope_alpha,
 			_grenade_charging, _grenade_charge, _grenade_impact_mode,
 			xhair_spread, _damage_flash, _hitmarker_timer > 0.0, _hitmarker_kill,
 			is_dead, _respawn_timer, _killed_by_text, f_info
