@@ -49,7 +49,7 @@ tools/
 
 ## 3. Planned Modularity (to prevent merge conflicts)
 
-* **Weapons:** Each weapon inherits from `WeaponBase` (`scripts/weapons/weapon_base.gd`) and lives in its own `.tscn` + `.gd`.
+* **Weapons** — The player owns slot selection, visuals and inventory. The server-owned Crossbow child in scripts/weapons/crossbow.gd checks the requesting owner, charge time, cooldown and available power cells. It broadcasts one confirmed volley. The host and shooter each apply its cost once. Wall bounces use blaster_bolt.gd and are separate from Force deflection.
 * **Force Powers:** Each power is a `Resource` (`ForcePower`) with `activate(player)` so adding a new Force power never requires editing another power's code.
 * **Maps:** Every map is a self-contained `.tscn` in `scenes/maps/` with a `SpawnPoints` node containing `Marker3D` children. `main.gd` automatically spawns players at those markers.
 

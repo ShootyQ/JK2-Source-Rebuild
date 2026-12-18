@@ -17,6 +17,7 @@ var shooter_rid: RID
 var attacker_peer_id: int = 0
 var weapon_name: String = "Blaster"
 var _life: float = 2.6
+var wall_bounces := 0
 var _deflected := false
 
 
@@ -129,6 +130,14 @@ func _physics_process(delta: float) -> void:
 				collider.call("take_damage", damage, attacker_peer_id, weapon_name)
 				hit_player = true
 
+			if not hit_player and wall_bounces > 0 and collider is StaticBody3D and hit_normal.is_normalized():
+				wall_bounces -= 1
+				velocity = velocity.bounce(hit_normal)
+				global_position = hit_pos + hit_normal * 0.025
+				var reflected := velocity.normalized()
+				look_at(global_position + reflected, Vector3.UP if absf(reflected.y) < 0.98 else Vector3.RIGHT)
+				_impact_sound("ricochet03.wav", hit_pos, -5.0)
+				return
 			_spawn_solid_impact(hit_pos, hit_normal, not hit_player)
 			queue_free()
 			return

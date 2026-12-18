@@ -25,7 +25,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	for row in original.get("items", []):
 		var pos := Vector3(row[1][0], row[1][1], row[1][2])
 		reserved.append(pos)
-		if row[0] not in ["power","energy","rail","rifle","bryar"]:
+		if row[0] not in ["power","energy","rail","rifle","bryar","crossbow"]:
 			continue # Keep original repeater and rail detonator positions clear.
 		if row[2] != null:
 			pos.y = row[2] + 0.31
@@ -104,7 +104,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		if sites.size() >= 160:
 			break
 	# Alternate supplies and debris so even small layouts get a mix.
-	for kind in ["rock","health","cargo","energy","scrap","shield","rock","switch","rifle","cargo","power","scrap","rail","rock","bryar","energy","cargo","shield","rock","health","scrap","energy","rock","power","cargo","energy","rock","scrap"]:
+	for kind in ["rock","health","cargo","energy","scrap","shield","rock","switch","rifle","cargo","power","crossbow","scrap","rail","rock","bryar","energy","cargo","shield","rock","health","scrap","energy","rock","power","cargo","energy","rock","scrap"]:
 		if imported.has(kind):
 			continue
 		if sites.is_empty():

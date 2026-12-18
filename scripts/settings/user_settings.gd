@@ -15,11 +15,13 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "run", "label": "Run (hold)", "group": "Movement", "type": "key", "code": KEY_SHIFT},
 	# Combat & Weapons
 	{"id": "primary_attack", "label": "Primary Attack / Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_LEFT},
+	{"id": "secondary_attack", "label": "Secondary Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_MIDDLE},
 	{"id": "aim_ads", "label": "Aim Down Sights (ADS)", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_RIGHT},
 	{"id": "throw_detonator", "label": "Thermal Detonator (Hold)", "group": "Combat", "type": "key", "code": KEY_G},
 	{"id": "weapon_saber", "label": "Slot 1 — Lightsaber", "group": "Combat", "type": "key", "code": KEY_1},
 	{"id": "weapon_pistol", "label": "Slot 2 — Bryar Pistol", "group": "Combat", "type": "key", "code": KEY_2},
 	{"id": "weapon_rifle", "label": "Slot 3 — E-11 Rifle", "group": "Combat", "type": "key", "code": KEY_3},
+	{"id": "weapon_crossbow", "label": "Slot 4 — Crossbow", "group": "Combat", "type": "key", "code": KEY_4},
 	{"id": "toggle_saber", "label": "Ignite / Retract Saber", "group": "Combat", "type": "key", "code": KEY_Q},
 	{"id": "toggle_camera", "label": "Toggle 1st / 3rd Person", "group": "Combat", "type": "key", "code": KEY_V},
 	{"id": "scoreboard", "label": "Scoreboard (Hold)", "group": "Combat", "type": "key", "code": KEY_TAB},

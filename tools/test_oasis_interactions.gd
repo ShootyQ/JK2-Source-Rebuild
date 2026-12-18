@@ -46,11 +46,11 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	var entries := Layout.generate(map)
-	check(entries.size() == 34, "Layout size %d" % entries.size())
+	check(entries.size() == 35, "Layout size %d" % entries.size())
 	var arena := Arena.new()
 	map.add_child(arena)
 	arena.build(entries)
-	check(arena.bodies.size() == 14 and arena.items.size() == 20, "Mixed props and pickups")
+	check(arena.bodies.size() == 14 and arena.items.size() == 21, "Mixed props and pickups")
 	arena.queue_free()
 	await physics_frame
 	var imported := Layout.generate(map, {
@@ -60,7 +60,7 @@ func run() -> void:
 	arena = Arena.new()
 	map.add_child(arena)
 	arena.build(imported)
-	check(arena.items.size() == 20, "Replace generated items and reserve missing guns")
+	check(arena.items.size() == 21, "Replace generated items and reserve missing guns")
 	var pack := arena.items[0]
 	check(pack.kind == "rail" and pack.position.is_equal_approx(Vector3(4,1.11,2)), "Shelf clearance")
 	var anchor := pack.position
@@ -113,7 +113,7 @@ func run() -> void:
 	bag.force_pull(pawn)
 	bag.force_pull(pawn)
 	check(pawn.has_weapon(2) and not pawn.has_weapon(3) and pawn.ammo == 191 and not bag.active, "One claim with only owned guns")
-	check(pawn.grenades == 7 and pawn.rail_charges == 3 and pawn.power_cells == 24, "Snapshot survives respawn")
+	check(pawn.grenades == 7 and pawn.rail_charges == 3 and pawn.power_cells == 48, "Snapshot survives respawn")
 	arena.drop_pack(pawn)
 	pawn.ammo = 299
 	pawn.position = bag.global_position - Vector3.UP * 0.45

@@ -5,6 +5,7 @@ const RIFLE_PATH := "res://assets/models/weapons/stormtrooper.glb"
 
 
 static func build_blaster(weapon_id: String) -> Dictionary:
+	var bow := weapon_id == "crossbow"
 	var is_rifle := (weapon_id == "rifle")
 	var model_path := RIFLE_PATH if is_rifle else BRYAR_PATH
 	var muzzle_pos := Vector3(0.0, 0.032, -0.28) if is_rifle else Vector3(0.0, 0.036, -0.21)
@@ -19,7 +20,17 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	model_pivot.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	root.add_child(model_pivot)
 
-	if ResourceLoader.exists(model_path):
+	if bow:
+		var body := MeshInstance3D.new()
+		body.mesh = preload("res://Meshy_AI_Orbital_Crossbow_20261217_texture.obj")
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://shaders/crossbow.gdshader")
+		body.material_override = finish
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.position.x = -0.09 # Center the grip on the hand.
+		model_pivot.add_child(body)
+		muzzle_pos = Vector3(0, 0.038, -0.505)
+	elif ResourceLoader.exists(model_path):
 		var packed := load(model_path) as PackedScene
 		if packed != null:
 			var inst := packed.instantiate()
@@ -57,6 +68,9 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	light.name = "MuzzleLight"
 	light.position = muzzle_pos + Vector3(0.0, 0.0, -0.05)
 	light.light_color = Color(1.0, 0.25, 0.12, 1.0)
+	if bow:
+		fmat.albedo_color = Color(0.16, 1.0, 0.42, 0.9)
+		light.light_color = Color(0.16, 1.0, 0.42)
 	light.light_energy = 2.6
 	light.omni_range = 5.5
 	light.shadow_enabled = false

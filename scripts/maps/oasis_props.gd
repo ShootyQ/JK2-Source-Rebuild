@@ -71,7 +71,7 @@ static func debris(body: RigidBody3D, kind: String, index: int) -> void:
 
 static func pickup(root: Node3D, kind: String) -> void:
 	match kind:
-		"bryar", "rifle":
+		"bryar", "rifle", "crossbow":
 			var weapon: Node3D = Weapons.build_blaster(kind).root
 			weapon.rotation.y = PI / 2
 			weapon.scale = Vector3.ONE * 1.3

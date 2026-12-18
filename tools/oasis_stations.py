@@ -14,6 +14,7 @@ ALIASES = {
     "rail": "railcharge railcharges railammo railgunammo raildetammo rails",
     "rifle": "strifle stormrifle stormtrooperrifle rifle",
     "bryar": "bryar bryarpistol",
+    "crossbow": "crossbow bowcaster",
     "repeater": "repeater repeaterrifle rpt repeatergun",
     "detonator": "rail railgun raildet raildetonator",
 }

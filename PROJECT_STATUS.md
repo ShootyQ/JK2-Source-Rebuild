@@ -101,7 +101,8 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Weapon base class (`WeaponBase`) + switching/ammo/respawn pickups
 - [ ] Bryar Pistol & Stormtrooper E-11 Rifle (blaster bolts + dynamic light)
 - [ ] Thermal Detonator & Sequencer Charge (tripmines)
-- [ ] Wookiee Bowcaster & Imperial Repeater
+- [x] Crossbow (slot 4), charged spread and secondary fire binding with heavy saber swing
+- [ ] Imperial Repeater
 - [ ] Rail Detonator & Concussion Rifle
 - [ ] Drop-in Meshy `.GLB` weapon & character models (`assets/`)
 
@@ -116,6 +117,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Crossbow and secondary fire (Codex)
+* [Controls and test notes](updates/2026-12-17_codex_crossbow.md)
+* Update both peers. Slot 4 spends power cells and supports Force Pull, pickups and death packs.
+* Check sights and swing timing in game. The OBJ uses a procedural material.
 
 ### 2026-12-17 — Loot backpacks (Codex)
 * [Setup and playtest](updates/2026-12-17_codex_backpacks.md)
