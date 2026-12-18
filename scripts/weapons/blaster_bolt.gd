@@ -119,6 +119,7 @@ func _physics_process(delta: float) -> void:
 			if collider != null and collider.has_method("take_damage"):
 				var force := (collider as Node).get_node_or_null("ForceSystem")
 				if force != null and force.deflects_blaster():
+					force.deflection_visual(hit_pos)
 					_impact_sound("ricochet03.wav" if weapon_name == "E-11 Rifle" else "ricochet01.wav", hit_pos, -6.0)
 					_deflected = true
 					_life = 0.09

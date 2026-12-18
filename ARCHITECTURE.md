@@ -97,6 +97,10 @@ BlastMark.terrain clips indexed triangles around the impact. The scorch shader f
 
 `user_settings.gd` stores Alt shortcuts in the existing key code field using KEY_MASK_ALT. Light and Dark shortcuts can overlap because characters cannot learn both. The player routes Force input before weapon selection. Direct powers and F share activation, and held powers recognize the base key release even if Alt was released first.
 
+### Light Force visuals
+
+Each player owns a `light_fx.gd` node. Particle batches share geometry while uniforms, cloak materials and shield hit history stay local to each player. Force timers drive visibility. Persuasion restores original materials and shadow settings on exit. The host sends an unreliable direction for absorbed damage and each peer uses its local bolt collision for shield ripples. The loading viewport exercises all three shaders. Reduced Flashes affects only local rendering.
+
 ### Neutral Force visuals
 
 The host sends launch positions and Pull source paths from the accepted cast in `force_system.gd`. `neutral_fx.gd` creates temporary world-space children of the caster, copies mesh geometry without scripts or colliders, and follows the caster during Pull. The existing offscreen loading viewport warms these effects. The HUD draws markers and speed streaks above a local screen shader that is hidden outside Jump and Seeing. Visible nodes tagged `force_secret` or `force_destructible` participate in Seeing's line-of-sight scan.

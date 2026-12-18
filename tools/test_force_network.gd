@@ -113,6 +113,7 @@ func run() -> void:
 	host._force.cast_power("lightning")
 	await settle()
 	check(guest.force_mana == 213 and local.force_mana == 213 and local.health == 100, "Absorb refund")
+	check(guest._force._light_fx.intake_left > 0 and local._force._light_fx.intake_left > 0, "Absorb effect on both peers")
 	check(not host._force.cast_power("lightning"), "Lightning rate")
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

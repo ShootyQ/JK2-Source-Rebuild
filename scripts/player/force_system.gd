@@ -1,5 +1,6 @@
 extends Node
 
+const LightFX := preload("res://scripts/player/light_fx.gd")
 const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
 const Settings := preload("res://scripts/settings/user_settings.gd")
 const Profiles := preload("res://scripts/player/character_profiles.gd")
@@ -49,8 +50,8 @@ var _cast_cooldown: float = 0.0
 
 # Visual aura nodes attached to player
 var _seeing_light: OmniLight3D
-var _protection_bubble: MeshInstance3D
-var _absorb_ring: MeshInstance3D
+var _light_fx := LightFX.new()
+var _blind_elapsed := 0.0
 
 
 # Reliable ordered requests carry intent only. Resolve remote casts in physics,
@@ -120,42 +121,7 @@ func _build_aura_nodes() -> void:
 	_seeing_light.position = Vector3(0.0, 1.6, 0.0)
 	player.add_child(_seeing_light)
 
-	_protection_bubble = MeshInstance3D.new()
-	var pm := SphereMesh.new()
-	pm.radius = 1.05
-	pm.height = 2.1
-	pm.radial_segments = 20
-	pm.rings = 12
-	var pmat := StandardMaterial3D.new()
-	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.albedo_color = Color(0.22, 1.0, 0.56, 0.24)
-	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	pmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pm.material = pmat
-	_protection_bubble.mesh = pm
-	_protection_bubble.position = Vector3(0.0, 1.05, 0.0)
-	_protection_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_protection_bubble.visible = false
-	player.add_child(_protection_bubble)
-
-	_absorb_ring = MeshInstance3D.new()
-	var am := TorusMesh.new()
-	am.inner_radius = 0.65
-	am.outer_radius = 0.82
-	am.rings = 24
-	am.ring_segments = 8
-	var amat := StandardMaterial3D.new()
-	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	amat.albedo_color = Color(0.24, 0.86, 1.0, 0.55)
-	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	amat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	am.material = amat
-	_absorb_ring.mesh = am
-	_absorb_ring.position = Vector3(0.0, 1.0, 0.0)
-	_absorb_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_absorb_ring.visible = false
-	player.add_child(_absorb_ring)
+	player.add_child(_light_fx)
 
 
 func stars(pid: String) -> int:
@@ -214,6 +180,8 @@ func reset_life() -> void:
 	blinded_timer = 0.0
 	gripped_timer = 0.0
 	_heal_flash = 0.0
+	_blind_elapsed = 0.0
+	_light_fx.reset()
 	_update_visual_auras(0.0)
 
 
@@ -342,7 +310,7 @@ func deflects_blaster() -> bool:
 	return protection_timer > 0.0
 
 
-func filter_incoming_damage(amount: float, weapon_name: String) -> float:
+func filter_incoming_damage(amount: float, weapon_name: String, attacker_id := 0) -> float:
 	var incoming := amount
 	var is_force_dmg := weapon_name in ["Force Grip", "Force Lightning", "Force Destruction", "Deadly Sight"]
 	# Force Absorb converts 25% / 50% / 75% / 100% of incoming Force damage into your Force meter!
@@ -351,6 +319,10 @@ func filter_incoming_damage(amount: float, weapon_name: String) -> float:
 		var absorbed := amount * ratio
 		player.set("force_mana", minf(float(player.get("max_mana")), float(player.get("force_mana")) + absorbed))
 		amount -= absorbed
+		if absorbed > 0 and multiplayer.is_server():
+			var attacker := player.get_parent().get_node_or_null(str(attacker_id)) as Node3D
+			var direction := player.global_position.direction_to(attacker.global_position) if attacker else -player.global_basis.z
+			_absorb_visual.rpc(direction)
 	# Only the remainder reaches Protection, then ordinary shields and health.
 	if protection_timer > 0.0 and protection_shields > 0.0:
 		var blocked := minf(protection_shields, amount)
@@ -836,6 +808,7 @@ func tick(delta: float) -> void:
 			protection_shields = 0.0
 	if blinded_timer > 0.0:
 		blinded_timer = maxf(0.0, blinded_timer - delta)
+	_blind_elapsed = _blind_elapsed + delta if blinded_timer > 0 else 0.0
 	if _heal_flash > 0.0:
 		_heal_flash = maxf(0.0, _heal_flash - delta * 2.0)
 
@@ -913,19 +886,23 @@ func _tick_casts(delta: float) -> void:
 func _update_visual_auras(delta: float) -> void:
 	if _seeing_light != null:
 		_seeing_light.visible = player.is_multiplayer_authority() and seeing_timer > 0.0 and not player.is_dead
-	if _protection_bubble != null:
-		_protection_bubble.visible = protection_timer > 0.0 and not bool(player.get("is_dead"))
-		if _protection_bubble.visible:
-			_protection_bubble.rotate_y(delta * 2.2)
-	if _absorb_ring != null:
-		_absorb_ring.visible = absorb_timer > 0.0 and not bool(player.get("is_dead"))
-		if _absorb_ring.visible:
-			_absorb_ring.rotate_y(delta * 3.8)
-			_absorb_ring.rotate_x(delta * 1.6)
-	# Hide the whole remote hierarchy, including weapon mounts, lights and
-	# shadow casters. Camera and weapon changes still update child visibility.
-	if not player.is_multiplayer_authority():
-		player.visible = not concealed_from_viewer()
+	var local := player.is_multiplayer_authority()
+	var hidden := concealed_from_viewer()
+	if not local:
+		player.visible = not hidden
+	var active := not bool(player.is_dead) and not hidden
+	_light_fx.update_fx(delta, _heal_flash if active else 0.0, active and protection_timer > 0,
+			active and absorb_timer > 0, active and persuasion_timer > 0, not local, player._char_meshes)
+
+
+func deflection_visual(point: Vector3) -> void:
+	_light_fx.intercept(point)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _absorb_visual(direction: Vector3) -> void:
+	if not concealed_from_viewer() and not player.is_dead:
+		_light_fx.absorb(_light_fx.global_position + direction)
 
 
 func concealed_from_viewer() -> bool:
@@ -1059,12 +1036,13 @@ func get_hud_summary() -> Dictionary:
 		"power_stars": st,
 		"power_cost": cost,
 		"active_tags": active_tags,
-		"blinded": clampf(blinded_timer * 0.45, 0.0, 1.0),
+		"blinded": smoothstep(0.0, 2.4, blinded_timer) * smoothstep(0.0, 0.16, _blind_elapsed),
 		"seeing": seeing_timer > 0.0,
 		"markers": _markers,
 		"launch": _launch_flash / FLASH_TIME,
 		"gripped": gripped_timer > 0.0,
 		"heal_flash": _heal_flash,
+		"intake": _light_fx.intake_left / LightFX.INTAKE_TIME,
 	}
 
 

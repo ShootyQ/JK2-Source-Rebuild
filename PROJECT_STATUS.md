@@ -80,6 +80,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 7 — Oasis debris, supplies, dropped blasters, switches and multiplayer state
 - [x] Force roadmap phase 8 — Force and inventory bars, active timers and direct shortcuts
 - [x] Force roadmap phase 9 — Jump, Speed, Pull and Seeing visuals
+- [x] Force roadmap phase 10 — Light visuals and Reduced Flashes
 - [x] Meshy ammo pickups, looping menu and arena music, independent sound controls
 - [x] Phase 8A/B — import m10 supply racks, animate pickups and catalog local WAV/SND files
 - [x] Phase 8C.1 and 8C.3 — catalog-backed weapons, sabers and surface-aware movement
@@ -122,6 +123,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-18 — Light visuals (Codex)
+
+* [Phase 10 changes and playtest steps](updates/2026-12-18_codex_light_fx.md)
+* All five Light effects use existing gameplay timers and damage results. Settings includes Reduced Flashes.
+* Update both peers for the Absorb visual event. Phase 11 covers Dark visuals.
 
 ### 2026-12-18 — Clan startup cards (Codex)
 

@@ -37,6 +37,7 @@ static func prepare(parent: Node) -> void:
 	var target := Node3D.new()
 	view.add_child(target)
 	NeutralFX.pull(target, Vector3.LEFT * 2.0, null)
+	preload("res://scripts/player/light_fx.gd").warm(view)
 	var effect := Thermal.new()
 	view.add_child(effect)
 	effect.set_physics_process(false)

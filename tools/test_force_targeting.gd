@@ -98,6 +98,7 @@ func run() -> void:
 	fs.seeing_timer = 10
 	enemy._force.tick(0)
 	check(enemy._char_rig.is_visible_in_tree() and enemy._tp_blasters[2].root.is_visible_in_tree(), "Seeing restores gear")
+	check(enemy._char_meshes[0].material_overlay == enemy._force._light_fx.veil, "Seeing silhouette")
 	action(fs, "force_cast", true)
 	check(fs._lock == enemy, "Seeing reveal")
 	check(fs.get_hud_summary().markers.has(enemy), "Seeing marker on revealed character")
@@ -112,6 +113,7 @@ func run() -> void:
 	check(not fs._markers.has(secret), "Hidden secret")
 	secret.free()
 	enemy._force.reset_life()
+	check(enemy._char_meshes[0].material_overlay != enemy._force._light_fx.veil, "Remove silhouette")
 	action(fs, "force_cast", false)
 	check(host.force_mana == 400, "Stale target life")
 	action(fs, "force_cast", true)

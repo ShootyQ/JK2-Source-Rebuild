@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Settings := preload("res://scripts/settings/user_settings.gd")
 const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
 var _vision: ColorRect
 const Bars := preload("res://scripts/ui/action_bars.gd")
@@ -111,6 +112,21 @@ func update_stats(
 	draw_layer.queue_redraw()
 
 
+func _draw_inward(vp: Vector2, left: float, healing: bool) -> void:
+	if left <= 0.0:
+		return
+	var brightness := 0.45 if Settings.reduced_flashes else 1.0
+	for i in 32:
+		var t := clampf((1.0 - left) * 1.4 - 0.4 * fmod(i * 0.618, 1.0), 0.0, 1.0)
+		var ray := Vector2.from_angle(i * TAU / 32 + t * 0.28)
+		var point := vp * (Vector2.ONE * 0.5 + ray * lerpf(0.66, 0.34, t))
+		var color := Color("74ec92") if i % 3 else Color("ffd669")
+		if not healing:
+			color = Color("74ddff")
+		color.a = sin(PI * t) * brightness * 0.72
+		draw_layer.draw_line(point, point + ray.rotated(-0.4) * vp.y * 0.033, color, 2.0, true)
+
+
 func _on_draw_hud() -> void:
 	var vp := draw_layer.get_viewport_rect().size
 	var font := ThemeDB.fallback_font
@@ -130,14 +146,15 @@ func _on_draw_hud() -> void:
 		NeutralFX.streaks(draw_layer, vp, float(force_info.get("rush", 0.0)))
 		if force_info.get("seeing", false) and not force_info.get("blinded", 0.0):
 			NeutralFX.markers(draw_layer, get_viewport().get_camera_3d(), force_info.get("markers", []))
-	var heal_a := float(force_info.get("heal_flash", 0.0))
-	if heal_a > 0.01:
-		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.16, 0.95, 0.46, 0.22 * heal_a))
+		_draw_inward(vp, float(force_info.get("heal_flash", 0.0)), true)
+		_draw_inward(vp, float(force_info.get("intake", 0.0)), false)
 	if bool(force_info.get("gripped", false)):
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.45, 0.05, 0.48, 0.26), false, 40.0)
 	var blind_a := float(force_info.get("blinded", 0.0))
 	if blind_a > 0.01:
-		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.98, 0.99, 1.0, 0.86 * blind_a))
+		var tint := Color("232936") if Settings.reduced_flashes else Color("fff6da")
+		tint.a = 0.86 * blind_a
+		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), tint)
 
 	if damage_flash > 0.01:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.75, 0.06, 0.04, 0.22 * damage_flash))

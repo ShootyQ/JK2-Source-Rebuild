@@ -1715,7 +1715,7 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 	if _force != null:
 		if weapon_name in ["Bryar Pistol", "E-11 Rifle", "Blaster", "Crossbow"] and _force.deflects_blaster():
 			return
-		amount = _force.filter_incoming_damage(amount, weapon_name)
+		amount = _force.filter_incoming_damage(amount, weapon_name, attacker_id)
 		if amount <= 0.0:
 			return
 

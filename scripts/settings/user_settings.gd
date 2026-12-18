@@ -49,6 +49,7 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "force_deadly_sight_key", "label": "Direct: Deadly Sight", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_9},
 ]
 
+static var reduced_flashes := false
 static var mouse_sensitivity_mult: float = 1.0
 const DEFAULT_VOLUMES := {"Master": 1.0, "Music": 0.35, "SFX": 1.0}
 static var volumes := DEFAULT_VOLUMES.duplicate()
@@ -66,6 +67,7 @@ static func ensure_loaded() -> void:
 
 
 static func reset_defaults(save_after: bool = true) -> void:
+	reduced_flashes = false
 	mouse_sensitivity_mult = 1.0
 	volumes = DEFAULT_VOLUMES.duplicate()
 	bindings.clear()
@@ -196,6 +198,7 @@ static func save_to_disk(path: String = FILE) -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
+		"reduced_flashes": reduced_flashes,
 		"mouse_sensitivity_mult": mouse_sensitivity_mult,
 		"master_volume": volumes.Master,
 		"music_volume": volumes.Music,
@@ -212,6 +215,7 @@ static func load_from_disk(path: String = FILE) -> void:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (parsed is Dictionary):
 		return
+	reduced_flashes = parsed.get("reduced_flashes", false) == true
 	if parsed.has("mouse_sensitivity_mult"):
 		mouse_sensitivity_mult = clampf(float(parsed["mouse_sensitivity_mult"]), 0.25, 3.0)
 	for channel: String in DEFAULT_VOLUMES:

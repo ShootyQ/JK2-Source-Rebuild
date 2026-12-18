@@ -19,6 +19,7 @@ const CHANNEL_NAMES := {"Master": "Master", "Music": "Music", "SFX": "Sound Effe
 var _sens_slider: HSlider
 var _volume_sliders := {}
 var _status_lbl: Label
+var _flash_btn: Button
 var _fs_btn: Button
 
 
@@ -129,6 +130,15 @@ func _build_ui() -> void:
 	_fs_btn.custom_minimum_size = Vector2(210, 42)
 	_fs_btn.pressed.connect(_on_toggle_display)
 	top_bar.add_child(_fs_btn)
+	_flash_btn = _make_button("Reduced Flashes: Off", 16, false)
+	_flash_btn.custom_minimum_size = Vector2(212, 42)
+	_flash_btn.tooltip_text = "Dim Light Force effects and use a dark veil for Blinding."
+	_flash_btn.pressed.connect(func():
+		UserSettings.reduced_flashes = not UserSettings.reduced_flashes
+		UserSettings.save_to_disk()
+		_refresh_all()
+	)
+	top_bar.add_child(_flash_btn)
 
 	var audio := HBoxContainer.new()
 	audio.add_theme_constant_override("separation", 24)
@@ -263,6 +273,7 @@ func _refresh_display_btn() -> void:
 		return
 	var win := get_window()
 	var is_fs := (win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN)
+	_flash_btn.text = "Reduced Flashes: On" if UserSettings.reduced_flashes else "Reduced Flashes: Off"
 	_fs_btn.text = "Display: Fullscreen" if is_fs else "Display: Windowed"
 
 
