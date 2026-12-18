@@ -95,6 +95,11 @@ func run() -> void:
 	check(host._force.cast_power("pull", id, 0), "Disarm failed")
 	await settle()
 	local._select_weapon(3)
+	check(host.has_node("ForcePull") and observer.has_node("ForcePull"), "Replicated Pull")
+	if observer.has_node("ForcePull"):
+		var pivot := observer.get_node("ForcePull").get_child(0)
+		check(not pivot.find_children("*", "MeshInstance3D", true, false).is_empty(), "Disarmed weapon visual")
+		check(pivot.find_children("*", "CollisionObject3D", true, false).is_empty(), "Visual only")
 	check(not local.has_weapon(3) and not guest.has_weapon(3) and local._swap_state == 0, "Disarmed inventory")
 	check(local.current_weapon == 1 and guest.current_weapon == 1 and local.velocity == Vector3.ZERO, "Disarm without yank")
 	local._sync_weapon.rpc(2)
@@ -187,6 +192,8 @@ func run() -> void:
 	guest._force.tick(0.0)
 	await settle()
 	check(local.force_mana == 162 and local.velocity.y > 27, "Remote breach")
+	check(local.has_node("ForceBreach") and guest.has_node("ForceBreach"), "Replicated breach")
+	check(local._force._launch_flash > 0 and guest._force._launch_flash == 0, "Local launch lens")
 	guest.is_in_water = false
 	local._force._report_impact.rpc_id(1, 26.0, -1.0, local._force._life)
 	await settle()

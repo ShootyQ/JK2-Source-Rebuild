@@ -1,5 +1,6 @@
 extends RefCounted
 
+const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
 const Thermal := preload("res://scripts/weapons/thermal_detonator.gd")
 const Audio := preload("res://scripts/audio/jk_audio.gd")
 
@@ -29,6 +30,13 @@ static func prepare(parent: Node) -> void:
 	floor_mesh.get_child(0).set_meta("oasis_faces", preload("res://scripts/maps/oasis_faces.gd").new(plane, Transform3D.IDENTITY))
 	await parent.get_tree().physics_frame
 	await parent.get_tree().physics_frame
+	var vision := NeutralFX.overlay(view)
+	vision.material.set_shader_parameter("launch", 0.65)
+	NeutralFX.launch(view, Vector3.ZERO, false)
+	NeutralFX.launch(view, Vector3.RIGHT, true)
+	var target := Node3D.new()
+	view.add_child(target)
+	NeutralFX.pull(target, Vector3.LEFT * 2.0, null)
 	var effect := Thermal.new()
 	view.add_child(effect)
 	effect.set_physics_process(false)

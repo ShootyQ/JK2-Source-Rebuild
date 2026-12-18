@@ -98,10 +98,18 @@ func run() -> void:
 		push_error("Missing directional wake")
 		quit(1)
 		return
+	var normal_wake := fixture._wave_motion[0].z
+	player._force.speed_timer = 1.0
+	player.position.x += 0.8
+	player._refresh_swimming(0.15)
+	if fixture._wave_count != 3 or fixture._wave_motion[0].z <= normal_wake:
+		push_error("Missing shallow Speed wake")
+		quit(1)
+		return
 	player._refresh_swimming(0.15)
 	player.position = Vector3(1, -8, 6)
 	player._refresh_swimming(0.15)
-	if fixture._wave_count != 2:
+	if fixture._wave_count != 3:
 		push_error("Idle or deep swimmer emitted a wake")
 		quit(1)
 		return

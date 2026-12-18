@@ -46,8 +46,15 @@ func run() -> void:
 		for i in 55:
 			await physics_frame
 		check(pawn.is_on_floor() and pawn.force_mana >= (380 if boosted else 400), "Landing and Force cost")
+		check(not pawn.has_node("ForceDust"), "Normal jump should not trigger Force visuals")
+		if boosted:
+			check(pawn._speed_view > 0.9 and pawn.camera.fov > 84 and pawn.camera.fov <= 90, "Speed lens")
 	Input.action_release("run")
 	Input.action_release("move_forward")
+	for i in 45:
+		await physics_frame
+	check(pawn._speed_view == 0 and absf(pawn.camera.fov - 84) < 0.1, "Idle Speed lens")
+	check(pawn._force.cast_power("jump") and pawn.has_node("ForceDust"), "Dry Force launch")
 	if failures == 0:
 		print("PASS: walking, running and normal jumping with and without Force Speed")
 	quit(1 if failures else 0)

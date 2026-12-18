@@ -96,3 +96,7 @@ BlastMark.terrain clips indexed triangles around the impact. The scorch shader f
 `scripts/ui/action_bars.gd` draws a read-only HUD using the existing power icons and the seven silhouettes in `assets/ui/inventory.svg`. The local player supplies inventory counts and ownership alongside the Force summary. The host includes remaining shared cooldown, outgoing Grip and Deadly Sight in Force snapshots. Their display copies tick down separately from cast validation.
 
 `user_settings.gd` stores Alt shortcuts in the existing key code field using KEY_MASK_ALT. Light and Dark shortcuts can overlap because characters cannot learn both. The player routes Force input before weapon selection. Direct powers and F share activation, and held powers recognize the base key release even if Alt was released first.
+
+### Neutral Force visuals
+
+The host sends launch positions and Pull source paths from the accepted cast in `force_system.gd`. `neutral_fx.gd` creates temporary world-space children of the caster, copies mesh geometry without scripts or colliders, and follows the caster during Pull. The existing offscreen loading viewport warms these effects. The HUD draws markers and speed streaks above a local screen shader that is hidden outside Jump and Seeing. Visible nodes tagged `force_secret` or `force_destructible` participate in Seeing's line-of-sight scan.

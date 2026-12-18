@@ -18,7 +18,9 @@ var _appear := 1.0
 
 func _ready() -> void:
 	add_to_group("force_pullable")
-	if kind != "switch":
+	if kind == "switch":
+		add_to_group("force_secret")
+	else:
 		_display = Node3D.new()
 		add_child(_display)
 		_phase = index * 0.83
@@ -63,6 +65,10 @@ func apply_state(point: Vector3, available: bool, powered: bool, version: int, c
 	visible = active or kind == "switch"
 	if kind == "switch":
 		$Beacon.visible = lit
+
+
+func pull_display() -> Node3D:
+	return _display
 
 
 func can_force_pull(pawn: Node) -> bool:

@@ -44,7 +44,7 @@ var _force: ForceSystem
 
 # Authentic 1997 JK: DF2 physics tuned to 1:1 Canyon Oasis scale (1 JKU = 10m):
 # - Fast athletic run (11.2 m/s), crisp non-floaty gravity (32 m/s^2)
-# - Normal Jump clears ~2.2m ledges; Force Jump (F5) clears full 10m Canyon Oasis tiers!
+# - Normal Jump clears ~2.2m ledges; Force Jump (Alt+1) clears full 10m Canyon Oasis tiers!
 @export var character_id: String = "bear"
 @export var base_speed: float = 11.2
 @export var force_speed_multiplier: float = 1.65
@@ -98,6 +98,7 @@ var _water_areas: Array[Area3D] = []
 var _surface_area: Area3D
 var _last_wave_pos := Vector3.INF
 var _wake_delay := 0.0
+var _speed_view := 0.0
 var _water_surface_y: float = -9999.0
 var is_in_water: bool = false
 var is_submerged: bool = false
@@ -716,7 +717,9 @@ func _surface_wave(delta: float, impact: float) -> void:
 		map.add_water_wave(pos, Vector2.ZERO, impact)
 	elif _wake_delay <= 0.0 and travel.length() >= 0.48:
 		var strength := smoothstep(0.0, 0.65, depth) * (1.0 - smoothstep(1.25, 1.75, depth))
-		map.add_water_wave(pos, Vector2(travel.x, travel.z).normalized(), 0.24 + 0.52 * strength)
+		var boost := _force != null and _force.is_speed_active() and depth < 1.35
+		var gain := 0.66 if boost else 0.0
+		map.add_water_wave(pos, Vector2(travel.x, travel.z).normalized(), 0.24 + 0.52 * strength + gain)
 	else:
 		return
 	_last_wave_pos = pos
@@ -1017,8 +1020,11 @@ func _physics_process(delta: float) -> void:
 			_underwater_player.stop()
 
 	var ads_fov := 42.0 if current_weapon == 3 else 62.0
-	var target_fov := ads_fov if is_ads else (96.0 if speed_boost else (78.0 if is_submerged else 84.0))
-	camera.fov = lerpf(camera.fov, target_fov, delta * 11.0)
+	var motion := Vector2(velocity.x, velocity.z).length()
+	var rush := smoothstep(2.0, base_speed * 1.35, motion) if speed_boost and not is_ads else 0.0
+	_speed_view = move_toward(_speed_view, rush, delta * 4.0)
+	var target_fov := ads_fov if is_ads else (78.0 if is_submerged else 84.0) + _speed_view * 6.0
+	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 11.0))
 
 	_force.advance_jump(delta)
 	var before_slide := velocity
@@ -1987,6 +1993,7 @@ func _update_hud(speed_boost: bool) -> void:
 		if current_weapon > 1 and not is_ads:
 			xhair_spread = clampf(_get_hip_spread(current_weapon == 3) / 0.085, 0.12, 1.35)
 		var f_info: Dictionary = _force.get_hud_summary() if _force != null else {}
+		f_info["rush"] = _speed_view if not is_ads and not is_dead else 0.0
 		f_info["weapon"] = current_weapon
 		f_info["missing"] = missing_weapons
 		f_info["counts"] = [-1, ammo, ammo, power_cells, rail_charges, grenades, bacta]

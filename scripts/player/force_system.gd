@@ -1,5 +1,6 @@
 extends Node
 
+const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
 const Settings := preload("res://scripts/settings/user_settings.gd")
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const ArenaAudio := preload("res://scripts/audio/arena_audio.gd")
@@ -17,6 +18,10 @@ var equipped_index: int = 0
 # Ongoing self-buff timers
 var speed_timer: float = 0.0
 var seeing_timer: float = 0.0
+var _scan_delay := 0.0
+var _markers: Array[Node3D] = []
+var _launch_flash := 0.0
+const FLASH_TIME := 0.34
 var persuasion_timer: float = 0.0
 var absorb_timer: float = 0.0
 var protection_timer: float = 0.0
@@ -177,6 +182,9 @@ func cycle_power(step: int) -> void:
 
 
 func reset_life() -> void:
+	_launch_flash = 0.0
+	_scan_delay = 0.0
+	_markers.clear()
 	_notice_left = 0.0
 	_remote_grip = 0.0
 	_remote_sight = 0.0
@@ -704,6 +712,16 @@ func _resolve(pid: String, target_id: int, target_life: int) -> bool:
 		_cast_cooldown = COOLDOWNS[pid]
 	match pid:
 		"jump":
+			var area: Area3D = player._surface_area
+			var wet := is_instance_valid(area) or bool(player.is_in_water)
+			var point := player.global_position
+			if is_instance_valid(area):
+				point.y = area.get_meta("surface_y")
+			elif wet:
+				point.y = player._water_surface_y
+			else:
+				point = _raycast_world(point + Vector3.UP * 0.12, Vector3.DOWN, 0.7)
+			_launch_visual.rpc(point, wet)
 			_jump_delay = 0.25
 			_ground_grace = 0.0
 			if player.is_multiplayer_authority():
@@ -742,7 +760,56 @@ func _feedback(pid: String) -> void:
 	player._arena_audio.cast(pid)
 
 
+@rpc("authority", "call_local", "reliable")
+func _launch_visual(point: Vector3, wet: bool) -> void:
+	if concealed_from_viewer():
+		return
+	if player.is_multiplayer_authority():
+		_launch_flash = FLASH_TIME
+	NeutralFX.launch(player, point, wet)
+
+
+@rpc("authority", "call_local", "reliable")
+func _pull_visual(path: NodePath, start: Vector3, slot: int) -> void:
+	if concealed_from_viewer():
+		return
+	var source := get_node_or_null(path)
+	var model: Node3D
+	if slot > 0 and player._tp_blasters.has(slot):
+		model = player._tp_blasters[slot].root
+	elif source != null and source.has_method("pull_display"):
+		model = source.pull_display()
+	NeutralFX.pull(player, start, model)
+
+
+# Only markers use line of sight. Keep automap discovery independent of camera direction.
+func _scan_seeing(delta: float) -> void:
+	if seeing_timer <= 0 or blinded_timer > 0 or player.is_dead:
+		_markers.clear()
+		_scan_delay = 0.0
+		return
+	_scan_delay -= delta
+	if _scan_delay > 0:
+		return
+	_scan_delay = 0.1
+	_markers.clear()
+	var camera: Camera3D = player.camera
+	if not is_instance_valid(camera):
+		return
+	for group in ["players", "force_destructible", "force_secret"]:
+		for target in get_tree().get_nodes_in_group(group):
+			if not target is Node3D or target == player or target.multiplayer != multiplayer or target.is_queued_for_deletion():
+				continue
+			var character: bool = group == "players"
+			if (character and target.is_dead) or (not character and not target.is_visible_in_tree()):
+				continue
+			var point: Vector3 = target.global_position + Vector3.UP * (1.1 if character else 0.0)
+			if camera.is_position_in_frustum(point) and _visible_target(camera.global_position, point, target):
+				_markers.append(target)
+
+
 func tick(delta: float) -> void:
+	_launch_flash = maxf(0.0, _launch_flash - delta)
 	_notice_left = maxf(_notice_left - delta, 0.0)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_channel_action = ""
@@ -786,6 +853,8 @@ func tick(delta: float) -> void:
 
 	if not bool(player.get("is_dead")):
 		_tick_casts(delta)
+	if player.is_multiplayer_authority():
+		_scan_seeing(delta)
 	_update_visual_auras(delta)
 
 
@@ -843,7 +912,7 @@ func _tick_casts(delta: float) -> void:
 
 func _update_visual_auras(delta: float) -> void:
 	if _seeing_light != null:
-		_seeing_light.visible = player.is_multiplayer_authority() and seeing_timer > 0.0
+		_seeing_light.visible = player.is_multiplayer_authority() and seeing_timer > 0.0 and not player.is_dead
 	if _protection_bubble != null:
 		_protection_bubble.visible = protection_timer > 0.0 and not bool(player.get("is_dead"))
 		if _protection_bubble.visible:
@@ -992,6 +1061,8 @@ func get_hud_summary() -> Dictionary:
 		"active_tags": active_tags,
 		"blinded": clampf(blinded_timer * 0.45, 0.0, 1.0),
 		"seeing": seeing_timer > 0.0,
+		"markers": _markers,
+		"launch": _launch_flash / FLASH_TIME,
 		"gripped": gripped_timer > 0.0,
 		"heal_flash": _heal_flash,
 	}
@@ -1094,6 +1165,9 @@ func _target(kind: String, locked: Node3D = null) -> void:
 	var star_clamped := stars(kind)
 
 	if kind == "pull":
+		# Send the visual before the disarm or pickup update hides the source.
+		var slot := 0 if locked.is_in_group("force_pullable") else int(locked.current_weapon)
+		_pull_visual.rpc(get_path_to(locked), _aim_point(locked), slot)
 		if locked.is_in_group("force_pullable"):
 			locked.call("force_pull", player)
 		else:

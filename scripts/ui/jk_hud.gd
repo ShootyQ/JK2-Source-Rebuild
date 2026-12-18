@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
+var _vision: ColorRect
 const Bars := preload("res://scripts/ui/action_bars.gd")
 var bars := Bars.new()
 
@@ -39,6 +41,8 @@ var map_title: String = "CANYON OASIS — INDUSTRIAL CHASM"
 
 
 func _ready() -> void:
+	_vision = NeutralFX.overlay(self)
+	_vision.hide()
 	draw_layer.draw.connect(_on_draw_hud)
 	get_viewport().size_changed.connect(func(): draw_layer.queue_redraw())
 
@@ -96,6 +100,12 @@ func update_stats(
 	respawn_timer = p_respawn_timer
 	killed_by_text = p_killed_by
 	force_info = p_force_info
+	var launch := float(force_info.get("launch", 0.0))
+	var seeing := bool(force_info.get("seeing", false))
+	_vision.visible = not is_dead and (launch > 0.0 or seeing)
+	if _vision.visible:
+		_vision.material.set_shader_parameter("launch", launch)
+		_vision.material.set_shader_parameter("seeing", 1.0 if seeing else 0.0)
 	if not p_map_title.is_empty():
 		map_title = p_map_title
 	draw_layer.queue_redraw()
@@ -116,16 +126,10 @@ func _on_draw_hud() -> void:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.28, 0.38, 0.36))
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.01, 0.14, 0.22, 0.45), false, 28.0)
 
-	if bool(force_info.get("seeing", false)):
-		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.06, 0.22, 0.32, 0.14))
-		var camera := get_viewport().get_camera_3d()
-		if camera != null:
-			for wall in get_tree().get_nodes_in_group("force_destructible"):
-				if wall is Node3D and camera.is_position_in_frustum(wall.global_position):
-					var point := camera.unproject_position(wall.global_position)
-					for corner in range(4):
-						var angle := corner * PI / 2.0
-						draw_layer.draw_arc(point, 16, angle + 0.25, angle + 1.32, 10, Color.GOLD, 2, true)
+	if not is_dead:
+		NeutralFX.streaks(draw_layer, vp, float(force_info.get("rush", 0.0)))
+		if force_info.get("seeing", false) and not force_info.get("blinded", 0.0):
+			NeutralFX.markers(draw_layer, get_viewport().get_camera_3d(), force_info.get("markers", []))
 	var heal_a := float(force_info.get("heal_flash", 0.0))
 	if heal_a > 0.01:
 		draw_layer.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.16, 0.95, 0.46, 0.22 * heal_a))
