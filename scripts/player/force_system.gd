@@ -1,5 +1,6 @@
 extends Node
 
+const DarkFX := preload("res://scripts/player/dark_fx.gd")
 const LightFX := preload("res://scripts/player/light_fx.gd")
 const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
 const Settings := preload("res://scripts/settings/user_settings.gd")
@@ -50,6 +51,7 @@ var _cast_cooldown: float = 0.0
 
 # Visual aura nodes attached to player
 var _seeing_light: OmniLight3D
+var _dark_fx := DarkFX.new()
 var _light_fx := LightFX.new()
 var _blind_elapsed := 0.0
 
@@ -122,6 +124,7 @@ func _build_aura_nodes() -> void:
 	player.add_child(_seeing_light)
 
 	player.add_child(_light_fx)
+	player.add_child(_dark_fx)
 
 
 func stars(pid: String) -> int:
@@ -891,6 +894,9 @@ func _update_visual_auras(delta: float) -> void:
 	if not local:
 		player.visible = not hidden
 	var active := not bool(player.is_dead) and not hidden
+	var sight_time := _sight_left() if multiplayer.is_server() else _remote_sight
+	_dark_fx.update_pose(active and gripped_timer > 0, active and deadly_sight_active,
+			gripped_timer if gripped_timer > 0 else sight_time)
 	_light_fx.update_fx(delta, _heal_flash if active else 0.0, active and protection_timer > 0,
 			active and absorb_timer > 0, active and persuasion_timer > 0, not local, player._char_meshes)
 
@@ -921,6 +927,7 @@ func _start_grip(source: Node, level: int) -> void:
 	_grip_damage = 5.0 * level
 	_grip_hits = 2 * level + 1
 	gripped_timer = level + 1.0
+	_dark_fx.update_pose(true, deadly_sight_active, gripped_timer)
 	_grip_tick = 0.5
 	_publish()
 
@@ -930,6 +937,7 @@ func _clear_grip() -> void:
 		_grip_source._grip_victim = null
 		_grip_source._publish()
 	_grip_source = null
+	_dark_fx.update_pose(false, deadly_sight_active, _sight_left())
 	gripped_timer = 0.0
 	_grip_attacker = 0
 	_grip_tick = 0.0
@@ -1096,6 +1104,7 @@ func _receive(state: PackedFloat32Array, life: int, ack: int) -> void:
 	blinded_timer = state[7]
 	gripped_timer = state[8]
 	deadly_sight_active = state[9] > 0.0
+	_dark_fx.update_pose(gripped_timer > 0, deadly_sight_active, gripped_timer)
 	_heal_flash = state[10]
 	if state.size() >= 14:
 		_remote_cooldown = state[11]
@@ -1222,47 +1231,12 @@ func _find_target_player(origin: Vector3, dir: Vector3, max_dist: float, min_dot
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_spawn_vfx(kind: String, start_pos: Vector3, end_pos: Vector3) -> void:
-	var root := get_tree().current_scene
-	if root == null:
-		return
-
 	if kind == "lightning" or kind == "deadly_sight":
-		var col := Color(0.42, 0.68, 1.0, 0.95) if kind == "lightning" else Color(1.0, 0.16, 0.08, 0.95)
-		var segs := 7 if kind == "lightning" else 4
-		var holder := Node3D.new()
-		root.add_child(holder)
-		var prev := start_pos
-		for i in range(1, segs + 1):
-			var u := float(i) / float(segs)
-			var pt := start_pos.lerp(end_pos, u)
-			if i < segs:
-				var j := 0.28 if kind == "lightning" else 0.08
-				pt += Vector3(randf_range(-j, j), randf_range(-j, j), randf_range(-j, j))
-			var beam := MeshInstance3D.new()
-			var dist := maxf(0.05, prev.distance_to(pt))
-			var bm := CylinderMesh.new()
-			bm.top_radius = 0.028 if kind == "lightning" else 0.036
-			bm.bottom_radius = bm.top_radius
-			bm.height = dist
-			bm.radial_segments = 6
-			var mat := StandardMaterial3D.new()
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.albedo_color = col
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			bm.material = mat
-			beam.mesh = bm
-			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			holder.add_child(beam)
-			var mid := (prev + pt) * 0.5
-			beam.global_position = mid
-			var seg_dir := (pt - prev).normalized()
-			var up_ref := Vector3.UP if absf(seg_dir.y) < 0.96 else Vector3.RIGHT
-			beam.look_at(pt, up_ref)
-			beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
-			prev = pt
-		get_tree().create_timer(0.16).timeout.connect(holder.queue_free)
+		if not concealed_from_viewer():
+			_dark_fx.strike(start_pos, end_pos, kind == "lightning")
 	elif kind == "destruction":
+		var root := player.get_parent()
+		DarkFX.impact(root, end_pos)
 		ArenaAudio.at(root, start_pos, "forcedestruct02.wav", -2.0)
 		var burst := MeshInstance3D.new()
 		var bq := QuadMesh.new()
@@ -1272,7 +1246,7 @@ func _rpc_spawn_vfx(kind: String, start_pos: Vector3, end_pos: Vector3) -> void:
 		bmat.shader = BURST_SHADER
 		bmat.set_shader_parameter("progress", 0.0)
 		bmat.set_shader_parameter("seed", randf_range(0.0, 40.0))
-		bmat.set_shader_parameter("burst_color", Vector3(0.92, 0.18, 0.88))
+		bmat.set_shader_parameter("burst_color", Vector3(0.92, 0.18, 0.88) * DarkFX.strength())
 		burst.material_override = bmat
 		burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(burst)
@@ -1296,18 +1270,13 @@ func _spawn_orb(id: int, start_pos: Vector3, direction: Vector3, level: int, rem
 		var sm := SphereMesh.new()
 		sm.radius = 0.45
 		sm.height = 0.90
-		var omat := StandardMaterial3D.new()
-		omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		omat.albedo_color = Color(0.95, 0.20, 0.92, 0.95)
-		omat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		omat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		sm.material = omat
 		orb.mesh = sm
 		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(orb)
 		orb.top_level = true
 		orb.add_to_group("force_projectile")
 		orb.global_position = start_pos
+		DarkFX.plasma(orb)
 		_orbs[id] = {"mesh": orb, "dir": direction, "level": level, "remaining": remaining}
 
 

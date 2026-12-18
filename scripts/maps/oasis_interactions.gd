@@ -58,6 +58,7 @@ func build(entries: Array) -> void:
 			body.position = entry[1]
 			body.respawn_seconds = debris_respawn
 			body.managed = true
+			body.material_kind = kind
 			body.freeze = not multiplayer.is_server()
 			Visual.debris(body, kind, bodies.size())
 			bodies.append(body)
@@ -94,7 +95,7 @@ func _send_layout(peer: int) -> void:
 		states.append([item.global_position, item.active, item.lit, item.get_meta("pull_version"), item.loot])
 	var poses := {}
 	for i in bodies.size():
-		poses[i] = [bodies[i].global_transform, bodies[i].cooldown()]
+		poses[i] = [bodies[i].global_transform, bodies[i].cooldown(), bodies[i].in_flight()]
 	_initialize_peer.rpc_id(peer, layout, states, poses, _sequence)
 
 
@@ -190,10 +191,10 @@ func _send_motion() -> void:
 		var body := bodies[i]
 		var pose := body.global_transform
 		if not body.sleeping and not pose.is_equal_approx(_previous.get(i, Transform3D.IDENTITY)):
-			motion[i] = [pose, body.cooldown()]
+			motion[i] = [pose, body.cooldown(), body.in_flight()]
 			_moving[i] = true
 		elif _moving.has(i) or not pose.is_equal_approx(_previous.get(i, Transform3D.IDENTITY)):
-			settled[i] = [pose, body.cooldown()]
+			settled[i] = [pose, body.cooldown(), body.in_flight()]
 			_moving.erase(i)
 		_previous[i] = pose
 	for peer in _peers:
@@ -210,7 +211,7 @@ func _track(poses: Dictionary, seq: int) -> void:
 	for i in poses:
 		if seq > _last_received.get(i, -1):
 			_last_received[i] = seq
-			bodies[i].follow(poses[i][0], poses[i][1], false)
+			bodies[i].follow(poses[i][0], poses[i][1], false, poses[i][2])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -218,7 +219,18 @@ func _settle(poses: Dictionary, seq: int) -> void:
 	for i in poses:
 		if seq > _last_received.get(i, -1):
 			_last_received[i] = seq
-			bodies[i].follow(poses[i][0], poses[i][1], true)
+			bodies[i].follow(poses[i][0], poses[i][1], true, poses[i][2])
+
+
+func prop_effect(point: Vector3, kind: String, hit: bool) -> void:
+	_prop_effect(point, kind, hit)
+	for peer in _peers:
+		_prop_effect.rpc_id(peer, point, kind, hit)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _prop_effect(point: Vector3, kind: String, hit: bool) -> void:
+	Prop.DarkFX.debris(self, point, kind, hit)
 
 
 func splash(point: Vector3) -> void:

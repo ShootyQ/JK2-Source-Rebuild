@@ -187,6 +187,7 @@ func _ready() -> void:
 		water_inst.mesh = water_mesh
 		water_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+		add_to_group("force_water")
 		_water_material = ShaderMaterial.new()
 		_water_material.shader = load("res://shaders/flowing_water.gdshader")
 		for wi in range(water_mesh.get_surface_count()):
@@ -346,6 +347,7 @@ func _spawn_water_volumes(
 		area.add_child(shape_node)
 		area.position = Vector3(cx, bottom_y + height * 0.5, cz)
 
+		area.add_to_group("force_pool")
 		area.index_surface(cluster_tris, min_xz, max_xz)
 		if surface_y > main_water_y + 0.45:
 			area.set_meta("raised_pool", true)
@@ -554,6 +556,18 @@ func _sample_cover(origin: Vector3) -> float:
 		if hit.get("collider") is StaticBody3D and hit.normal.y < -0.45:
 			covered += 1.0 / 3.0
 	return covered
+
+
+var _reflection: Tween
+
+
+func reflect_lightning(start: Vector3, end: Vector3, energy: float) -> void:
+	if _reflection:
+		_reflection.kill()
+	_water_material.set_shader_parameter("arc_start", start)
+	_water_material.set_shader_parameter("arc_end", end)
+	_reflection = create_tween()
+	_reflection.tween_method(func(v: float): _water_material.set_shader_parameter("arc_energy", v), energy, 0.0, 0.22)
 
 
 func add_water_wave(pos: Vector3, direction: Vector2, strength: float) -> void:

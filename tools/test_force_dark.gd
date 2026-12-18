@@ -6,6 +6,17 @@ const DEBRIS := preload("res://scripts/player/force_debris.gd")
 var failures := 0
 
 
+class TestPool extends Area3D:
+	func contains_surface(point: Vector2) -> bool:
+		return point.length() < 2.0
+
+
+class TestMap extends Node3D:
+	var splashes := 0
+	func add_water_wave(_p: Vector3, _d: Vector2, _s: float) -> void:
+		splashes += 1
+
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -37,11 +48,26 @@ func box(body: PhysicsBody3D, pos: Vector3, size: Vector3) -> void:
 
 
 func run() -> void:
+	var map := TestMap.new()
+	root.add_child(map)
+	var pool := TestPool.new()
+	map.add_child(pool)
+	pool.set_meta("surface_y", 0.0)
+	pool.add_to_group("force_pool")
+	DEBRIS.DarkFX.impact(map, Vector3(0, 0.5, 0))
+	DEBRIS.DarkFX.impact(map, Vector3(3, 0.5, 0))
+	check(map.splashes == 1 and map.has_node("ForceBreach"), "Splash respects pool boundary")
+	map.free()
 	var host = spawn(1, Vector3.ZERO)
 	var enemy = spawn(2, Vector3(0, 0, -6))
 	var fs = host._force
 	var victim = enemy._force
+	var other = spawn(3, Vector3(3,0,-5))
 	await physics_frame
+	await physics_frame
+	fs._target("deadly_sight")
+	check(enemy.shields < 100 and other.shields < 100 and fs._dark_fx.get_child_count() == 4, "Simultaneous Sight impacts")
+	other.free()
 	await physics_frame
 	for level in range(1, 5):
 		for power in ["grip", "lightning", "deadly_sight"]:
@@ -53,6 +79,7 @@ func run() -> void:
 		check(fs.cast_power("grip", 2, 0) and host.force_mana == 350, "Grip cost")
 		victim.tick(0.49)
 		check(enemy.shields == 100, "Early Grip damage")
+		check(victim._dark_fx.struggling and enemy._char_rig.position.y > 0 and enemy.position.y == 0, "Visual struggle only")
 		fs.tick(0.6)
 		check(not fs.cast_power("grip", 2, 0), "No stacked Grip")
 		victim.tick(level + 0.51)
@@ -72,7 +99,11 @@ func run() -> void:
 		enemy.health = 100
 		enemy.shields = 100
 		check(fs.cast_power("deadly_sight") and host.force_mana == 0, "Sight cost")
-		fs.tick(8.0)
+		fs.tick(0.51)
+		check(fs._dark_fx.eyes.visible and fs._dark_fx.has_node("SightHit"), "Eyes and target effect")
+		check(get_node_count_in_group("dark_lamp") <= 4, "Dynamic light cap")
+		fs.tick(7.49)
+		check(not fs._dark_fx.eyes.visible, "Eyes clear")
 		check(not fs.deadly_sight_active and 200 - enemy.health - enemy.shields == 7.5 * level * level, "Sight total %d" % level)
 
 	host.force_mana = 400
@@ -81,6 +112,7 @@ func run() -> void:
 	fs.cast_power("grip", 2, 0)
 	host.take_damage(1)
 	check(not victim.is_gripped(), "Damage releases Grip")
+	check(not victim._dark_fx.struggling and enemy._char_rig.position == Vector3.ZERO, "Immediate visual release")
 	fs.tick(1)
 	fs.cast_power("grip", 2, 0)
 	var wall := StaticBody3D.new()
@@ -107,9 +139,13 @@ func run() -> void:
 	check(not fs.cast_power("throw", 2, 0), "Narrow cone")
 	host.force_powers.throw = 4
 	check(fs.cast_power("throw", 2, 0) and host.force_mana == 370 and enemy.shields == 100, "Launch existing prop")
-	for i in 18:
+	await physics_frame
+	await physics_frame
+	check(not prop._model.rotation.is_zero_approx(), "Tumble during flight")
+	for i in 16:
 		await physics_frame
 	check(enemy.health + enemy.shields == 168, "One physical impact")
+	check(root.has_node("PropImpact") and prop._model.rotation.is_zero_approx(), "Debris tumble and hit")
 	prop.free()
 	fs.tick(1)
 	fs.cast_power("destruction")

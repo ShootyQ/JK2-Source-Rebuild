@@ -24,6 +24,9 @@ uniform int wave_count = 0;
 uniform vec4 wave_points[10]; // world position, age in seconds
 uniform vec4 wave_motion[10]; // XZ heading, intensity, reserved
 
+uniform vec3 arc_start;
+uniform vec3 arc_end;
+uniform float arc_energy = 0.0;
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 
@@ -160,6 +163,17 @@ void fragment() {
 			vec3 environment = mix(vec3(0.42, 0.23, 0.14), sky_reflect_color, sky);
 			float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.0);
 			water = mix(water, environment, 0.075 + 0.64 * fresnel);
+			// Closest point on the flash segment to the reflected view ray.
+			if (arc_energy > 0.0) {
+				vec3 a = arc_start - v_world_pos;
+				vec3 d = arc_end - arc_start;
+				vec3 across = d - ray*dot(d,ray);
+				float t = clamp(-dot(a,across)/max(dot(across,across),0.0001),0.0,1.0);
+				vec3 q = a + d*t;
+				float along = clamp(dot(q,ray),0.0,14.0);
+				float gap = length(q - ray*along);
+				water += vec3(0.28,0.58,1.0)*arc_energy*(1.0-smoothstep(0.0,0.24+along*0.08,gap));
+			}
 			float glint = smoothstep(0.055, 0.20, dot(slope, dir));
 			water += vec3(0.16, 0.21, 0.22) * glint * (0.3 + 0.7 * eddy);
 		} else {

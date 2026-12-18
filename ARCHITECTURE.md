@@ -97,6 +97,12 @@ BlastMark.terrain clips indexed triangles around the impact. The scorch shader f
 
 `user_settings.gd` stores Alt shortcuts in the existing key code field using KEY_MASK_ALT. Light and Dark shortcuts can overlap because characters cannot learn both. The player routes Force input before weapon selection. Direct powers and F share activation, and held powers recognize the base key release even if Alt was released first.
 
+### Dark Force visuals
+
+`dark_fx.gd` attaches to each player. The host resolves visible targets and damage before sending strike endpoints. Each peer builds one ribbon mesh per strike and derives the starting position from the local camera mode and skeleton. Grip affects the character rig only. Debris snapshots include an in-flight flag that drives a separate mesh pivot. Cosmetic launch and impact events use the existing map subscription list.
+
+A shared four-light ceiling bounds Dark spell lighting. Each map reflects its latest strike using the water shader's perturbed view ray. Destruction tests actual pool footprints before emitting spray and adding a wave. The loading viewport exercises the energy materials.
+
 ### Light Force visuals
 
 Each player owns a `light_fx.gd` node. Particle batches share geometry while uniforms, cloak materials and shield hit history stay local to each player. Force timers drive visibility. Persuasion restores original materials and shadow settings on exit. The host sends an unreliable direction for absorbed damage and each peer uses its local bolt collision for shield ripples. The loading viewport exercises all three shaders. Reduced Flashes affects only local rendering.

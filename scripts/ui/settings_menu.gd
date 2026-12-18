@@ -132,7 +132,7 @@ func _build_ui() -> void:
 	top_bar.add_child(_fs_btn)
 	_flash_btn = _make_button("Reduced Flashes: Off", 16, false)
 	_flash_btn.custom_minimum_size = Vector2(212, 42)
-	_flash_btn.tooltip_text = "Dim Light Force effects and use a dark veil for Blinding."
+	_flash_btn.tooltip_text = "Dim Light and Dark Force effects and use a dark veil for Blinding."
 	_flash_btn.pressed.connect(func():
 		UserSettings.reduced_flashes = not UserSettings.reduced_flashes
 		UserSettings.save_to_disk()
