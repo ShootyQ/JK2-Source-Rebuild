@@ -23,6 +23,8 @@ const Profiles := preload("res://scripts/player/character_profiles.gd")
 const ForceSystem := preload("res://scripts/player/force_system.gd")
 const UserSettings := preload("res://scripts/settings/user_settings.gd")
 var saber_id := ""
+var pack_id := "outlander"
+const MAX_GRENADES := 10
 var force_rank := 2
 var force_stars := 0
 var force_powers: Dictionary = {}
@@ -1305,6 +1307,42 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 		_arena_audio.play("pickup", ArenaAudio.SUPPLY[kind], -4.0, "weapon_swap.wav")
 
 
+# Only the host snapshots inventory. Sabers are personal and cannot be lost.
+func pack_contents() -> Dictionary:
+	return {"skin": pack_id, "guns": ((1 << 2) | (1 << 3)) & ~missing_weapons,
+		"energy": ammo, "power": power_cells, "rail": rail_charges, "thermal": grenades}
+
+
+func needs_pack(loot: Dictionary) -> bool:
+	return not loot.is_empty() and ((missing_weapons & loot.guns) != 0 or
+		(ammo < 300 and loot.energy > 0) or (power_cells < 300 and loot.power > 0) or
+		(rail_charges < 30 and loot.rail > 0) or (grenades < MAX_GRENADES and loot.thermal > 0))
+
+
+func collect_pack(loot: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	if missing_weapons & loot.guns:
+		_sync_inventory.rpc(missing_weapons & ~loot.guns, current_weapon)
+	_receive_pack(loot)
+	if not is_multiplayer_authority():
+		_receive_pack.rpc_id(get_multiplayer_authority(), loot)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _receive_pack(loot: Dictionary) -> void:
+	if multiplayer.get_remote_sender_id() > 1:
+		return
+	ammo = mini(300, ammo + loot.energy)
+	power_cells = mini(300, power_cells + loot.power)
+	rail_charges = mini(30, rail_charges + loot.rail)
+	grenades = mini(MAX_GRENADES, grenades + loot.thermal)
+	_pickup_label = Profiles.PACKS[loot.skin].to_upper() + " BACKPACK"
+	_pickup_time = 2.0
+	if is_multiplayer_authority():
+		_arena_audio.play("pickup", "powerpu1.wav", -4.0, "weapon_swap.wav")
+
+
 func has_weapon(slot: int) -> bool:
 	return slot >= 1 and slot <= 3 and (missing_weapons & (1 << slot)) == 0
 
@@ -1420,6 +1458,10 @@ func _release_grenade() -> void:
 func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bool = false, fuse_override: float = -1.0) -> void:
 	if is_dead or _force.blinded_timer > 0.0:
 		return
+	if multiplayer.is_server() and not is_multiplayer_authority():
+		if grenades <= 0:
+			return
+		grenades -= 1
 	var det := ThermalDetonator.new()
 	det.visible = not _force.concealed_from_viewer()
 	get_tree().current_scene.add_child(det)
@@ -1589,10 +1631,10 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 				break
 
 	if health <= 0.0:
-		if current_weapon in [2, 3]:
-			for arena in get_tree().get_nodes_in_group("oasis_interactions"):
-				if arena.multiplayer == multiplayer:
-					arena.drop_weapon(self, current_weapon)
+		for arena in get_tree().get_nodes_in_group("oasis_interactions"):
+			if arena.multiplayer == multiplayer:
+				arena.drop_pack(self)
+				break
 		is_dead = true
 		_respawn_timer = 3.0
 		if main_node != null and main_node.has_method("record_kill"):

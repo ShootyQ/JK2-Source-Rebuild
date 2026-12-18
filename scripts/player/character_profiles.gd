@@ -81,6 +81,19 @@ const MODELS := {
 		"fp_arms": "res://assets/models/characters/carlson_fp_arms.glb",
 		"palm_bind": Vector3(-0.795, 1.505, -0.055)},
 }
+const PACKS := {
+	"outlander": "Outlander", "sparkle": "Sparkle", "orbit": "Orbit",
+	"reaper": "Reaper", "bubbles": "Bubbles", "chomper": "Chomper",
+}
+
+static func pack_id(value) -> String:
+	return value if value is String and PACKS.has(value) else "outlander"
+
+
+static func pack_texture(id: String) -> Texture2D:
+	return load("res://assets/ui/packs/%s.png" % pack_id(id))
+
+
 const SABERS := {
 	"bear": {"label": "Bear", "hilt": "res://assets/models/weapons/bearm000_saber.glb", "color": Color(0.68, 0.20, 1.0)},
 	"carlson": {"label": "ShootyQ", "hilt": "res://assets/models/weapons/shootyq_saber.glb", "color": Color(0.18, 1.0, 0.36)},
@@ -181,7 +194,7 @@ static func sanitize_powers(rank: int, raw: Variant) -> Dictionary:
 func public_data() -> Dictionary:
 	var entry := entries[selected]
 	var p: Dictionary = sanitize_powers(entry.rank, entry.get("powers", {}))
-	return {"nickname": nickname, "model": entry.model, "saber": entry.saber, "rank": entry.rank, "powers": p}
+	return {"nickname": nickname, "model": entry.model, "saber": entry.saber, "pack": pack_id(entry.get("pack")), "rank": entry.rank, "powers": p}
 
 
 func save(path := FILE) -> Error:
@@ -209,7 +222,7 @@ func restore(path := FILE) -> void:
 		if not title.is_empty():
 			var r := clampi(str(row.get("rank", 1)).to_int(), 0, 8)
 			var raw = row.get("powers", {})
-			var entry := {"name": title, "model": row.model, "saber": row.saber,
+			var entry := {"name": title, "model": row.model, "saber": row.saber, "pack": pack_id(row.get("pack")),
 				"rank": r, "powers": sanitize_powers(r, raw)}
 			valid.append(entry)
 			names[title.to_lower()] = true

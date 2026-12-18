@@ -57,6 +57,8 @@ tools/
 
 Converted Oasis and m10 maps create an OasisInteractions node in auto_collision_map.gd. The host runs scripts/maps/oasis_layout.gd after collision and waterfall placement. It sends the resulting ordered layout to subscribers. Stable negative pickup IDs and per-item versions let ForceSystem reject stale pulls. The host resolves proximity collection, switch state and respawns. Health and weapons use the existing player RPCs. Supply deltas go to the owner and the server mirrors energy consumption.
 
+The host reuses six versioned pack slots for death drops, replacing the oldest when full. Each active slot carries the validated profile skin and an inventory snapshot through both live updates and late join. A successful touch or Pull consumes the whole pack. The host mirrors remote grenade and cell costs and sends loot gains to the owner. Cosmetic images live under assets/ui/packs.
+
 scripts/player/force_debris.gd simulates managed bodies on the host. scripts/maps/oasis_interactions.gd batches changed poses at 15 Hz and sends reliable resting poses, pickup transitions and water events. Clients interpolate frozen bodies. Each body tracks its last sequence to reject stale packets across delivery modes. scripts/maps/oasis_props.gd owns visual construction, including the three imported ammo meshes with normalized finishes from shaders/ammo.gdshader.
 
 ## Audio mix

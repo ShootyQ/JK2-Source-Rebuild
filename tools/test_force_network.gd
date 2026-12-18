@@ -234,13 +234,19 @@ func run() -> void:
 	mirror.name = "Props"
 	arena.add_child(world)
 	world.ammo_respawn = 1.0
-	world.build([["rack",Vector3(0,0.7,-5),0.0,4.0,0.8,1.2],["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)]])
+	world.build([["rack",Vector3(0,0.7,-5),0.0,4.0,0.8,1.2],["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)],["pack",Vector3(20,1,0),true]])
 	world.bodies[0].gravity_scale = 0
 	world.items[2].force_pull(guest)
+	var bag := world.items[3]
+	bag.loot = {"skin":"bubbles","guns":4,"energy":17,"power":12,"rail":2,"thermal":1}
+	bag.active = true
+	bag.timer = 25.0
+	world.publish_item(bag)
 	replica.add_child(mirror)
 	await settle()
 	await settle()
-	check(mirror.items.size() == 3 and not mirror.items[2].active and local.ammo == 170, "Late pickup snapshot")
+	check(mirror.items.size() == 4 and not mirror.items[2].active and local.ammo == 170, "Late pickup snapshot")
+	check(mirror.items[3].loot == bag.loot and mirror.items[3].visible, "Late peer sees correct pack")
 	for pawn in [guest,local]:
 		pawn.position.z = -9
 		pawn.rotation.y = PI
@@ -264,10 +270,20 @@ func run() -> void:
 	check(mirror.bodies[0].global_position.distance_to(world.bodies[0].global_position) < 0.05, "Final rest pose")
 	check(mirror.items[0].active and mirror.items[0].get_meta("pull_version") == 2, "Replicated respawn")
 	check(not host._force.cast_power("pull", -1, 0), "Stale item version")
+	var original_energy: int = host.ammo
+	guest.missing_weapons = 1 << 2
+	local.missing_weapons = 1 << 2
+	bag.force_pull(guest)
+	bag.force_pull(host)
+	await settle()
+	check(host.ammo == original_energy and guest.ammo == 187 and local.ammo == 187, "Only first peer gets pack")
+	check(local.has_weapon(2) and local.power_cells == 36 and local.rail_charges == 5 and local.grenades == guest.grenades, "Loot synchronized")
+	check(not mirror.items[3].visible and mirror.items[3].loot.is_empty(), "Claim replicated")
 	arena.free()
 	replica.free()
 	client.close()
 	server.close()
+	await create_timer(0.4).timeout
 	if failures == 0:
 		print("PASS: Force ENet authority, late join, movement, costs, effects and respawn")
 	quit(1 if failures else 0)

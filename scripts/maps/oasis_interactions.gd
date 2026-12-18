@@ -91,7 +91,7 @@ func _subscribe() -> void:
 func _send_layout(peer: int) -> void:
 	var states := []
 	for item in items:
-		states.append([item.global_position, item.active, item.lit, item.get_meta("pull_version")])
+		states.append([item.global_position, item.active, item.lit, item.get_meta("pull_version"), item.loot])
 	var poses := {}
 	for i in bodies.size():
 		poses[i] = [bodies[i].global_transform, bodies[i].cooldown()]
@@ -118,29 +118,28 @@ func _item_sound(item: Item) -> void:
 func publish_item(item: Item) -> void:
 	_item_sound(item)
 	var version := int(item.get_meta("pull_version")) + 1
-	item.apply_state(item.global_position, item.active, item.lit, version)
+	item.apply_state(item.global_position, item.active, item.lit, version, item.loot)
 	for peer in _peers:
-		_update_item.rpc_id(peer, item.index, item.global_position, item.active, item.lit, version)
+		_update_item.rpc_id(peer, item.index, item.global_position, item.active, item.lit, version, item.loot)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _update_item(index: int, point: Vector3, active: bool, lit: bool, version: int) -> void:
-	items[index].apply_state(point, active, lit, version)
+func _update_item(index: int, point: Vector3, active: bool, lit: bool, version: int, loot: Dictionary) -> void:
+	items[index].apply_state(point, active, lit, version, loot)
 	_item_sound(items[index])
 
 
-func drop_weapon(pawn: Node3D, slot: int) -> void:
-	if not multiplayer.is_server() or slot not in [2, 3]:
+func drop_pack(pawn: Node3D) -> void:
+	if not multiplayer.is_server() or not _built:
 		return
-	var kind := "bryar" if slot == 2 else "rifle"
 	var chosen: Item
 	for item in items:
-		if item.dropped and item.kind == kind and (chosen == null or item.timer < chosen.timer):
+		if item.dropped and item.kind == "pack" and (chosen == null or item.timer < chosen.timer):
 			chosen = item
 	if chosen == null:
 		return
 	var start := pawn.global_position + Vector3.UP
-	var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * 8)
+	var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * 100)
 	var excluded: Array[RID] = []
 	for player in get_tree().get_nodes_in_group("players"):
 		excluded.append(player.get_rid())
@@ -149,6 +148,7 @@ func drop_weapon(pawn: Node3D, slot: int) -> void:
 	if hit.is_empty():
 		return
 	chosen.global_position = hit.position + Vector3.UP * 0.45
+	chosen.loot = pawn.pack_contents()
 	chosen.active = true
 	chosen.timer = pickup_respawn
 	publish_item(chosen)

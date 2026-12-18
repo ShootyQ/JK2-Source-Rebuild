@@ -25,7 +25,7 @@ func run() -> void:
 	editor._shift_rank(-2)
 	editor._next()
 	for child in editor._canvas.get_children():
-		if child is Button and child.text == "›" and child.position.x < 600:
+		if child is Button and child.text == "›" and (child.position.x < 600 or child.position.x > 1600):
 			child.pressed.emit()
 	editor._show_page(Editor.Page.POWERS)
 	var icons := {}
@@ -40,7 +40,7 @@ func run() -> void:
 	var check := Profiles.new()
 	check.restore("user://test_characters.json")
 	if check.entries.size() != 3 or check.entries[check.selected].name != "Force 8" or check.public_data() != {
-		"nickname": "ShootyQ", "rank": 8, "model": "bear", "saber": "carlson", "powers": {}}:
+		"nickname": "ShootyQ", "rank": 8, "model": "bear", "saber": "carlson", "powers": {}, "pack": "sparkle"}:
 		fail("Failed to save independent character, saber, nickname and rank")
 		return
 	editor._edit(false)
@@ -69,15 +69,18 @@ func run() -> void:
 		var data := check.public_data()
 		data.rank = rank
 		data.saber = "bear"
+		data.pack = "reaper"
 		var player: Node = lobby._make_player({"id": 1, "profile": data, "spawn": Transform3D.IDENTITY})
 		root.add_child(player)
-		if player.max_mana != rank * 50 or player.force_mana != player.max_mana \
+		if player.pack_id != "reaper" or player.max_mana != rank * 50 or player.force_mana != player.max_mana \
 				or player.mana_regen_rate != 0.5 * rank or player.force_stars != 3 * rank \
 				or player.player_name != "ShootyQ" or player.character_id != "carlson" \
 				or player.saber_color != Profiles.SABERS.bear.color:
 			fail("Spawn mismatch at rank %d" % rank)
 			return
 		player.free()
+	lobby.queue_free()
+	await create_timer(0.4).timeout
 	print("PASS: private configurations, selection, edit, cancel, removal, mixed presets and all nine ranks")
 	quit()
 

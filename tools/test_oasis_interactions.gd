@@ -73,7 +73,7 @@ func run() -> void:
 	arena.pickup_respawn = 0.35
 	arena.debris_respawn = 1.2
 	map.add_child(arena)
-	arena.build([["rock",Vector3(7,3,7)],["health",Vector3(0,0.5,-4)],["shield",Vector3(0,0.5,0)],["switch",Vector3(0,0.7,-7)],["bryar",Vector3.ZERO,true]])
+	arena.build([["rock",Vector3(7,3,7)],["health",Vector3(0,0.5,-4)],["shield",Vector3(0,0.5,0)],["switch",Vector3(0,0.7,-7)],["pack",Vector3.ZERO,true]])
 	var pawn = preload("res://scenes/player/jk_player.tscn").instantiate()
 	pawn.name = "1"
 	pawn.force_rank = 8
@@ -98,13 +98,34 @@ func run() -> void:
 	for i in 80:
 		await physics_frame
 	check(body.position.distance_to(Vector3(7,3,7)) < 0.5, "Debris returns")
-	pawn._sync_weapon(2)
+	pawn._sync_weapon(1)
+	pawn.pack_id = "sparkle"
+	pawn.ammo = 41
+	pawn.grenades = 2
+	pawn.power_cells = 24
+	pawn.rail_charges = 3
+	pawn.missing_weapons = 1 << 3
 	pawn.take_damage(1000)
-	check(arena.items[3].active, "Dropped pistol")
+	var bag := arena.items[3]
+	check(bag.active and bag.loot.skin == "sparkle" and bag._pack.texture != null, "Pack from saber death")
 	pawn._rpc_respawn(Vector3.ZERO,Vector3.ZERO)
-	pawn.missing_weapons = 1 << 2
-	arena.items[3].force_pull(pawn)
-	check(pawn.has_weapon(2) and pawn.ammo == 170 and not arena.items[3].active, "Recover dropped pistol")
+	pawn.missing_weapons = (1 << 2) | (1 << 3)
+	bag.force_pull(pawn)
+	bag.force_pull(pawn)
+	check(pawn.has_weapon(2) and not pawn.has_weapon(3) and pawn.ammo == 191 and not bag.active, "One claim with only owned guns")
+	check(pawn.grenades == 7 and pawn.rail_charges == 3 and pawn.power_cells == 24, "Snapshot survives respawn")
+	arena.drop_pack(pawn)
+	pawn.ammo = 299
+	pawn.position = bag.global_position - Vector3.UP * 0.45
+	arena._physics_process(0.1)
+	check(not bag.active and pawn.ammo == 300 and pawn.grenades == 10, "Walk over and cap")
+	arena.drop_pack(pawn)
+	pawn.position.x += 5
+	arena._physics_process(0.5)
+	check(not bag.active and bag.loot.is_empty(), "Unclaimed bag expires")
 	if failures == 0:
+		pawn.queue_free()
+		map.queue_free()
+		await create_timer(0.4).timeout
 		print("PASS: layout, supplies, switch, respawn, water and dropped weapons")
 	quit(1 if failures else 0)

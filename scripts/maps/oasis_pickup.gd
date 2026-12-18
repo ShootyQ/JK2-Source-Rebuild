@@ -1,6 +1,9 @@
 extends Node3D
 
 const Visual := preload("res://scripts/maps/oasis_props.gd")
+const Profiles := preload("res://scripts/player/character_profiles.gd")
+var loot := {}
+var _pack: Sprite3D
 var kind: String
 var active := true
 var dropped := false
@@ -19,7 +22,14 @@ func _ready() -> void:
 		_display = Node3D.new()
 		add_child(_display)
 		_phase = index * 0.83
-	Visual.pickup(_display if _display else self, kind)
+	if kind == "pack":
+		_pack = Sprite3D.new()
+		_pack.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		_pack.pixel_size = 0.0016
+		_pack.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		add_child(_pack)
+	else:
+		Visual.pickup(_display if _display else self, kind)
 	set_meta("pull_id", -1 - index)
 	set_meta("pull_version", 0)
 	apply_state(global_position, active, lit, 0)
@@ -37,7 +47,10 @@ func _process(delta: float) -> void:
 		_display.scale = Vector3.ONE * smoothstep(0.0, 1.0, _appear)
 
 
-func apply_state(point: Vector3, available: bool, powered: bool, version: int) -> void:
+func apply_state(point: Vector3, available: bool, powered: bool, version: int, contents: Dictionary = {}) -> void:
+	if _pack:
+		loot = contents if available else {}
+		_pack.texture = Profiles.pack_texture(loot.skin) if available else null
 	global_position = point
 	active = available
 	lit = powered
@@ -54,6 +67,7 @@ func can_force_pull(pawn: Node) -> bool:
 	if not active or pawn.is_dead or pawn.multiplayer != multiplayer:
 		return false
 	match kind:
+		"pack": return pawn.needs_pack(loot)
 		"health": return pawn.health < 100
 		"shield": return pawn.shields < 100
 		"energy": return pawn.ammo < 300
@@ -72,7 +86,11 @@ func force_pull(pawn: Node) -> void:
 		lit = not lit
 		timer = 0.75
 	else:
-		pawn.collect_supply(kind, get_parent().energy_per_box)
+		if kind == "pack":
+			active = false
+			pawn.collect_pack(loot)
+		else:
+			pawn.collect_supply(kind, get_parent().energy_per_box)
 		if dropped:
 			timer = 0.0
 		elif kind in ["energy", "rail", "power"]:

@@ -304,11 +304,31 @@ func _gear() -> void:
 	_label(Profiles.rank_text(_draft.rank, _draft.get("powers", {})), 288, 95, 520, 39, IVORY, true)
 	_label(_draft.name, 1270, 161, 940, 32, IVORY)
 	_picker("saber", 288, 410)
-	_picker("model", 1270, 780)
+	_picker("model", 993, 554)
+	_pack_picker()
 	_button("Cancel", 288, 941, 260, _show_page.bind(Page.LIST))
 	_button("Back", 829, 941, 208, _show_page.bind(Page.IDENTITY))
 	_button("Force Powers", 1260, 941, 376, _show_page.bind(Page.POWERS))
 	_button("Save", 1690, 941, 246, _save, true)
+
+
+func _pack_picker() -> void:
+	_draft["pack"] = Profiles.pack_id(_draft.get("pack"))
+	_label("LOOT BACKPACK", 1560, 234, 480, 25, ICE)
+	_panel(1320, 285, 480, 498)
+	var preview := TextureRect.new()
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.texture = Profiles.pack_texture(_draft.pack)
+	_place(preview, 1340, 314, 440, 440)
+	var caption := _label(Profiles.PACKS[_draft.pack], 1560, 807, 320, 36, IVORY, true)
+	for step in [-1, 1]:
+		_button("‹" if step < 0 else "›", 1560 + step * 205, 800, 70, func():
+			var ids := Profiles.PACKS.keys()
+			_draft.pack = ids[posmod(ids.find(_draft.pack) + step, ids.size())]
+			caption.text = Profiles.PACKS[_draft.pack]
+			preview.texture = Profiles.pack_texture(_draft.pack)
+		)
 
 
 func _picker(key: String, center: int, width: int) -> void:

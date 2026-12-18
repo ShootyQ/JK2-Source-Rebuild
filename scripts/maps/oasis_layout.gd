@@ -130,7 +130,6 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		var floor_pos: Vector3 = sites.pop_at(best).pos
 		var height := 0.32 if kind in ["rock","cargo","scrap"] else (0.72 if kind == "switch" else 0.48)
 		entries.append([kind, floor_pos + Vector3.UP * height])
-	for kind in ["bryar","rifle"]:
-		for i in 3:
-			entries.append([kind, Vector3.ZERO, true])
+	for i in 6:
+		entries.append(["pack", Vector3.ZERO, true])
 	return entries
