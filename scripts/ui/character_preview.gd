@@ -1,13 +1,14 @@
 extends SubViewportContainer
 
 const Profiles := preload("res://scripts/player/character_profiles.gd")
+const Models := preload("res://scripts/maps/pickup_models.gd")
 const Visual := preload("res://scripts/weapons/lightsaber_visual.gd")
 var _view := SubViewport.new()
 var _turntable := Node3D.new()
 var _speed := 0.0
 
 
-func setup(is_saber: bool, id: String) -> void:
+func setup(is_saber: bool, id: String, pack := false) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_view.own_world_3d = true
 	_view.transparent_bg = true
@@ -31,7 +32,21 @@ func setup(is_saber: bool, id: String) -> void:
 		lamp.light_energy = 1.5
 		_view.add_child(lamp)
 	_view.add_child(_turntable)
-	change(is_saber, id)
+	if pack:
+		camera.size = 0.94
+		camera.position.y = 0
+		change_pack(id)
+	else:
+		change(is_saber, id)
+
+
+func change_pack(id: String) -> void:
+	for child in _turntable.get_children():
+		child.free()
+	var model := Models.build(id)
+	_turntable.add_child(model)
+	_turntable.rotation.y = 0
+	_speed = 0.0 if model is Sprite3D else 0.55
 
 
 func change(is_saber: bool, id: String) -> void:

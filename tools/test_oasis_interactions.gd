@@ -46,11 +46,11 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	var entries := Layout.generate(map)
-	check(entries.size() == 35, "Layout size %d" % entries.size())
+	check(entries.size() == 36, "Layout size %d" % entries.size())
 	var arena := Arena.new()
 	map.add_child(arena)
 	arena.build(entries)
-	check(arena.bodies.size() == 14 and arena.items.size() == 21, "Mixed props and pickups")
+	check(arena.bodies.size() == 14 and arena.items.size() == 22, "Mixed props and pickups")
 	arena.queue_free()
 	await physics_frame
 	var imported := Layout.generate(map, {
@@ -60,7 +60,7 @@ func run() -> void:
 	arena = Arena.new()
 	map.add_child(arena)
 	arena.build(imported)
-	check(arena.items.size() == 21, "Replace generated items and reserve missing guns")
+	check(arena.items.size() == 22, "Replace generated items and reserve missing guns")
 	var pack := arena.items[0]
 	check(pack.kind == "rail" and pack.position.is_equal_approx(Vector3(4,1.11,2)), "Shelf clearance")
 	var anchor := pack.position
@@ -73,7 +73,7 @@ func run() -> void:
 	arena.pickup_respawn = 0.35
 	arena.debris_respawn = 1.2
 	map.add_child(arena)
-	arena.build([["rock",Vector3(7,3,7)],["health",Vector3(0,0.5,-4)],["shield",Vector3(0,0.5,0)],["switch",Vector3(0,0.7,-7)],["pack",Vector3.ZERO,true]])
+	arena.build([["rock",Vector3(7,3,7)],["health",Vector3(0,0.5,-4)],["shield",Vector3(0,0.5,0)],["switch",Vector3(0,0.7,-7)],["pack",Vector3.ZERO,true],["bacta",Vector3(9,1,0)]])
 	var pawn = preload("res://scenes/player/jk_player.tscn").instantiate()
 	pawn.name = "1"
 	pawn.force_rank = 8
@@ -98,6 +98,15 @@ func run() -> void:
 	for i in 80:
 		await physics_frame
 	check(body.position.distance_to(Vector3(7,3,7)) < 0.5, "Debris returns")
+	var tank := arena.items[4]
+	tank.force_pull(pawn)
+	check(pawn.health == 85 and pawn.bacta == 1 and not tank.active, "Store Bacta")
+	pawn._request_bacta.rpc_id(1, pawn._force._life)
+	check(pawn.health == 100 and pawn.bacta == 0, "Bacta healing cap")
+	for i in 6:
+		pawn.collect_supply("bacta", 0)
+	pawn._request_bacta.rpc_id(1, pawn._force._life)
+	check(pawn.bacta == 5 and not tank.can_force_pull(pawn), "Full health preserves inventory")
 	pawn._sync_weapon(1)
 	pawn.pack_id = "sparkle"
 	pawn.ammo = 41
@@ -107,8 +116,9 @@ func run() -> void:
 	pawn.missing_weapons = 1 << 3
 	pawn.take_damage(1000)
 	var bag := arena.items[3]
-	check(bag.active and bag.loot.skin == "sparkle" and bag._pack.texture != null, "Pack from saber death")
+	check(bag.active and bag.loot.skin == "sparkle" and bag._pack is Node3D and not bag._pack is Sprite3D, "Pack from saber death")
 	pawn._rpc_respawn(Vector3.ZERO,Vector3.ZERO)
+	check(pawn.bacta == 0, "Reset carried tanks")
 	pawn.missing_weapons = (1 << 2) | (1 << 3)
 	bag.force_pull(pawn)
 	bag.force_pull(pawn)

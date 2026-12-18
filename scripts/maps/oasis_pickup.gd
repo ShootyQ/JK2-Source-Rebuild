@@ -1,9 +1,10 @@
 extends Node3D
 
 const Visual := preload("res://scripts/maps/oasis_props.gd")
-const Profiles := preload("res://scripts/player/character_profiles.gd")
+const Models := preload("res://scripts/maps/pickup_models.gd")
 var loot := {}
-var _pack: Sprite3D
+var _pack: Node3D
+var _skin := ""
 var kind: String
 var active := true
 var dropped := false
@@ -17,18 +18,11 @@ var _appear := 1.0
 
 func _ready() -> void:
 	add_to_group("force_pullable")
-	set_process(kind != "switch" and not dropped)
-	if is_processing():
+	if kind != "switch":
 		_display = Node3D.new()
 		add_child(_display)
 		_phase = index * 0.83
-	if kind == "pack":
-		_pack = Sprite3D.new()
-		_pack.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		_pack.pixel_size = 0.0016
-		_pack.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		add_child(_pack)
-	else:
+	if kind != "pack":
 		Visual.pickup(_display if _display else self, kind)
 	set_meta("pull_id", -1 - index)
 	set_meta("pull_version", 0)
@@ -48,14 +42,22 @@ func _process(delta: float) -> void:
 
 
 func apply_state(point: Vector3, available: bool, powered: bool, version: int, contents: Dictionary = {}) -> void:
-	if _pack:
+	if kind == "pack":
 		loot = contents if available else {}
-		_pack.texture = Profiles.pack_texture(loot.skin) if available else null
+		if available and _skin != loot.skin:
+			if _pack:
+				_pack.free()
+			_display.scale = Vector3.ONE
+			_appear = 1.0
+			_skin = loot.skin
+			_pack = Models.build(_skin)
+			_display.add_child(_pack)
+	set_process(available and _display != null and not (_pack is Sprite3D))
 	global_position = point
 	active = available
 	lit = powered
 	set_meta("pull_version", version)
-	if _display and available and not visible:
+	if is_processing() and available and not visible:
 		_appear = 0.0
 		_display.scale = Vector3.ONE * 0.001
 	visible = active or kind == "switch"
@@ -68,6 +70,7 @@ func can_force_pull(pawn: Node) -> bool:
 		return false
 	match kind:
 		"pack": return pawn.needs_pack(loot)
+		"bacta": return pawn.bacta < pawn.MAX_BACTA
 		"health": return pawn.health < 100
 		"shield": return pawn.shields < 100
 		"energy": return pawn.ammo < 300

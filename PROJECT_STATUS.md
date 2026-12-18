@@ -83,6 +83,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Phase 8C.1 and 8C.3 — catalog-backed weapons, sabers and surface-aware movement
 - [x] Phases 8C.2, 8C.4 and 8D — Force, supplies, player feedback and spatial audio
 - [x] Six character backpack styles and first-claim multiplayer loot drops on Oasis
+- [x] Four 3D pack styles, field medic case and carryable Bacta tanks
 - [x] Remove extra blank line at end of player script
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
@@ -119,6 +120,10 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-17 — 3D loot and medical pickups (Codex)
+* [Model mapping, Bacta controls and playtest](updates/2026-12-17_codex_medical_packs.md)
+* Pull on both computers and let the six GLBs import. Existing Oasis layouts get generated medical placements.
+* Outlander and Orbit still use PNGs. Press B to use a stored tank.
 ### 2026-12-17 — Crossbow hold and ricochet (Codex)
 * [Charge and bounce test](updates/2026-12-17_codex_crossbow_hold.md)
 * Primary audio loops through full charge until fired or canceled.

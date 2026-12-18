@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Models := preload("res://scripts/maps/pickup_models.gd")
 const Oasis := preload("res://scripts/maps/oasis_environment.gd")
 const Weapons := preload("res://scripts/weapons/blaster_visual.gd")
 const STEEL := Color("465361")
@@ -76,10 +77,8 @@ static func pickup(root: Node3D, kind: String) -> void:
 			weapon.rotation.y = PI / 2
 			weapon.scale = Vector3.ONE * 1.3
 			root.add_child(weapon)
-		"health":
-			part(root, Vector3(0.54, 0.34, 0.26), Vector3.ZERO, CHROME)
-			part(root, Vector3(0.56, 0.07, 0.28), Vector3.ZERO, RED, true)
-			part(root, Vector3(0.07, 0.24, 0.28), Vector3.ZERO, RED, true)
+		"health", "bacta":
+			root.add_child(Models.build(kind))
 		"shield":
 			part(root, Vector3(0.34, 0.5, 0.34), Vector3.ZERO, DARK, false, true)
 			for y in [-0.12, 0.0, 0.12]:

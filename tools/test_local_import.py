@@ -47,6 +47,14 @@ section: things
         self.assertEqual([row[0] for row in data["items"]], ["rail"]*3 + ["detonator"])
         self.assertAlmostEqual(data["racks"][0][2], 5.0)
 
+    def test_medical(self):
+        data = oasis_stations.recover("""section: things
+0: +healthpack item .05 .1 .03 0 0 0 6
+1: +bactatank item .05 .2 .03 0 0 0 7
+""", 10)
+        self.assertEqual([row[0] for row in data["items"]], ["health", "bacta"])
+        self.assertFalse(data["racks"])
+
     def test_combined(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

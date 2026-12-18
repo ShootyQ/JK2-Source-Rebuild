@@ -26,7 +26,12 @@ const Profiles := preload("res://scripts/player/character_profiles.gd")
 const ForceSystem := preload("res://scripts/player/force_system.gd")
 const UserSettings := preload("res://scripts/settings/user_settings.gd")
 var saber_id := ""
+const PickupModels := preload("res://scripts/maps/pickup_models.gd")
 var pack_id := "outlander"
+# Hold the selected resource in Godot's cache until the player leaves.
+var _pack_resource: Resource
+const MAX_BACTA := 5
+var bacta := 0
 const MAX_GRENADES := 10
 var force_rank := 2
 var force_stars := 0
@@ -181,6 +186,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	UserSettings.ensure_loaded()
+	_pack_resource = PickupModels.resource_for(pack_id)
 	max_mana = 50.0 * force_rank
 	force_mana = max_mana
 	mana_regen_rate = 0.5 * force_rank
@@ -800,6 +806,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select_weapon(3)
 			elif event.is_action_pressed("weapon_crossbow"):
 				_select_weapon(4)
+		if event.is_action_pressed("use_bacta"):
+			_request_bacta.rpc_id(1, _force._life)
 		if event.is_action_pressed("throw_detonator"):
 			_start_grenade_charge()
 		elif event.is_action_released("throw_detonator") and _grenade_charging:
@@ -1299,12 +1307,37 @@ func _update_fp_saber_swing(delta: float) -> void:
 				_fp_det_light.light_energy = 1.6 if led_on else 0.15
 
 
+@rpc("authority", "call_local", "reliable")
+func _request_bacta(life: int) -> void:
+	if not multiplayer.is_server() or life != _force._life or is_dead or health >= 100 or bacta <= 0:
+		return
+	bacta -= 1
+	_rpc_sync_vitals.rpc(minf(100, health + 30), shields, false)
+	if is_multiplayer_authority():
+		_arena_audio.play("pickup", "bactause01.wav", -4.0, "saber_on.wav")
+	else:
+		_bacta_used.rpc_id(get_multiplayer_authority(), bacta)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _bacta_used(remaining: int) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or not is_multiplayer_authority():
+		return
+	bacta = remaining
+	_arena_audio.play("pickup", "bactause01.wav", -4.0, "saber_on.wav")
+
+
 func collect_supply(kind: String, energy: int) -> void:
 	if not multiplayer.is_server() or is_dead:
 		return
 	var label := kind.to_upper()
 	var amount := 0
 	match kind:
+		"bacta":
+			if bacta >= MAX_BACTA:
+				return
+			label = "BACTA TANK"
+			amount = 1
 		"health", "shield":
 			amount = ceili(minf(25, 100 - (health if kind == "health" else shields)))
 			_rpc_sync_vitals.rpc(minf(100, health + amount) if kind == "health" else health,
@@ -1336,6 +1369,7 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 	if multiplayer.get_remote_sender_id() > 1:
 		return
 	match kind:
+		"bacta": bacta = mini(MAX_BACTA, bacta + amount)
 		"energy", "bryar", "rifle": ammo = mini(300, ammo + amount)
 		"power", "crossbow": power_cells = mini(300, power_cells + amount)
 		"rail": rail_charges = mini(30, rail_charges + amount)
@@ -1782,6 +1816,7 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	power_cells = START_POWER
 	rail_charges = 0
 	_pickup_time = 0
+	bacta = 0
 	grenades = 5
 	velocity = Vector3.ZERO
 	_hip_bloom = 0.0
@@ -1918,6 +1953,8 @@ func _update_hud(speed_boost: bool) -> void:
 		if current_weapon > 1 and not is_ads:
 			xhair_spread = clampf(_get_hip_spread(current_weapon == 3) / 0.085, 0.12, 1.35)
 		var f_info: Dictionary = _force.get_hud_summary() if _force != null else {}
+		if bacta > 0 and not is_dead:
+			f_info["bacta"] = "[%s] BACTA x%d" % [UserSettings.binding_label("use_bacta"), bacta]
 		if _pickup_time > 0:
 			_pickup_time -= get_physics_process_delta_time()
 			f_info.active_tags.append(_pickup_label)

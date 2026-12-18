@@ -17,6 +17,7 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "primary_attack", "label": "Primary Attack / Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_LEFT},
 	{"id": "secondary_attack", "label": "Secondary Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_MIDDLE},
 	{"id": "aim_ads", "label": "Aim Down Sights (ADS)", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_RIGHT},
+	{"id": "use_bacta", "label": "Use Bacta Tank", "group": "Combat", "type": "key", "code": KEY_B},
 	{"id": "throw_detonator", "label": "Thermal Detonator (Hold)", "group": "Combat", "type": "key", "code": KEY_G},
 	{"id": "weapon_saber", "label": "Slot 1 — Lightsaber", "group": "Combat", "type": "key", "code": KEY_1},
 	{"id": "weapon_pistol", "label": "Slot 2 — Bryar Pistol", "group": "Combat", "type": "key", "code": KEY_2},
