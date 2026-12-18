@@ -594,6 +594,7 @@ func _physics_process(delta: float) -> void:
 		var camera := get_viewport().get_camera_3d()
 		if camera != null:
 			_cover_target = _sample_cover(camera.global_position)
+			camera.set_meta("audio_cover", _cover)
 	if is_equal_approx(_cover, _cover_target):
 		return
 	_cover = move_toward(_cover, _cover_target, delta * 1.25)

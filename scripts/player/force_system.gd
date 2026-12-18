@@ -1,7 +1,7 @@
 extends Node
 
 const Profiles := preload("res://scripts/player/character_profiles.gd")
-const JKAudio := preload("res://scripts/audio/jk_audio.gd")
+const ArenaAudio := preload("res://scripts/audio/arena_audio.gd")
 const BURST_SHADER := preload("res://shaders/plasma_impact_burst.gdshader")
 
 # Full 1997 JK: Dark Forces II Force Power runtime for a jk_player:
@@ -689,31 +689,14 @@ func _resolve(pid: String, target_id: int, target_life: int) -> bool:
 			if pid == "lightning":
 				_lightning_tick = 0.32
 			_target(pid, locked)
-	if player.is_multiplayer_authority():
-		_feedback(pid)
-	else:
-		_feedback.rpc_id(player.get_multiplayer_authority(), pid)
 	_publish()
+	_feedback.rpc(pid)
 	return true
 
 
-@rpc("authority", "call_remote", "reliable")
+@rpc("authority", "call_local", "reliable")
 func _feedback(pid: String) -> void:
-	match pid:
-		"jump": player.call("_play_sfx", "force_jump.wav", -3.0, 0.92 + stars(pid) * 0.05)
-		"speed": player.call("_play_sfx", "force_speed.wav", -4.0, 1.0)
-		"seeing": player.call("_play_sfx", "force_speed.wav", -6.0, 1.35)
-		"healing": player.call("_play_sfx", "force_speed.wav", -3.0, 1.48)
-		"persuasion": player.call("_play_sfx", "force_speed.wav", -5.0, 1.25)
-		"absorb": player.call("_play_sfx", "force_speed.wav", -4.0, 1.15)
-		"protection": player.call("_play_sfx", "saber_on.wav", -3.0, 1.25)
-		"deadly_sight": player.call("_play_sfx", "saber_on.wav", -2.0, 0.62)
-		"pull": player.call("_play_sfx", "force_jump.wav", -4.0, 1.28)
-		"blinding": player.call("_play_sfx", "force_speed.wav", -3.0, 1.65)
-		"throw": player.call("_play_sfx", "force_throw.wav", -3.0, 1.0)
-		"grip": player.call("_play_sfx", "saber_off.wav", -4.0, 0.72)
-		"destruction": player.call("_play_sfx", "explosion.wav", -4.0, 1.35)
-		"lightning": player.call("_play_sfx", "saber_swing.wav", -5.0, randf_range(1.65, 1.95))
+	player._arena_audio.cast(pid)
 
 
 func tick(delta: float) -> void:
@@ -1155,6 +1138,7 @@ func _rpc_spawn_vfx(kind: String, start_pos: Vector3, end_pos: Vector3) -> void:
 			prev = pt
 		get_tree().create_timer(0.16).timeout.connect(holder.queue_free)
 	elif kind == "destruction":
+		ArenaAudio.at(root, start_pos, "forcedestruct02.wav", -2.0)
 		var burst := MeshInstance3D.new()
 		var bq := QuadMesh.new()
 		bq.size = Vector2(5.2, 5.2)

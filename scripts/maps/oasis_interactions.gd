@@ -1,5 +1,6 @@
 extends Node3D
 
+const ArenaAudio := preload("res://scripts/audio/arena_audio.gd")
 const Prop := preload("res://scripts/player/force_debris.gd")
 const Item := preload("res://scripts/maps/oasis_pickup.gd")
 const Visual := preload("res://scripts/maps/oasis_props.gd")
@@ -105,7 +106,17 @@ func _initialize_peer(entries: Array, states: Array, poses: Dictionary, seq: int
 	_settle(poses, seq)
 
 
+# Only play transitions, never the initial late-join snapshot.
+func _item_sound(item: Item) -> void:
+	if item.kind == "switch":
+		if not item.active:
+			ArenaAudio.at(self, item.global_position, "lvrclik1.wav" if item.lit else "lvrclik2.wav", -4.0)
+	elif item.active and not item.dropped:
+		ArenaAudio.at(self, item.global_position, "activate02.wav", -11.0)
+
+
 func publish_item(item: Item) -> void:
+	_item_sound(item)
 	var version := int(item.get_meta("pull_version")) + 1
 	item.apply_state(item.global_position, item.active, item.lit, version)
 	for peer in _peers:
@@ -115,6 +126,7 @@ func publish_item(item: Item) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _update_item(index: int, point: Vector3, active: bool, lit: bool, version: int) -> void:
 	items[index].apply_state(point, active, lit, version)
+	_item_sound(items[index])
 
 
 func drop_weapon(pawn: Node3D, slot: int) -> void:
@@ -217,6 +229,7 @@ func splash(point: Vector3) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _splash(point: Vector3) -> void:
+	ArenaAudio.at(self, point, "water_splash.wav", -7.0)
 	if get_parent().has_method("add_water_wave"):
 		get_parent().add_water_wave(point, Vector2.ZERO, 0.9)
 	var spray := CPUParticles3D.new()

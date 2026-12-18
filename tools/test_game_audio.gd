@@ -2,6 +2,7 @@
 extends SceneTree
 
 const Audio := preload("res://scripts/audio/jk_audio.gd")
+const Mix := preload("res://scripts/audio/arena_audio.gd")
 const Movement := preload("res://scripts/audio/movement_audio.gd")
 var failed := false
 
@@ -78,11 +79,58 @@ func run() -> void:
 	check(player._contact_player.stream == Audio.load_wav("ltsaberbodyhit01.wav"), "Body contact")
 	player._rpc_hitmarker(false, "clash")
 	check(player._contact_player.stream in [Audio.load_wav("ltsaberhit01.wav"), Audio.load_wav("ltsaberhit02.wav")], "Clash")
+	var mix = player._arena_audio
+	for sounds in Mix.FORCE.values() + Mix.PAIN.values() + [Mix.SUPPLY.values(), Mix.OTHER]:
+		for sound in sounds:
+			Audio._cache[sound + "|false"] = clip.duplicate()
+	check(Mix.FORCE.size() == 14, "Every Force power")
+	for pid in Mix.FORCE:
+		player._force._feedback(pid)
+		var candidates: Array = Mix.FORCE[pid].map(func(s): return Audio.load_wav(s))
+		check(mix.channels.force.stream in candidates, pid)
+	for kind in Mix.SUPPLY:
+		player._supply_received(kind, 1, kind)
+		check(mix.channels.pickup.stream == Audio.load_wav(Mix.SUPPLY[kind]), kind)
+	player.take_damage(15, 0, "Bryar Pistol")
+	check(mix.channels.armor.stream == Audio.load_wav("kshieldhit01.wav"), "Shield hit")
+	check(mix.channels.voice.stream in Mix.PAIN.energy.map(func(s): return Audio.load_wav(s)), "Energy damage")
+	player.camera.set_meta("audio_cover", 1.0)
+	mix._listener(0.25)
+	check(mix._reverb.wet > 0.2, "Indoor reverb")
+	player.is_submerged = true
+	mix._listener(0.25)
+	check(AudioServer.is_bus_effect_enabled(mix._bus, 1) and mix._filter.cutoff_hz < 1500, "Dive")
+	player._rpc_on_killed("enemy", "Blaster")
+	check(mix.channels.voice.stream == Audio.load_wav("kylgnb.wav"), "Underwater death")
+	player._rpc_respawn(Vector3.ZERO, Vector3.ZERO)
+	mix._listener(0.25)
+	check(not AudioServer.is_bus_effect_enabled(mix._bus, 1), "Dry respawn")
+	check(mix.channels.voice.stream == Audio.load_wav("activate01.wav"), "Respawn cue")
+	var remote = preload("res://scenes/player/jk_player.tscn").instantiate()
+	remote.name = "2"
+	remote.set_multiplayer_authority(2)
+	remote.get_node("MultiplayerSynchronizer").free()
+	root.add_child(remote)
+	remote.set_physics_process(false)
+	remote._force._feedback("jump")
+	await create_timer(0.08).timeout
+	var spatial = remote._arena_audio.channels.force
+	check(spatial is AudioStreamPlayer3D and spatial.bus == &"SFX", "Positional Force cast")
+	remote._force.persuasion_timer = 1.0
+	remote._arena_audio._physics_process(0.1)
+	check(not spatial.playing, "Hidden player silenced")
+	remote._arena_audio.play("weapon", "rifle_fire.wav", -3.0, "explosion.wav")
+	check(not remote._arena_audio.channels.has("weapon"), "No hidden shots")
+	remote.queue_free()
+	var bus: int = mix._bus
+	player.is_submerged = true
+	mix._listener(0.25)
 	player.queue_free()
 	model.queue_free()
 	pawn.queue_free()
 	await create_timer(0.3).timeout
+	check(not AudioServer.is_bus_effect_enabled(bus, 1), "Leaving underwater clears filter")
 	await process_frame
 	if not failed:
-		print("PASS: material lookup, wet override, exact samples, cache and fallback")
+		print("PASS: material lookup, wet override, exact samples, cache, Force, supplies, damage, respawn, listener effects and concealment")
 	quit(1 if failed else 0)

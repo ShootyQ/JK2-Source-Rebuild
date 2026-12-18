@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
 const WaterFX := preload("res://scripts/water_fx.gd")
+const ArenaAudio := preload("res://scripts/audio/arena_audio.gd")
+var _arena_audio := ArenaAudio.new()
 const MovementAudio := preload("res://scripts/audio/movement_audio.gd")
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
 const LightsaberVisual := preload("res://scripts/weapons/lightsaber_visual.gd")
@@ -510,6 +512,7 @@ func _play_anim(anim_name: String, speed: float = 1.0, blend: float = 0.16, forc
 
 
 func _setup_audio() -> void:
+	add_child(_arena_audio)
 	_contact_player = AudioStreamPlayer.new()
 	_contact_player.bus = &"SFX"
 	_contact_player.volume_db = -5.0
@@ -695,16 +698,18 @@ func _refresh_swimming(delta := 0.0) -> void:
 	_surface_wave(delta, impact)
 	if is_in_water == was_in:
 		return
+	if landing or breach:
+		_arena_audio.play("splash", "water_splash.wav", -3.0)
+	else:
+		_arena_audio.play("splash", "fsout1.wav", -7.0)
 	if is_in_water:
 		if landing and _water_surface_y - global_position.y <= 1.75:
 			_spawn_water_splash(Vector3(global_position.x, _water_surface_y + 0.05, global_position.z), impact)
-			_play_sfx("water_splash.wav", -2.0, randf_range(0.92, 1.08))
 		velocity.y *= 0.35
 	else:
 		is_submerged = false
 		if breach and is_instance_valid(_surface_area):
 			_spawn_water_splash(Vector3(global_position.x, previous + 0.05, global_position.z), 0.9)
-			_play_sfx("water_splash.wav", -5.0, randf_range(1.02, 1.15))
 
 
 func _spawn_water_splash(pos: Vector3, intensity: float) -> void:
@@ -1296,6 +1301,8 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 		"rail": rail_charges = mini(30, rail_charges + amount)
 	_pickup_label = label + (" +%d" % amount if amount > 0 else "")
 	_pickup_time = 2.0
+	if is_multiplayer_authority() and ArenaAudio.SUPPLY.has(kind):
+		_arena_audio.play("pickup", ArenaAudio.SUPPLY[kind], -4.0, "weapon_swap.wav")
 
 
 func has_weapon(slot: int) -> bool:
@@ -1417,6 +1424,8 @@ func _sync_throw_grenade(start_pos: Vector3, throw_vel: Vector3, impact_mode: bo
 	det.visible = not _force.concealed_from_viewer()
 	get_tree().current_scene.add_child(det)
 	det.setup(start_pos, throw_vel, get_rid(), impact_mode, fuse_override, get_multiplayer_authority())
+	if not is_multiplayer_authority() and fuse_override != 0.0:
+		_arena_audio.play("weapon", "td_throw.wav")
 	if is_multiplayer_authority() and fuse_override != 0.0:
 		_play_sfx("td_throw.wav", -4.0, randf_range(0.95, 1.08))
 
@@ -1512,7 +1521,9 @@ func _sync_fire_bolt(origin: Vector3, dir: Vector3, speed: float, col: Color, dm
 		(dict["light"] as Node3D).visible = true
 	_flash_timer = 0.055
 
-	if is_multiplayer_authority():
+	if not is_multiplayer_authority():
+		_arena_audio.play("weapon", "rifle_fire.wav" if weapon_slot == 3 else "bryar_fire.wav", -3.0)
+	else:
 		if weapon_slot == 3:
 			var rifle := "trprsht2.wav" if JKAudio.load_wav("trprsht2.wav") and randi() % 2 == 1 else "rifle_fire.wav"
 			if JKAudio.load_wav(rifle):
@@ -1588,7 +1599,14 @@ func take_damage(amount: float, attacker_id: int = 0, weapon_name: String = "Bla
 			main_node.call("record_kill", attacker_id, victim_id, weapon_name)
 		_rpc_on_killed.rpc(attacker_name, weapon_name)
 	else:
-		_rpc_sync_vitals.rpc(health, shields, true)
+		var pain := "impact"
+		if weapon_name.begins_with("Force") or weapon_name == "Deadly Sight":
+			pain = "magic"
+		elif weapon_name in ["Bryar Pistol", "E-11 Rifle", "Blaster", "Lightsaber"]:
+			pain = "energy"
+		elif weapon_name.contains("Detonator"):
+			pain = "fire"
+		_rpc_sync_vitals.rpc(health, shields, true, old_sh > shields, pain if old_hp > health else "")
 
 
 func _trigger_hitmarker_for_owner(is_kill: bool, contact := "") -> void:
@@ -1615,11 +1633,13 @@ func _rpc_hitmarker(is_kill: bool, contact := "") -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _rpc_sync_vitals(p_health: float, p_shields: float, flash: bool) -> void:
+func _rpc_sync_vitals(p_health: float, p_shields: float, flash: bool, shielded := false, pain := "") -> void:
 	if multiplayer.get_remote_sender_id() > 1:
 		return
 	health = p_health
 	shields = p_shields
+	if flash:
+		_arena_audio.hurt(shielded, pain)
 	if flash and is_multiplayer_authority():
 		_damage_flash = clampf(_damage_flash + 0.65, 0.0, 1.0)
 		add_camera_shake(0.22)
@@ -1629,6 +1649,10 @@ func _rpc_sync_vitals(p_health: float, p_shields: float, flash: bool) -> void:
 func _rpc_on_killed(attacker_name: String, weapon_name: String) -> void:
 	if multiplayer.get_remote_sender_id() > 1:
 		return
+	_arena_audio.death()
+	_saber_hum_player.stop()
+	_underwater_player.stop()
+	_step_player.stop()
 	health = 0.0
 	shields = 0.0
 	is_dead = true
@@ -1679,6 +1703,7 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	is_submerged = false
 	global_position = spawn_pos
 	global_rotation = spawn_rot
+	_arena_audio.respawn()
 	if _force != null:
 		_force.reset_life()
 	_apply_camera_mode()
@@ -1727,6 +1752,8 @@ func _apply_saber_state(play_sound: bool = true) -> void:
 		_tp_blade_pivot.visible = blade_vis and show_body
 	if _tp_light != null:
 		_tp_light.visible = blade_vis and show_body
+	if not is_multiplayer_authority() and play_sound and holding_saber:
+		_arena_audio.play("weapon", "saber_on.wav" if saber_active else "saber_off.wav")
 	if is_multiplayer_authority():
 		if play_sound and holding_saber:
 			_play_sfx("saber_on.wav" if saber_active else "saber_off.wav", -3.0, 1.0)
@@ -1749,7 +1776,9 @@ func _sync_saber_swing(combo: int) -> void:
 	_attack_timer = 0.55
 	var slash_anim := "Right_Hand_Sword_Slash" if combo == 0 else "Thrust_Slash"
 	_play_anim(slash_anim, 1.65, 0.08, true)
-	if is_multiplayer_authority():
+	if not is_multiplayer_authority():
+		_arena_audio.play("weapon", "ltsaberswing%02d.wav" % randi_range(1,8), -5.0, "saber_swing.wav")
+	else:
 		_check_wall = true
 		_last_swing = (_last_swing + randi_range(1, 7)) % 8
 		var slash := "ltsaberswing%02d.wav" % (_last_swing + 1)
@@ -1777,6 +1806,11 @@ func _sync_saber_swing(combo: int) -> void:
 
 @rpc("any_peer", "call_local", "unreliable")
 func _sync_anim(anim_name: String, speed: float) -> void:
+	if not is_multiplayer_authority() and not is_dead and anim_name != _current_anim:
+		if anim_name == "Jump_Run":
+			_arena_audio.play("feet", MovementAudio.JUMPS[_ground_sound()])
+		elif _current_anim == "Jump_Run" and not anim_name.begins_with("Swim"):
+			_arena_audio.play("feet", MovementAudio.LANDINGS[_ground_sound()])
 	_play_anim(anim_name, speed, 0.16, false)
 
 

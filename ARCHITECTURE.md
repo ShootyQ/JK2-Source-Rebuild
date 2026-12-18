@@ -70,3 +70,5 @@ tools/oasis_stations.py reads m10 THINGS and sector vertices into a local, ignor
 tools/extract_jk_sounds.py keeps runtime aliases under assets/audio/jk and stores archive variants and a JSON catalog in its library subdirectory. Godot skips importing the library. Both directories are local to the player.
 
 JKAudioLoader indexes the local 8B catalog once, tries exact samples before flat aliases and synthesized fallbacks, and caches by sound name and loop mode. scripts/audio/movement_audio.gd maps ground ray face indices to converted mesh material names. Jolt face indices are enabled for that lookup. Saber contacts reuse server hit confirmation and do not affect damage.
+
+scripts/audio/arena_audio.gd runs under each player. Confirmed casts and vitals drive feedback. Local channels play in 2D, while remote channels follow the pawn in 3D and respect Persuasion. Remote steps use replicated motion. The local listener controls SFX bus slots 0 (reverb from map cover) and 1 (underwater low-pass), resetting both on exit. Music stays on its own bus.

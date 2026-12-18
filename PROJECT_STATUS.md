@@ -81,6 +81,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Meshy ammo pickups, looping menu and arena music, independent sound controls
 - [x] Phase 8A/B — import m10 supply racks, animate pickups and catalog local WAV/SND files
 - [x] Phase 8C.1 and 8C.3 — catalog-backed weapons, sabers and surface-aware movement
+- [x] Phases 8C.2, 8C.4 and 8D — Force, supplies, player feedback and spatial audio
 - [x] Remove extra blank line at end of player script
 - [x] Separate ordinary running and jumping from Force casting
 - [ ] Modular `ForcePower` resource + `ForceManager` (mana regen, Light/Dark/Neutral rank selector, MP sync)
@@ -114,6 +115,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Arena audio (Codex)
+* [Audio setup and playtest](updates/2026-12-17_codex_arena_audio.md)
+* Pull on both peers for Force and damage RPC changes. Existing catalogs work.
+* Check pickup and respawn sample choices and the underwater mix in game.
 
 ### 2026-12-17 — Combat and movement audio (Codex)
 * [8C.1 and 8C.3 playtest](updates/2026-12-17_codex_combat_audio.md)
