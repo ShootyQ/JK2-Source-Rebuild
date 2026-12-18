@@ -46,7 +46,7 @@ func change_pack(id: String) -> void:
 	var model := Models.build(id)
 	_turntable.add_child(model)
 	_turntable.rotation.y = 0
-	_speed = 0.0 if model is Sprite3D else 0.55
+	_speed = 0.55
 
 
 func change(is_saber: bool, id: String) -> void:

@@ -39,7 +39,9 @@ func run() -> void:
 			check(preview._turntable.get_child_count() == 1, "One preview only")
 			check(preview._turntable.get_child(0).get_class() == model.get_class(), "Preview matches drop")
 		if id in ["orbit", "outlander"]:
-			check(model is Sprite3D and model.texture != null and not bag.is_processing(), "Fallback " + id)
+			check(not (model is Sprite3D) and bag.is_processing(), "3D procedural pack " + id)
+			bag.apply_state(Vector3.ZERO, false, false, 2)
+			check(not bag.visible and not bag.is_processing(), "Inactive slot")
 			continue
 		var mesh: MeshInstance3D = model if model is MeshInstance3D else model.find_children("*","MeshInstance3D",true,false)[0]
 		var bounds := (model.global_transform.affine_inverse() * mesh.global_transform) * mesh.get_aabb()

@@ -52,7 +52,7 @@ func apply_state(point: Vector3, available: bool, powered: bool, version: int, c
 			_skin = loot.skin
 			_pack = Models.build(_skin)
 			_display.add_child(_pack)
-	set_process(available and _display != null and not (_pack is Sprite3D))
+	set_process(available and _display != null)
 	global_position = point
 	active = available
 	lit = powered
