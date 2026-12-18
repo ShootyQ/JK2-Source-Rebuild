@@ -121,6 +121,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-17 — Rail charge flight (Codex)
+* [Flight tuning and playtest](updates/2026-12-17_codex_rail_flight.md)
+* Both modes use a larger projectile and a fading smoke trail.
+* Update both peers for the new 24 m/s speed.
+
 ### 2026-12-17 — Rail Detonator (Codex)
 * [Controls, tuning and network limits](updates/2026-12-17_codex_rail.md)
 * Update both peers. Use 5, left click for impact and middle mouse for sticky fire.

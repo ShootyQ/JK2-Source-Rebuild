@@ -83,6 +83,8 @@ func attach(id: int, point: Vector3, normal: Vector3, target_id: int, anchor: Ve
 func finish(id: int, point: Vector3, explode: bool) -> void:
 	var shot: Node = shots.get(id)
 	shots.erase(id)
+	if shot:
+		shot.stop_trail()
 	if not explode:
 		if shot:
 			shot.queue_free()
