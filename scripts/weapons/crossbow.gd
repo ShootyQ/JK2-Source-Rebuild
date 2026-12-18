@@ -33,7 +33,7 @@ func begin() -> void:
 		return
 	started = Time.get_ticks_msec()
 	_prime.rpc_id(1)
-	pawn._arena_audio.play("charge", "bcchargeup.wav", -7.0)
+	pawn._arena_audio.play("charge", "bcchargeup.wav", -7.0, "saber_hum.wav", 1.0, true)
 
 
 func cancel() -> void:

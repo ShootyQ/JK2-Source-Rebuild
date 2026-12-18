@@ -102,6 +102,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Bryar Pistol & Stormtrooper E-11 Rifle (blaster bolts + dynamic light)
 - [ ] Thermal Detonator & Sequencer Charge (tripmines)
 - [x] Crossbow (slot 4), charged spread and secondary fire binding with heavy saber swing
+- [x] Continuous charge audio and ricochets on CSG arena walls
 - [ ] Imperial Repeater
 - [ ] Rail Detonator & Concussion Rifle
 - [ ] Drop-in Meshy `.GLB` weapon & character models (`assets/`)
@@ -117,6 +118,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-17 — Crossbow hold and ricochet (Codex)
+* [Charge and bounce test](updates/2026-12-17_codex_crossbow_hold.md)
+* Primary audio loops through full charge until fired or canceled.
+* Secondary bolts now bounce on built-in CSG walls. Update both peers.
 
 ### 2026-12-17 — Crossbow and secondary fire (Codex)
 * [Controls and test notes](updates/2026-12-17_codex_crossbow.md)

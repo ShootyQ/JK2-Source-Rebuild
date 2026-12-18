@@ -42,9 +42,12 @@ func run() -> void:
 	check(bow.started < 0 and get_nodes_in_group("force_projectile").is_empty(), "Empty cell lockout")
 	pawn.power_cells = 24
 	bow.begin()
-	bow.started -= 800
-	bow._host_start -= 800
+	var voice: AudioStreamPlayer = pawn._arena_audio.channels.charge
+	check(voice.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Charge loop enabled")
+	await create_timer(1.3).timeout
+	check(voice.playing and bow.count() == 5, "Hold beyond full charge")
 	bow.release(false)
+	check(not voice.playing, "Release stops charge loop")
 	var shots := get_nodes_in_group("force_projectile")
 	check(shots.size() == 5 and pawn.power_cells == 19 and pawn.ammo == 150, "Charged spread")
 	if shots.size() == 5:
@@ -71,11 +74,25 @@ func run() -> void:
 		await physics_frame
 		bolt._physics_process(0.04)
 		check(bolt.velocity.z > 0 and bolt.wall_bounces == 1, "Ricochet")
+		# The shipped maps use CSG collision, unlike the imported Oasis trimesh.
+		var cavern := preload("res://scenes/maps/test_cavern.tscn").instantiate()
+		world.add_child(cavern)
+		await process_frame
+		await physics_frame
+		await physics_frame
+		bolt.position = Vector3(10, 8, 1)
+		bolt.velocity = Vector3.RIGHT * 72
+		bolt._physics_process(0.03)
+		check(bolt.velocity.x < 0 and bolt.wall_bounces == 0 and not bolt.is_queued_for_deletion(), "Cavern wall bounce")
+		bolt.position = Vector3(10, 8, 1)
+		bolt.velocity = Vector3.RIGHT * 72
+		bolt._physics_process(0.03)
+		check(bolt.is_queued_for_deletion(), "Stop after two bounces")
 	pawn._fire_cooldown = 0
 	bow.reset()
 	bow.begin()
 	pawn._select_weapon(2)
-	check(bow.started < 0 and pawn.power_cells == 18, "Cancel")
+	check(bow.started < 0 and not voice.playing and pawn.power_cells == 18, "Cancel")
 	bow.reset()
 	pawn._fire_cooldown = 0
 	pawn._force.blinded_timer = 1

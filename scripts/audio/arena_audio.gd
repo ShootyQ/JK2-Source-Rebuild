@@ -31,7 +31,7 @@ const PAIN := {
 	"magic": ["kyljpa.wav","kylgtsb.wav","kylgtsc.wav","kylgtlc.wav"],
 	"fire": ["kyljpd.wav","kylgtsa.wav","kylgtsb.wav","kylgtla.wav"],
 }
-const OTHER := ["bcchargeup.wav","bcfire01.wav","bcfire02.wav","kshieldhit01.wav","kbodyhit01.wav","i00ic19z.wav","i00ic21z.wav","kylgnb.wav",
+const OTHER := ["bcfire01.wav","bcfire02.wav","kshieldhit01.wav","kbodyhit01.wav","i00ic19z.wav","i00ic21z.wav","kylgnb.wav",
 	"activate01.wav","forcedestruct02.wav","fsout1.wav",
 	"i00ky106.wav","lvrclik1.wav","lvrclik2.wav","activate02.wav"]
 
@@ -55,6 +55,7 @@ func _ready() -> void:
 	local = pawn.is_multiplayer_authority()
 	_previous = pawn.global_position
 	if local:
+		Audio.load_wav("bcchargeup.wav", true)
 		for group in FORCE.values() + PAIN.values() + [SUPPLY.values(), OTHER]:
 			for sound in group:
 				Audio.load_wav(sound)
@@ -90,12 +91,12 @@ static func at(parent: Node, pos: Vector3, name: String, gain: float) -> void:
 	source.play()
 
 
-func play(channel: String, sound: String, gain := -5.0, fallback := "", pitch := 1.0) -> void:
+func play(channel: String, sound: String, gain := -5.0, fallback := "", pitch := 1.0, loop := false) -> void:
 	if not local and pawn._force.concealed_from_viewer():
 		return
-	var clip := Audio.load_wav(sound)
+	var clip := Audio.load_wav(sound, loop)
 	if clip == null and fallback != "":
-		clip = Audio.load_wav(fallback)
+		clip = Audio.load_wav(fallback, loop)
 	if clip == null:
 		return
 	if not channels.has(channel):

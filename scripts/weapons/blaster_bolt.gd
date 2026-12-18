@@ -130,7 +130,7 @@ func _physics_process(delta: float) -> void:
 				collider.call("take_damage", damage, attacker_peer_id, weapon_name)
 				hit_player = true
 
-			if not hit_player and wall_bounces > 0 and collider is StaticBody3D and hit_normal.is_normalized():
+			if not hit_player and wall_bounces > 0 and (collider is StaticBody3D or collider is CSGShape3D) and hit_normal.is_normalized():
 				wall_bounces -= 1
 				velocity = velocity.bounce(hit_normal)
 				global_position = hit_pos + hit_normal * 0.025
