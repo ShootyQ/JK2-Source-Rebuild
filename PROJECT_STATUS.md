@@ -18,6 +18,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Canyon clarity | fix/canyon-clarity | project.godot, auto_collision_map.gd, canyon_rock and desert_sky shaders | Oasis atmosphere and filtering | 2026-12-19 |
 | Codex | Stone and sand variation | feat/oasis-texture-variation | canyon_rock.gdshader, auto_collision_map.gd, material tests | Stone variation masks and material bindings | 2026-12-19 |
 | Codex | Environment 3A and 3B | feat/oasis-contact-detail | Oasis terrain detail, canyon shader, tests | Contact shading and debris | 2026-12-19 |
+| Codex | Environment 3C–3E | feat/oasis-weathering-vista | Canyon weathering, industrial surfaces, distant mountains | Weathering, metal materials and skyline | 2026-12-19 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -70,6 +71,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Reduce canyon haze and improve floor detail with native rendering and 8× anisotropic filtering.
 - [x] Vary sandstone grain, worn joints, cliff bedding and sand patches with optional color maps.
 - [x] Environment 3A–3B — shade inside corners and scatter dry stone chips with soft contact shadows.
+- [x] Environment 3C–3E — mineral deposits, industrial wear, layered mesas and distant ridges.
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
@@ -130,6 +132,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-19 — Canyon weathering and skyline (Codex)
+
+* [Comparison and test notes](updates/2026-12-19_codex_weathering.md)
+* Added mineral veins and runoff, industrial panel wear and two indexed mountain rings outside the playable bounds.
+* Check performance on the full imported level in Phase 3F.
 
 ### 2026-12-19 — Canyon contact detail (Codex)
 

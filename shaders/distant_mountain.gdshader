@@ -71,8 +71,9 @@ void fragment() {
 	float cliff_mask = 1.0 - smoothstep(0.32, 0.72, wn.y);
 
 	// Triplanar detail rock texture blended with rich red-ochre strata
-	vec2 tri_uv = abs(wn.x) > abs(wn.z) ? v_world_pos.zy : v_world_pos.xy;
-	vec3 rock_tex = texture(rock_albedo, tri_uv * 0.032).rgb;
+	float blend = smoothstep(-0.36, 0.36, abs(wn.x) - abs(wn.z));
+	vec3 rock_tex = mix(texture(rock_albedo, v_world_pos.xy * 0.032).rgb,
+			texture(rock_albedo, v_world_pos.zy * 0.032).rgb, blend);
 	vec3 sand_tex = texture(sand_albedo, v_world_pos.xz * 0.025).rgb;
 
 	vec3 cliff_col = mix(strata_band_a, strata_band_b, strata) * mix(vec3(0.75), rock_tex * 1.25, 0.65);

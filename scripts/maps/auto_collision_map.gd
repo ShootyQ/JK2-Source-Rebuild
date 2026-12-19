@@ -121,36 +121,11 @@ func _ready() -> void:
 		Color(0.74, 0.64, 0.50), Color(0.36, 0.28, 0.20), Color(0.84, 0.74, 0.58),
 		0.19, 0.40, 0.26, 0.28, 0.62, main_water_y
 	)
-	var mat_metal := _make_pbr(
-		"res://assets/materials/chasm/ind_metal_albedo.jpg",
-		"res://assets/materials/chasm/ind_metal_normal.png",
-		"res://assets/materials/chasm/ind_metal_roughness.png",
-		Color(0.68, 0.58, 0.46), 0.36, 0.28, 0.58
-	)
-	var mat_rust := _make_pbr(
-		"res://assets/materials/chasm/ind_metal_albedo.jpg",
-		"res://assets/materials/chasm/ind_metal_normal.png",
-		"res://assets/materials/chasm/ind_metal_roughness.png",
-		Color(0.62, 0.44, 0.32), 0.48, 0.26, 0.72
-	)
-	var mat_trim := _make_pbr(
-		"res://assets/materials/chasm/ind_ceiling_albedo.jpg",
-		"res://assets/materials/chasm/ind_ceiling_normal.png",
-		"res://assets/materials/chasm/ind_ceiling_roughness.png",
-		Color(0.60, 0.54, 0.46), 0.44, 0.28, 0.58
-	)
-	var mat_grate := _make_pbr(
-		"res://assets/materials/chasm/catwalk_grate_albedo.jpg",
-		"res://assets/materials/chasm/catwalk_grate_normal.png",
-		"res://assets/materials/chasm/catwalk_grate_roughness.png",
-		Color(0.80, 0.62, 0.44), 0.66, 0.36, 0.80
-	)
-	var mat_door := _make_pbr(
-		"res://assets/materials/chasm/blast_door_albedo.jpg",
-		"res://assets/materials/chasm/blast_door_normal.png",
-		"res://assets/materials/chasm/blast_door_roughness.png",
-		Color(0.84, 0.86, 0.90), 0.72, 0.32, 0.75
-	)
+	var mat_metal := _industrial("ind_metal", Color(0.82, 0.85, 0.90), 0.46, 0.28, 0.58, 0.32)
+	var mat_rust := _industrial("ind_metal", Color(0.81, 0.64, 0.52), 0.38, 0.26, 0.72, 0.88)
+	var mat_trim := _industrial("ind_ceiling", Color(0.76, 0.74, 0.71), 0.44, 0.28, 0.58, 0.26)
+	var mat_grate := _industrial("catwalk_grate", Color(0.82, 0.85, 0.91), 0.58, 0.36, 0.80, 0.43)
+	var mat_door := _industrial("blast_door", Color(0.84, 0.86, 0.90), 0.72, 0.32, 0.75, 0.18)
 	var mat_light_cyan := _make_emissive(Color(0.32, 0.44, 0.52), Color(0.16, 0.46, 0.60), 0.42)
 	var mat_light_amber := _make_emissive(Color(0.68, 0.52, 0.34), Color(0.95, 0.62, 0.24), 0.85)
 	var mat_light_white := _make_emissive(Color(0.62, 0.68, 0.74), Color(0.68, 0.80, 0.90), 0.70)
@@ -1143,6 +1118,23 @@ func _has_any(s: String, keys: Array[String]) -> bool:
 		if s.contains(k):
 			return true
 	return false
+
+
+func _industrial(family: String, tint: Color, metalness: float, scale_uv: float,
+		depth: float, oxidation: float) -> ShaderMaterial:
+	var path := "res://assets/materials/chasm/" + family
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/oasis_metal.gdshader")
+	mat.set_shader_parameter("paint", load(path + "_albedo.jpg"))
+	mat.set_shader_parameter("relief", load(path + "_normal.png"))
+	mat.set_shader_parameter("finish", load(path + "_roughness.png"))
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("metalness", metalness)
+	mat.set_shader_parameter("tile_scale", scale_uv)
+	mat.set_shader_parameter("depth", depth)
+	mat.set_shader_parameter("oxidation", oxidation)
+	mat.set_shader_parameter("panel_joints", family != "blast_door")
+	return mat
 
 
 func _make_pbr(
