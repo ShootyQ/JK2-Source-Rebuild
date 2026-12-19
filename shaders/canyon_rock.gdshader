@@ -10,6 +10,9 @@ uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, r
 uniform sampler2D alt_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
+uniform sampler2D slab_grain : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float variation_strength : hint_range(0.0, 1.0) = 1.0;
+
 uniform vec3 base_tint : source_color = vec3(0.84, 0.62, 0.44);
 uniform vec3 strata_dark : source_color = vec3(0.42, 0.24, 0.16);
 uniform vec3 strata_light : source_color = vec3(0.88, 0.72, 0.52);
@@ -71,7 +74,8 @@ vec3 triplanar_sample(sampler2D tex, vec3 wp, vec3 wn, float sc) {
 
 // World-space courses stay aligned across imported triangles and material seams.
 // Distances are in metres so beveled edges keep the same width on every slab.
-void sandstone(vec2 p, float pixel, vec3 stone, out vec3 color, out vec2 tilt, out float polish) {
+void sandstone(vec2 p, vec2 dx, vec2 dy, float pixel, float weathering, vec3 stone, out vec3 color, out vec2 tilt, out float polish) {
+	vec2 grain_pos = p;
 	float detail = 1.0 - smoothstep(0.014, 0.085, pixel);
 	float chips = (value_noise(p * 18.0) - 0.5) * detail;
 	p += (vec2(value_noise(p * 2.8), value_noise(p * 3.4)) - 0.5) * 0.034;
@@ -99,7 +103,21 @@ void sandstone(vec2 p, float pixel, vec3 stone, out vec3 color, out vec2 tilt, o
 	tilt = outward * bevel * (1.0 - joint) * (0.48 + wear * 0.35) * detail;
 	tilt += (vec2(tone, hash21(cell + 8.0)) - 0.5) * 0.07;
 
+	// Sample an unjointed patch per slab. Derivatives from the continuous
+	// plane keep the mip level stable across random offsets and row changes.
+	float finish = hash21(cell + vec2(12.8, 4.6));
+	float scale = mix(0.22, 0.48, finish);
+	vec2 offset = vec2(tone, hash21(cell + 3.7));
+	vec3 grain = textureGrad(slab_grain, grain_pos * scale + offset, dx * scale, dy * scale).rgb;
+	float strength = variation_strength * (1.0 - smoothstep(0.06, 0.29, pixel));
+	vec3 mineral = mix(vec3(0.92, 0.84, 0.73), vec3(1.05, 1.08, 1.13), weathering);
+	stone = mix(stone, grain * vec3(0.77, 0.64, 0.46) * mineral, strength * 0.86);
+	// Windblown fines fill the low parts of worn joints in broad patches.
+	float grit = strength * weathering * (0.35 + 0.65 * wear);
+	joint *= 1.0 - 0.66 * grit;
+	tilt *= 1.0 - grit * bevel * 0.70;
 	polish = (1.0 - bevel) * (0.35 + 0.65 * tone);
+	polish *= 1.0 - strength * (0.32 * finish + 0.48 * weathering);
 	color = stone * mix(vec3(0.80, 0.74, 0.69), vec3(1.16, 1.19, 1.24), tone);
 	color *= 1.0 + bevel * (0.10 + 0.14 * wear);
 	color *= 1.0 - joint * (0.70 - 0.20 * wear);
@@ -125,9 +143,19 @@ void fragment() {
 	float cliff = eroded_cliff ? steep_mask : 0.0;
 	// Bend the texture along the bedding, breaking up repeated rectangular seams.
 	vec3 rock_pos = v_world_pos + cliff * vec3(macro_n * 2.3, micro_n * 0.84, patch_n * 2.3);
+	// Shear the beds laterally without interrupting their vertical ordering.
+	// World coordinates keep the same weathering field across mesh groups.
+	float variation = paved_ledges ? variation_strength : 0.0;
+	float weathering = smoothstep(0.33, 0.70, macro_n * 0.64 + micro_n * 0.36);
+	// Only low frequencies drive UV displacement. Fine weathering would
+	// fold the texture back on itself around narrow patches.
+	vec2 field = v_world_pos.xz * 0.061 + v_world_pos.y * vec2(0.037, -0.043);
+	float drift = (value_noise(field) - 0.5) * variation;
+	rock_pos += cliff * drift * vec3(4.2, 0.68, -3.8);
 	vec3 tex_a = triplanar_sample(rock_albedo, rock_pos, wn, tri_scale);
-	vec3 tex_b = triplanar_sample(alt_albedo, v_world_pos + vec3(7.3, 2.1, -4.9), wn, alt_scale);
-	float alt_mask = smoothstep(0.28, 0.72, patch_n) * alt_blend_strength;
+	vec3 alt_pos = v_world_pos + vec3(7.3, 2.1, -4.9) + drift * vec3(-2.1, 0.48, 2.7);
+	vec3 tex_b = triplanar_sample(alt_albedo, alt_pos, wn, alt_scale);
+	float alt_mask = smoothstep(0.28, 0.72, patch_n + (weathering - 0.5) * variation * 0.26) * (alt_blend_strength + variation * 0.18);
 	vec3 blended_rock = mix(tex_a, tex_b, alt_mask);
 
 	// Warped horizontal geological sandstone strata
@@ -147,6 +175,7 @@ void fragment() {
 	}
 
 	vec3 rock_col = blended_rock * base_tint * mix(0.70, 0.98, macro_n);
+	rock_col *= vec3(1.0) + cliff * drift * vec3(0.24, 0.37, 0.45);
 	vec3 strata_col = mix(strata_dark, strata_light, strata);
 	rock_col = mix(rock_col, rock_col * strata_col, strata_strength);
 	// Darken vertical mineral runoff streaks slightly for realistic canyon weathering
@@ -156,7 +185,7 @@ void fragment() {
 	float up_mask = smoothstep(0.54, 0.86, wn.y) * sand_slope_blend;
 	float seam = min(UV2.x, UV2.y) - 1.0;
 	// Carry grain up the wall without stretching the floor sample vertically.
-	vec2 sand_uv = v_world_pos.xz;
+	vec2 sand_uv = v_world_pos.xz + drift * vec2(0.82, -0.58);
 	if (seam >= 0.0) {
 		sand_uv += wn.xz * min(seam, 0.8) * steep_mask * contact_dust;
 	}
@@ -201,12 +230,14 @@ void fragment() {
 	float polish = 0.0;
 	vec2 tilt = vec2(0.0);
 	if (paved_ledges) {
-		float pixel = length(fwidth(v_world_pos.xz));
+		vec2 dx = dFdx(v_world_pos.xz);
+		vec2 dy = dFdy(v_world_pos.xz);
+		float pixel = length(abs(dx) + abs(dy));
 		paving = smoothstep(0.88, 0.985, wn.y) * smoothstep(0.18, 0.95, above_water);
 		paving *= 1.0 - smoothstep(0.12, 0.42, pixel);
 		if (paving > 0.0) {
 			vec3 slab;
-			sandstone(v_world_pos.xz, pixel, mix(col, cobble_tex, 0.42), slab, tilt, polish);
+			sandstone(v_world_pos.xz, dx, dy, pixel, weathering, mix(col, cobble_tex, 0.42), slab, tilt, polish);
 			col = mix(col, slab, paving);
 		}
 	}
@@ -256,8 +287,8 @@ void fragment() {
 		float weather = value_noise(v_world_pos.xz * 0.57 + vec2(0.21, -0.39) * v_world_pos.y);
 		float level = v_world_pos.y + warp * 0.54 + grit * 0.07 + weather * 0.27;
 		float bed = abs(sin(level * 1.27 + patch_n * 4.0 + macro_n * 2.0));
-		vec2 drift = vec2(0.034, -0.023) * level + micro_n * 0.26 + weather * 0.08;
-		float joint = abs(value_noise(v_world_pos.xz * 0.38 + drift) - 0.48 + grit * 0.016);
+		vec2 fracture_drift = vec2(0.034, -0.023) * level + micro_n * 0.26 + weather * 0.08;
+		float joint = abs(value_noise(v_world_pos.xz * 0.38 + fracture_drift) - 0.48 + grit * 0.016);
 		float split = (1.0 - smoothstep(0.002, 0.016 + pixel * 0.08, joint))
 				* smoothstep(0.24, 0.56, patch_n) * smoothstep(0.14, 0.42, weather) * detail;
 		float seam = (1.0 - smoothstep(0.015, 0.17, bed)) * smoothstep(0.27, 0.72, weather) * (1.0 - 0.6 * patch_n);
