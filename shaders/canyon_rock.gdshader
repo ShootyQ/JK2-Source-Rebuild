@@ -28,6 +28,7 @@ uniform float normal_strength : hint_range(0.0, 1.5) = 0.65;
 uniform bool eroded_cliff = false;
 uniform bool shore_bank = false;
 uniform bool shore_stone = false;
+uniform float contact_shade : hint_range(0.0, 1.0) = 0.62;
 uniform float contact_dust : hint_range(0.0, 1.0) = 0.9;
 uniform bool paved_ledges = false;
 uniform float water_level_y = -999.0;
@@ -249,14 +250,30 @@ void fragment() {
 		vec2 grain_uv = v_world_pos.xz + v_world_pos.y * vec2(0.71, 0.53);
 		float scatter = value_noise(grain_uv * 2.4) * 0.7 + value_noise(grain_uv * 12.0) * 0.3;
 		float reach = mix(0.22, 0.68, smoothstep(0.25,0.86,wn.y)) * (0.46 + scatter * 0.7);
+		// Drift pockets broaden on the floor and taper up the wall.
+		float pocket = smoothstep(0.35, 0.76, weathering * 0.72 + scatter * 0.28);
+		reach = min(0.79, reach * mix(0.84, 1.46, pocket));
 		dust = (1.0 - smoothstep(0.0, reach, seam)) * contact_dust;
 		dust *= smoothstep(0.06, 0.52, above_water);
-		vec3 sediment = sand_tex * vec3(0.8, 0.74, 0.68) * (0.8 + scatter * 0.4);
+		vec3 sediment = sand_tex * vec3(0.8, 0.74, 0.68) * (0.77 + scatter * 0.37 + pocket * 0.13);
 		col = mix(col, sediment, dust);
-		col *= 1.0 - 0.28 * dust * (1.0 - smoothstep(0.0, 0.11, seam));
 		polish *= 1.0 - dust;
 		tilt *= 1.0 - dust;
 	}
+
+	// Short contact shadow and broader ambient falloff on dry inside corners.
+	// The two seam channels meet at corners without multiplying the dark core.
+	float occlusion = 0.0;
+	if (seam >= 0.0 && seam < 0.8) {
+		float reach = mix(0.34, 0.72, smoothstep(0.25, 0.86, wn.y));
+		float core = 1.0 - smoothstep(0.0, 0.14, seam);
+		float skirt = 1.0 - smoothstep(0.0, reach, seam);
+		float corner = 1.0 - smoothstep(0.0, reach, max(UV2.x, UV2.y) - 1.0);
+		occlusion = contact_shade * (0.55 * core + 0.38 * skirt + 0.07 * corner);
+		occlusion *= smoothstep(0.06, 0.52, above_water);
+	}
+	AO = 1.0 - occlusion;
+	col *= 1.0 - 0.48 * occlusion;
 
 	// Subtle organic desert-moss accents tucked near the damp bank & rock bases
 	if (damp_band > 0.0) {

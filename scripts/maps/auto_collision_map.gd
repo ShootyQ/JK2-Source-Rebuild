@@ -214,6 +214,9 @@ func _ready() -> void:
 		var rim_y: float = map_aabb.position.y + map_aabb.size.y
 		_spawn_water_volumes(water_tris, map_aabb, rock_shader, main_water_y, vista_feat, rim_y)
 
+	# Visual detail stays separate from collision and the gameplay face index.
+	preload("res://scripts/maps/oasis_debris.gd").new().build(map_mesh, main_water_y)
+
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)
 
