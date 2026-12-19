@@ -17,7 +17,7 @@ var _wave_count := 0
 var _waves_changed := false
 
 const DAY_EXPOSURE := 0.88
-const DAY_HAZE := 0.0028
+const DAY_HAZE := 0.0008
 var _atmosphere: Environment
 var _cover_timer := 0.0
 var _cover_target := 0.0
@@ -519,15 +519,15 @@ func _polish_atmosphere() -> void:
 	env.fog_density = DAY_HAZE
 	env.fog_light_color = Color(0.55, 0.68, 0.83)
 	env.fog_sky_affect = 0.12
-	env.fog_sun_scatter = 0.18
+	env.fog_sun_scatter = 0.05
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.52, 0.69, 0.92)
 	env.ambient_light_energy = 0.42
 	env.tonemap_exposure = DAY_EXPOSURE
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 1.45
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.12
+	env.glow_intensity = 0.25
+	env.glow_bloom = 0.02
 	var sky_shader: Shader = load("res://shaders/desert_sky.gdshader")
 	if sky_shader != null:
 		var sky_res := Sky.new()
@@ -541,7 +541,7 @@ func _polish_atmosphere() -> void:
 		sm.sky_top_color = Color(0.08, 0.34, 0.74, 1.0)
 		sm.sky_horizon_color = Color(0.84, 0.66, 0.48, 1.0)
 		sm.sky_curve = 0.09
-		sm.sun_angle_max = 12.0
+		sm.sun_angle_max = 4.0
 		sm.sun_curve = 0.10
 
 
@@ -616,7 +616,7 @@ func _physics_process(delta: float) -> void:
 	_cover = move_toward(_cover, _cover_target, delta * 1.25)
 	var sheltered := smoothstep(0.0, 1.0, _cover)
 	_atmosphere.tonemap_exposure = lerpf(DAY_EXPOSURE, 1.06, sheltered)
-	_atmosphere.fog_density = lerpf(DAY_HAZE, 0.0010, sheltered)
+	_atmosphere.fog_density = lerpf(DAY_HAZE, 0.0003, sheltered)
 
 
 func _is_water_mat(mname: String) -> bool:
@@ -1148,6 +1148,7 @@ func _make_pbr(
 ) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if ResourceLoader.exists(alb_p):
 		mat.albedo_texture = load(alb_p)
