@@ -56,7 +56,7 @@ void sky() {
 	vec3 sun_dir = normalize(LIGHT0_DIRECTION);
 	float sun_dot = max(dot(rd, sun_dir), 0.0);
 	float sun_disc = smoothstep(0.9982, 0.9994, sun_dot);
-	float sun_halo = pow(sun_dot, 18.0) * 0.42 + pow(sun_dot, 3.5) * 0.14;
+	float sun_halo = pow(sun_dot, 72.0) * 0.26 + pow(sun_dot, 12.0) * 0.05;
 	sky_col += vec3(1.0, 0.86, 0.62) * sun_halo;
 	sky_col = mix(sky_col, vec3(1.35, 1.25, 1.05), sun_disc);
 
@@ -64,7 +64,7 @@ void sky() {
 	vec3 sun2_dir = normalize(sun_dir + vec3(0.14, -0.09, 0.08));
 	float sun2_dot = max(dot(rd, sun2_dir), 0.0);
 	float sun2_disc = smoothstep(0.9991, 0.9997, sun2_dot);
-	sky_col += vec3(1.0, 0.72, 0.48) * pow(sun2_dot, 45.0) * 0.25;
+	sky_col += vec3(1.0, 0.72, 0.48) * pow(sun2_dot, 100.0) * 0.14;
 	sky_col = mix(sky_col, vec3(1.25, 0.96, 0.74), sun2_disc * 0.85);
 
 	// 3. Drifting multi-layer desert clouds (soft cumulus + high wispy cirrus!)

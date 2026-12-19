@@ -64,4 +64,5 @@ jolt_physics_3d/queries/enable_ray_cast_face_index=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-scaling_3d/scale=0.75
+scaling_3d/scale=1.0
+textures/default_filters/anisotropic_filtering_level=3

@@ -5,10 +5,10 @@ render_mode cull_disabled, specular_schlick_ggx;
 // Blends primary rock + secondary alt rock across macro patches (zero wallpaper repetition!),
 // real wind-rippled desert sand on flat ledges/slopes, geological strata, wet waterline & oasis moss.
 
-uniform sampler2D rock_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D alt_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D sand_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D alt_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
 uniform vec3 base_tint : source_color = vec3(0.84, 0.62, 0.44);
 uniform vec3 strata_dark : source_color = vec3(0.42, 0.24, 0.16);
