@@ -17,6 +17,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Codex | Canyon clarity | fix/canyon-clarity | project.godot, auto_collision_map.gd, canyon_rock and desert_sky shaders | Oasis atmosphere and filtering | 2026-12-19 |
 | Codex | Stone and sand variation | feat/oasis-texture-variation | canyon_rock.gdshader, auto_collision_map.gd, material tests | Stone variation masks and material bindings | 2026-12-19 |
+| Codex | Environment 3A and 3B | feat/oasis-contact-detail | Oasis terrain detail, canyon shader, tests | Contact shading and debris | 2026-12-19 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -68,6 +69,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Blend sand along shared stone floor and wall edges, including sloped ramps
 - [x] Reduce canyon haze and improve floor detail with native rendering and 8× anisotropic filtering.
 - [x] Vary sandstone grain, worn joints, cliff bedding and sand patches with optional color maps.
+- [x] Environment 3A–3B — shade inside corners and scatter dry stone chips with soft contact shadows.
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
@@ -128,6 +130,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-19 — Canyon contact detail (Codex)
+
+* [Comparison and checks](updates/2026-12-19_codex_contact_detail.md)
+* Dry seams shade both surfaces. Batches of small rocks hug the wall without adding physics bodies.
+* Two split-ramp placement assertions also fail with the Phase 2 loader. Pickup code is unchanged.
 
 ### 2026-12-19 — Stone variation (Codex)
 
