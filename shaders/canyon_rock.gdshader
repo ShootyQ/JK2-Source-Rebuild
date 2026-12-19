@@ -293,6 +293,8 @@ void fragment() {
 	NORMAL_MAP = n_sample;
 	NORMAL_MAP_DEPTH = normal_strength * dist_fade * mix(1.0, 1.15, up_mask);
 
+	float mineral = 0.0;
+	float runoff = 0.0;
 	// Vertical splits cross softer horizontal beds. Use a continuous world
 	// field so the cracks turn corners and stay fixed as the camera moves.
 	if (eroded_cliff) {
@@ -312,8 +314,19 @@ void fragment() {
 		float groove = max(split, seam);
 		col *= 1.0 - cliff * (groove * 0.58 + varnish * 0.12);
 
+		// Pale deposits follow porous bedding. Dark runoff leaves a thin
+		// drying rim above the main pool and collects in the fractures.
+		float porous = smoothstep(0.32, 0.63, weather * 0.56 + patch_n * 0.44);
+		float salt_line = abs(above_water - 0.54 - 0.24 * weather - 0.11 * grit);
+		float salt = 1.0 - smoothstep(0.025, 0.14 + pixel, salt_line);
+		float vein = 1.0 - smoothstep(0.035, 0.18, abs(bed - 0.25 + grit * 0.1));
+		mineral = cliff * porous * max(salt, vein * (0.68 + grit)) * detail;
+		runoff = cliff * smoothstep(0.35, 0.88, varnish + groove * 0.3) * porous;
+		col *= vec3(1.0) - vec3(0.36, 0.28, 0.20) * runoff;
+		col = mix(col, col * vec3(1.22, 1.45, 1.64) + vec3(0.12, 0.091, 0.056), mineral);
+
 		// Perturb the view-space normal from the height gradient without OBJ tangents.
-		float relief = 0.085 * strata - 0.034 * groove - 0.026 * varnish + 0.003 * grit;
+		float relief = 0.085 * strata - 0.034 * groove - 0.026 * varnish + 0.003 * grit + 0.006 * mineral;
 		vec3 r1 = cross(dy, NORMAL);
 		vec3 r2 = cross(NORMAL, dx);
 		float det = dot(dx, r1);
@@ -336,5 +349,6 @@ void fragment() {
 	METALLIC = 0.0;
 	// Worn slab faces catch grazing light while sandy joints remain matte.
 	SPECULAR = mix(0.05, 0.22, shore_wet) + 0.16 * paving * polish + 0.13 * film;
-	ROUGHNESS = mix(0.95, 0.52, shore_wet * 0.8) - 0.27 * paving * polish - 0.24 * film;
+	float surface_roughness = mix(0.95, 0.52, shore_wet * 0.8) - 0.27 * paving * polish - 0.24 * film;
+	ROUGHNESS = clamp(surface_roughness + 0.05 * mineral - 0.19 * runoff, 0.32, 1.0);
 }

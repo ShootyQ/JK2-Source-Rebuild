@@ -28,13 +28,13 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 		Color(0.86, 0.60, 0.38),
 		Color(0.76, 0.54, 0.34),
 		Color(0.80, 0.68, 0.58),
-		70.0, 260.0, 0.45
+		70.0, 260.0, 0.28
 	)
 	var inner_ring := _build_mountain_ring(
 		Vector3(center.x, base_y, center.z),
 		diag_r * 1.12, diag_r * 2.35,
-		(rim_y - base_y) + 12.0, (rim_y - base_y) + 78.0,
-		128, 17, mat_inner, true
+		(rim_y - base_y) + 3.0, (rim_y - base_y) + minf(68.0, diag_r * 0.74),
+		512, 17, mat_inner, true
 	)
 	inner_ring.name = "InnerCanyonMesas"
 	root.add_child(inner_ring)
@@ -47,13 +47,13 @@ static func build(parent: Node3D, map_aabb: AABB, water_level_y: float, rock_sha
 		Color(0.74, 0.52, 0.38),
 		Color(0.68, 0.50, 0.38),
 		Color(0.76, 0.68, 0.64),
-		95.0, 320.0, 0.78
+		95.0, 320.0, 0.55
 	)
 	var outer_ring := _build_mountain_ring(
 		Vector3(center.x, base_y - 12.0, center.z),
 		diag_r * 2.40, diag_r * 5.20,
-		(rim_y - base_y) + 55.0, (rim_y - base_y) + 185.0,
-		140, 43, mat_outer, false
+		(rim_y - base_y) + 14.0 + diag_r * 0.34, (rim_y - base_y) + 14.0 + diag_r * 1.92,
+		448, 43, mat_outer, false
 	)
 	outer_ring.name = "OuterDesertPeaks"
 	root.add_child(outer_ring)
@@ -126,46 +126,26 @@ static func _make_mountain_mat(
 	return mat
 
 
-static func _ridged_height(angle: float, radial_t: float, seed_val: int, min_h: float, max_h: float, mesa_style: bool) -> float:
-	# Multi-octave ridged multifractal heightfield for realistic sharp desert mountain crests & mesas!
-	var s := float(seed_val)
-	var r1 := 1.0 - absf(sin(angle * 3.0 + s * 1.3 + radial_t * 1.4))
-	var r2 := 1.0 - absf(sin(angle * 7.0 - s * 2.1 - radial_t * 2.2))
-	var r3 := 1.0 - absf(cos(angle * 13.0 + s * 0.7 + radial_t * 3.1))
-	var r4 := 1.0 - absf(sin(angle * 23.0 + s * 3.9 - radial_t * 4.5))
-	var r5 := 1.0 - absf(cos(angle * 37.0 - s * 1.7 + radial_t * 6.0))
-
-	# Sharpen ridges (pow > 1 creates crisp eroded mountain spines and deep canyon saddles!)
-	var h := pow(r1, 1.45) * 0.44 + pow(r2, 1.55) * 0.26 + pow(r3, 1.65) * 0.16 + pow(r4, 1.8) * 0.09 + pow(r5, 2.0) * 0.05
-	h = clampf(h, 0.0, 1.0)
-
-	if mesa_style:
-		# Classic Monument Valley flat-topped stepped mesa plateaus with sheer sandstone cliffs!
-		if h > 0.68:
-			h = 0.68 + (h - 0.68) * 0.22
-		elif h > 0.36 and h < 0.52:
-			h = lerpf(h, 0.44, 0.55)
+# Sample around a circle so the noise is continuous through the closing seam.
+# Slow changes across the radius keep each buttress connected to its crest.
+static func _ridge_profile(noise: FastNoiseLite, direction: Vector2, t: float, mesa: bool) -> Vector2:
+	var broad := noise.get_noise_2dv(direction * (1.85 + t * 0.22))
+	var folded := noise.get_noise_2dv(direction * (6.2 + t * 0.85))
+	var cut := noise.get_noise_2dv(direction * (29.0 + t * 2.6))
+	var ridge := clampf(0.44 + broad * 0.43 + folded * 0.085, 0.0, 1.0)
+	var crest := 0.56 + broad * 0.09 + folded * 0.045
+	var rise: float
+	if mesa:
+		# A shallow scree fan, two steep risers and a chipped cap.
+		rise = 0.42 * smoothstep(0.0, crest, t)
+		rise += 0.21 * smoothstep(crest - 0.30, crest - 0.18, t)
+		rise += 0.37 * smoothstep(crest - 0.12, crest - 0.025, t)
+		ridge = 0.16 * ridge + 0.33 * smoothstep(0.16, 0.38, ridge) + 0.38 * smoothstep(0.47, 0.65, ridge)
 	else:
-		# Dramatic sharp jagged desert range peaks
-		h = pow(h, 1.12)
-
-	# Radial mountain cross-section envelope: gradual talus skirt -> sheer cliff/peak -> outer back-slope
-	var env := 0.0
-	if radial_t < 0.15:
-		env = radial_t / 0.15 * 0.42
-	elif radial_t < 0.42:
-		var u := (radial_t - 0.15) / 0.27
-		env = lerpf(0.42, 0.92, pow(u, 0.72) if mesa_style else u)
-	elif radial_t < 0.66:
-		var u := (radial_t - 0.42) / 0.24
-		env = lerpf(0.92, 1.0, sin(u * PI * 0.5)) if mesa_style else lerpf(0.92, 1.0, u)
-	else:
-		var u := (radial_t - 0.66) / 0.34
-		env = lerpf(1.0, 0.18, u * u)
-
-	# Fine vertical erosion gullies carved into the flanks
-	var gully := sin(angle * 48.0 + s * 2.7) * 0.035 * (1.0 - absf(radial_t - 0.5) * 1.6)
-	return lerpf(min_h, max_h, clampf(h + gully, 0.0, 1.0)) * env
+		rise = smoothstep(0.0, crest, t)
+		ridge = ridge * 0.76 + (1.0 - absf(folded)) * 0.19
+	rise *= 1.0 - smoothstep(crest + 0.025, 1.0, t)
+	return Vector2(rise, clampf(ridge + cut * 0.032, 0.0, 1.0))
 
 
 static func _build_mountain_ring(
@@ -179,40 +159,35 @@ static func _build_mountain_ring(
 	mat: Material,
 	mesa_style: bool
 ) -> MeshInstance3D:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_val
+	noise.frequency = 1.0
+	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var rings := 21 if mesa_style else 15
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var direction := Vector2.from_angle(TAU * i / segs)
+		var warp := noise.get_noise_2dv(direction * 4.2) * 0.075
+		for j in rings:
+			var t := float(j) / (rings - 1)
+			# Zero at both boundaries. The derivative stays positive so rows never fold.
+			var radius := lerpf(r_inner, r_outer, t + warp * sin(PI * t))
+			var profile := _ridge_profile(noise, direction, t, mesa_style)
+			var height := profile.x * lerpf(min_h, max_h, profile.y)
+			st.add_vertex(Vector3(direction.x * radius, height, direction.y * radius))
 
-	# 9 radial bands x 128-140 angular segments = crisp, natural eroded desert mountains & mesas!
-	var rings := 9
-	var grid: Array = []
-	for ring_i in range(rings):
-		var row: Array[Vector3] = []
-		var t_rad := float(ring_i) / float(rings - 1)
-		for i in range(segs + 1):
-			var ang := (float(i) / float(segs)) * TAU
-			var r_warp := sin(ang * 9.0 + float(seed_val)) * (r_outer - r_inner) * 0.045
-			var rad: float = lerpf(r_inner, r_outer, t_rad)
-			if ring_i > 0 and ring_i < rings - 1:
-				rad += r_warp
-			var y: float = 0.0 if ring_i == 0 else _ridged_height(ang, t_rad, seed_val, min_h, max_h, mesa_style)
-			row.append(Vector3(cos(ang) * rad, y, sin(ang) * rad))
-		grid.append(row)
-
-	for r_i in range(rings - 1):
-		var row_a: Array[Vector3] = grid[r_i]
-		var row_b: Array[Vector3] = grid[r_i + 1]
-		for i in range(segs):
-			var p00: Vector3 = row_a[i]
-			var p10: Vector3 = row_a[i + 1]
-			var p01: Vector3 = row_b[i]
-			var p11: Vector3 = row_b[i + 1]
-			st.add_vertex(p00)
-			st.add_vertex(p01)
-			st.add_vertex(p10)
-			st.add_vertex(p10)
-			st.add_vertex(p01)
-			st.add_vertex(p11)
-
+	# Reuse both sides of the seam for smooth normals and a closed skyline.
+	for i in segs:
+		for j in rings - 1:
+			var a := i * rings + j
+			var b := ((i + 1) % segs) * rings + j
+			st.add_index(a)
+			st.add_index(a + 1)
+			st.add_index(b)
+			st.add_index(b)
+			st.add_index(a + 1)
+			st.add_index(b + 1)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
