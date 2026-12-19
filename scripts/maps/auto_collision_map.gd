@@ -101,9 +101,14 @@ func _ready() -> void:
 		Color(0.88, 0.76, 0.58), Color(0.56, 0.44, 0.30), Color(0.92, 0.82, 0.64),
 		0.15, 0.16, 0.24, 0.88, 0.45, main_water_y
 	)
+	var grain := _stone_variant("sandstone", load("res://assets/materials/oasis/canyon_sand_albedo.jpg"))
 	# Imported ledge tops can share a material with their vertical cliff faces.
 	for stone in [mat_floor_rock, mat_cliff_a, mat_cliff_b, mat_cliff_c]:
 		if stone is ShaderMaterial:
+			var family := "sand" if stone == mat_floor_rock else "cliff"
+			var alternate := _stone_variant(family, stone.get_shader_parameter("alt_albedo"))
+			stone.set_shader_parameter("alt_albedo", alternate)
+			stone.set_shader_parameter("slab_grain", grain)
 			stone.set_shader_parameter("paved_ledges", true)
 			stone.set_shader_parameter("eroded_cliff", stone != mat_floor_rock)
 
@@ -1173,6 +1178,17 @@ func _make_emissive(albedo: Color, emit_col: Color, energy: float) -> StandardMa
 	mat.emission_energy_multiplier = energy
 	mat.roughness = 0.25
 	return mat
+
+
+# Optional seamless color maps. Resolve once at map load, never per frame.
+func _stone_variant(family: String, fallback: Texture2D) -> Texture2D:
+	for extension in ["png", "jpg", "webp"]:
+		var path := "res://assets/materials/oasis/variants/%s_albedo.%s" % [family, extension]
+		if ResourceLoader.exists(path, "Texture2D"):
+			var texture := load(path) as Texture2D
+			if texture != null:
+				return texture
+	return fallback
 
 
 func _make_canyon_rock(

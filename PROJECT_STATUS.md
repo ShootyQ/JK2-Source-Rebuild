@@ -16,6 +16,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Dev | Task | Branch | Files / Folders Being Edited | ⛔ Do NOT Touch / Wait On | Started |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Codex | Canyon clarity | fix/canyon-clarity | project.godot, auto_collision_map.gd, canyon_rock and desert_sky shaders | Oasis atmosphere and filtering | 2026-12-19 |
+| Codex | Stone and sand variation | feat/oasis-texture-variation | canyon_rock.gdshader, auto_collision_map.gd, material tests | Stone variation masks and material bindings | 2026-12-19 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -66,6 +67,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
 - [x] Blend sand along shared stone floor and wall edges, including sloped ramps
 - [x] Reduce canyon haze and improve floor detail with native rendering and 8× anisotropic filtering.
+- [x] Vary sandstone grain, worn joints, cliff bedding and sand patches with optional color maps.
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
@@ -126,6 +128,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-19 — Stone variation (Codex)
+
+* [Material changes and checks](updates/2026-12-19_codex_variation.md)
+* The shader varies stone and grit using existing images. Optional images go in `assets/materials/oasis/variants/`.
+* This branch includes the clarity pass and preserves its settings.
 
 ### 2026-12-19 — Canyon clarity (Codex)
 
