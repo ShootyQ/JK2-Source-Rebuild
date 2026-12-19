@@ -110,3 +110,7 @@ Each player owns a `light_fx.gd` node. Particle batches share geometry while uni
 ### Neutral Force visuals
 
 The host sends launch positions and Pull source paths from the accepted cast in `force_system.gd`. `neutral_fx.gd` creates temporary world-space children of the caster, copies mesh geometry without scripts or colliders, and follows the caster during Pull. The existing offscreen loading viewport warms these effects. The HUD draws markers and speed streaks above a local screen shader that is hidden outside Jump and Seeing. Visible nodes tagged `force_secret` or `force_destructible` participate in Seeing's line-of-sight scan.
+
+### Stone floor and wall contacts
+
+During OBJ loading, `auto_collision_map.gd` matches welded stone edges on walkable faces to walls rising from those planes. It follows the corresponding subdivision points after displacement and stores up to two distances in UV2, offset by one metre so zero means no data. `canyon_rock.gdshader` takes the minimum after interpolation and reuses the sand texture to blend color, polish and normal detail. The runtime mesh keeps its original positions and triangle order.

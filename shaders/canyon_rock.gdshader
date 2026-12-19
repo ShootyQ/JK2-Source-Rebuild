@@ -25,6 +25,7 @@ uniform float normal_strength : hint_range(0.0, 1.5) = 0.65;
 uniform bool eroded_cliff = false;
 uniform bool shore_bank = false;
 uniform bool shore_stone = false;
+uniform float contact_dust : hint_range(0.0, 1.0) = 0.9;
 uniform bool paved_ledges = false;
 uniform float water_level_y = -999.0;
 uniform float wetness_height : hint_range(0.2, 4.0) = 1.6;
@@ -153,7 +154,13 @@ void fragment() {
 
 	// Crisp wind-rippled desert sand & river-pebble gravel on upward-facing ledges, slopes & base floor!
 	float up_mask = smoothstep(0.54, 0.86, wn.y) * sand_slope_blend;
-	vec3 sand_tex = texture(sand_albedo, v_world_pos.xz * 0.36).rgb * vec3(0.82, 0.68, 0.48);
+	float seam = min(UV2.x, UV2.y) - 1.0;
+	// Carry grain up the wall without stretching the floor sample vertically.
+	vec2 sand_uv = v_world_pos.xz;
+	if (seam >= 0.0) {
+		sand_uv += wn.xz * min(seam, 0.8) * steep_mask * contact_dust;
+	}
+	vec3 sand_tex = texture(sand_albedo, sand_uv * 0.36).rgb * vec3(0.82, 0.68, 0.48);
 	vec3 cobble_tex = texture(alt_albedo, v_world_pos.xz * 0.28).rgb * vec3(0.66, 0.54, 0.38);
 	float cobble_mask = smoothstep(0.36, 0.68, patch_n) * 0.62;
 	vec3 base_ground = mix(sand_tex, cobble_tex, cobble_mask);
@@ -202,6 +209,22 @@ void fragment() {
 			sandstone(v_world_pos.xz, pixel, mix(col, cobble_tex, 0.42), slab, tilt, polish);
 			col = mix(col, slab, paving);
 		}
+	}
+
+	// One continuous deposit across both materials. Other props
+	// have no contact data and keep their existing shoreline shading.
+	float dust = 0.0;
+	if (seam >= 0.0 && seam < 0.8 && contact_dust > 0.0) {
+		vec2 grain_uv = v_world_pos.xz + v_world_pos.y * vec2(0.71, 0.53);
+		float scatter = value_noise(grain_uv * 2.4) * 0.7 + value_noise(grain_uv * 12.0) * 0.3;
+		float reach = mix(0.22, 0.68, smoothstep(0.25,0.86,wn.y)) * (0.46 + scatter * 0.7);
+		dust = (1.0 - smoothstep(0.0, reach, seam)) * contact_dust;
+		dust *= smoothstep(0.06, 0.52, above_water);
+		vec3 sediment = sand_tex * vec3(0.8, 0.74, 0.68) * (0.8 + scatter * 0.4);
+		col = mix(col, sediment, dust);
+		col *= 1.0 - 0.28 * dust * (1.0 - smoothstep(0.0, 0.11, seam));
+		polish *= 1.0 - dust;
+		tilt *= 1.0 - dust;
 	}
 
 	// Subtle organic desert-moss accents tucked near the damp bank & rock bases
@@ -259,6 +282,7 @@ void fragment() {
 		NORMAL_MAP_DEPTH *= 1.0 - paving;
 	}
 
+	NORMAL_MAP_DEPTH *= 1.0 - dust * 0.75;
 	ALBEDO = col;
 	EMISSION = col * 0.05 + bounce;
 	METALLIC = 0.0;

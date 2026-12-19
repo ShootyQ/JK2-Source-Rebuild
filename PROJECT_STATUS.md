@@ -64,6 +64,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
 - [ ] Tune JK movement feel (strafe acceleration, air control, Force Jump fall-damage protection)
 - [x] Build `tools/jkl_to_godot.py` importer (converts any `.JKL` or `.GOB` — including `JK1MP.GOB` `m10.jkl` Canyon Oasis & Bear's custom maps — into a 1:1 Godot 4 `.obj` + `.tscn` with auto-collision, 5-texture Oasis PBR mapping, organic rock sculpting, 360° desert mountain vista + palms, Star Wars louvered wall sconces, and natural shoreline dressing)
+- [x] Blend sand along shared stone floor and wall edges, including sloped ramps
 - [ ] Interactive sliding blast door + animated red/green wall switch scene (`scenes/props/blast_door.tscn`)
 
 ### Phase 2 — Force Power Framework & Core 4 Powers
@@ -124,6 +125,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-19 — Stone material blending (Codex)
+
+* [Before and after, backup and playtest](updates/2026-12-19_codex_stone_blend.md)
+* The OBJ loader records seam distances and the canyon shader softens dry inside corners. No level conversion is required.
+* Verified a test corner. Check the imported Canyon Oasis ramp and performance on the laptop.
 
 ### 2026-12-18 — GLB loot backpacks (Codex)
 

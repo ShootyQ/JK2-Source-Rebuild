@@ -629,6 +629,10 @@ func _is_organic_rock_mat(mname: String) -> bool:
 	return _has_any(low, ["clif", "frock", "rock", "sand"])
 
 
+func _is_blend_stone(material: String) -> bool:
+	return _is_organic_rock_mat(material) or _has_any(material.to_lower(), ["flr", "floor", "gnd", "templ"])
+
+
 func _vkey(p: Vector3) -> Vector3i:
 	return Vector3i(roundi(p.x * 40.0), roundi(p.y * 40.0), roundi(p.z * 40.0))
 
@@ -716,6 +720,99 @@ func _wall_anchor(a: Vector3, b: Vector3, c: Vector3, height: float) -> Vector3:
 	if is_equal_approx(center.y, tip.y):
 		return center
 	return center.lerp(tip, clampf(inverse_lerp(center.y, tip.y, height), 0.0, 0.88))
+
+
+# Find inside corners on the source faces before rounding changes their slopes.
+# A wall must rise above the adjoining floor plane. Ledge lips and ceilings
+# therefore never seed a dust band. Weld by position across material/UV splits.
+func _stone_contacts(groups: Dictionary, verts: Array[Vector3]) -> Array:
+	var floors := {}
+	var walls := {}
+	for name_key: String in groups:
+		if not _is_blend_stone(name_key):
+			continue
+		for tri in groups[name_key]:
+			var points := [verts[tri[0]], verts[tri[2]], verts[tri[4]]]
+			var normal: Vector3 = (points[2] - points[0]).cross(points[1] - points[0]).normalized()
+			if normal == Vector3.ZERO or (normal.y < 0.68 and absf(normal.y) > 0.52):
+				continue
+			for i in 3:
+				var a: Vector3 = points[i]
+				var b: Vector3 = points[(i+1)%3]
+				var key := _edge_key(_vkey(a), _vkey(b))
+				if normal.y >= 0.68:
+					floors[key] = [a, b, normal]
+				else:
+					walls[key] = points[(i+2)%3]
+	var contacts := []
+	for key in floors:
+		if walls.has(key):
+			var floor_face: Array = floors[key]
+			if floor_face[2].dot(walls[key] - floor_face[0]) > 0.02:
+				contacts.append(floor_face)
+	return contacts
+
+
+# Index the displaced contact segments by welded vertex. Include nearby
+# small triangles, without projecting through walls onto disconnected floors.
+func _index_contacts(contacts: Array, steps: int, positions: Dictionary, neighbors: Dictionary) -> Dictionary:
+	var nearby := {}
+	for edge in contacts:
+		var start: Vector3 = edge[0]
+		var end: Vector3 = edge[1]
+		var keys := []
+		for i in range(steps + 1):
+			var k := _vkey(start.lerp(end, float(i) / steps))
+			if i == 0 or i == steps or positions.has(k):
+				keys.append(k)
+		for i in range(1, keys.size()):
+			var a: Vector3 = positions.get(keys[i-1], start)
+			var b: Vector3 = positions.get(keys[i], end)
+			var segment := [a, b]
+			var pending := [keys[i-1], keys[i]]
+			var visited := {}
+			while not pending.is_empty():
+				var k: Vector3i = pending.pop_back()
+				if visited.has(k):
+					continue
+				visited[k] = true
+				if not nearby.has(k):
+					nearby[k] = []
+				nearby[k].append(segment)
+				for other in neighbors.get(k, {}):
+					var point: Vector3 = positions[other]
+					if point.distance_squared_to(Geometry3D.get_closest_point_to_segment(point, a, b)) < 0.64:
+						pending.append(other)
+	return nearby
+
+
+# Keep the two closest lines separate through interpolation. Taking the
+# minimum at vertices would cover entire floor triangles in enclosed rooms.
+func _contact_uv(nearby: Dictionary, keys: Array, a: Vector3, b: Vector3, c: Vector3) -> Array:
+	if not nearby.has(keys[0]) and not nearby.has(keys[1]) and not nearby.has(keys[2]):
+		return [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	var first := Vector3.ONE * 1000.0
+	var second := first
+	var seen := {}
+	for key in keys:
+		if not nearby.has(key):
+			continue
+		for line in nearby[key]:
+			if seen.has(line):
+				continue
+			seen[line] = true
+			var d := Vector3(
+				a.distance_to(Geometry3D.get_closest_point_to_segment(a, line[0], line[1])),
+				b.distance_to(Geometry3D.get_closest_point_to_segment(b, line[0], line[1])),
+				c.distance_to(Geometry3D.get_closest_point_to_segment(c, line[0], line[1])))
+			if d.dot(Vector3.ONE) < first.dot(Vector3.ONE):
+				second = first
+				first = d
+			elif d.dot(Vector3.ONE) < second.dot(Vector3.ONE):
+				second = d
+	# Offset both channels by one so absent UV2 data (zero) is unambiguous.
+	return [Vector2(first.x, second.x) + Vector2.ONE, Vector2(first.y, second.y) + Vector2.ONE,
+			Vector2(first.z, second.z) + Vector2.ONE]
 
 
 func _build_solid_mesh_organic(
@@ -896,7 +993,11 @@ func _build_solid_mesh_organic(
 	smooth_n = _compute_smooth_normals(indexed_by_mat, pos_by_key)
 
 	# 7. Commit crisp man-made surfaces first, then sculpted organic rock surfaces
-	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, null, wall_spots)
+	var contacts := _stone_contacts(solid_groups, verts)
+	var nearby := _index_contacts(contacts, 1 << subdiv_passes, pos_by_key, adj)
+	# Crisp faces have no subdivision vertices. Use the full original segments.
+	var crisp_contacts := _index_contacts(contacts, 1, {}, {})
+	var mesh := _build_mesh_from_groups(crisp_groups, verts, uvs, light_pts, null, wall_spots, crisp_contacts)
 	for mat_name_var in indexed_by_mat.keys():
 		var mat_name: String = str(mat_name_var)
 		var tris: Array = indexed_by_mat[mat_name]
@@ -919,10 +1020,14 @@ func _build_solid_mesh_organic(
 			var n0: Vector3 = smooth_n.get(k0, fn).normalized()
 			var n1: Vector3 = smooth_n.get(k1, fn).normalized()
 			var n2: Vector3 = smooth_n.get(k2, fn).normalized()
+			var contact := _contact_uv(nearby, tri, p0, p1, p2)
+			st.set_uv2(contact[0])
 			st.set_normal(n0)
 			st.add_vertex(p0)
+			st.set_uv2(contact[1])
 			st.set_normal(n1)
 			st.add_vertex(p1)
+			st.set_uv2(contact[2])
 			st.set_normal(n2)
 			st.add_vertex(p2)
 		var surf_idx := mesh.get_surface_count()
@@ -957,7 +1062,8 @@ func _build_mesh_from_groups(
 	uvs: Array[Vector2],
 	light_pts: Array,
 	horiz_tris: Variant,
-	wall_spots: Array = []
+	wall_spots: Array = [],
+	contacts: Dictionary = {}
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for mat_name_var in groups.keys():
@@ -965,6 +1071,7 @@ func _build_mesh_from_groups(
 		var tris: Array = groups[mat_name]
 		if tris.is_empty():
 			continue
+		var blend_stone := not contacts.is_empty() and _is_blend_stone(mat_name)
 		var is_light := mat_name.to_lower().contains("light")
 		var is_amber := mat_name.to_lower().contains("light2")
 		var st := SurfaceTool.new()
@@ -997,14 +1104,22 @@ func _build_mesh_from_groups(
 					"max_xz": Vector2(max_x, max_z),
 				})
 
+			var contact := []
+			if blend_stone:
+				contact = _contact_uv(contacts, [_vkey(p0), _vkey(p1), _vkey(p2)], p0, p1, p2)
+				st.set_uv2(contact[0])
 			st.set_normal(n)
 			if t[1] >= 0 and t[1] < uvs.size():
 				st.set_uv(uvs[t[1]])
 			st.add_vertex(p0)
+			if not contact.is_empty():
+				st.set_uv2(contact[1])
 			st.set_normal(n)
 			if t[3] >= 0 and t[3] < uvs.size():
 				st.set_uv(uvs[t[3]])
 			st.add_vertex(p1)
+			if not contact.is_empty():
+				st.set_uv2(contact[2])
 			st.set_normal(n)
 			if t[5] >= 0 and t[5] < uvs.size():
 				st.set_uv(uvs[t[5]])
