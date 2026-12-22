@@ -73,8 +73,8 @@ func run() -> void:
 		rifle.fire(true) # Headless displays cannot capture the pointer.
 	var alt = pawn._arena_audio.channels.get("concussion_alt")
 	var pressure = pawn._arena_audio.channels.get("pressure")
-	check(alt != null and alt.stream == Audio.load_wav("concuss1.wav") and alt.playing, "Focused voice")
-	check(pressure != null and pressure.playing and pressure.bus == &"SFX", "Independent pressure sound")
+	check(alt != null and alt.stream == Audio.load_wav(pawn._arena_audio._secondary_sound) and alt.playing, "Focused voice")
+	check(pressure == null and alt.bus == &"SFX", "One unlayered secondary sound")
 	check(pawn.power_cells == 0 and pawn.health + pawn.shields == before, "Focused shot has no splash")
 	check(rifle.find_children("PressureWave*", "MeshInstance3D", false, false).size() == 6, "Six safety waves")
 	for child in pawn.get_children():

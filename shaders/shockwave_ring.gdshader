@@ -22,9 +22,21 @@ float noise2(vec2 p) {
 	);
 }
 
+uniform float terrain_radius = 0.0;
+varying vec3 offset;
+
+void vertex() {
+	offset = VERTEX;
+	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	if (terrain_radius > 0.0) {
+		view_pos.xyz *= 0.998;
+	}
+	POSITION = PROJECTION_MATRIX * view_pos;
+}
+
 void fragment() {
 	vec2 uv = (UV - 0.5) * 2.0;
-	float r = length(uv);
+	float r = terrain_radius > 0.0 ? length(offset) / terrain_radius : length(uv);
 	if (r > 1.0) {
 		discard;
 	}
@@ -34,6 +46,10 @@ void fragment() {
 	if (ion) {
 		// Sampling a circle avoids a visible seam at the atan wrap.
 		vec2 dir = uv / max(r, 0.001);
+		if (terrain_radius > 0.0) {
+			vec3 unit = offset / max(length(offset), 0.001);
+			dir = unit.xy + unit.z * vec2(.63,-.77);
+		}
 		n1 = noise2(dir * 5.0 + seed - progress * 4.0);
 		n2 = noise2(dir * 13.0 - seed + r * 4.0);
 	}
@@ -52,6 +68,11 @@ void fragment() {
 
 	float intensity = ring_mask * edge_fade * time_fade;
 	vec3 col = mix(wave_color, ion ? vec3(0.17, 0.76, 1.0) : vec3(1.0, 0.96, 0.86), clamp(leading * 0.85, 0.0, 1.0));
+	// A broad, continuous wash remains visible where the billboard meets rock.
+	if (terrain_radius > 0.0) {
+		float wash = (1.0 - smoothstep(0.0, front + 0.12, r)) * (1.0-progress);
+		intensity += wash * 0.82;
+	}
 	ALBEDO = col * (1.55 * intensity);
 	ALPHA = clamp(intensity, 0.0, 0.95);
 }

@@ -19,7 +19,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Stone and sand variation | feat/oasis-texture-variation | canyon_rock.gdshader, auto_collision_map.gd, material tests | Stone variation masks and material bindings | 2026-12-19 |
 | Codex | Environment 3A and 3B | feat/oasis-contact-detail | Oasis terrain detail, canyon shader, tests | Contact shading and debris | 2026-12-19 |
 | Codex | Environment 3C–3E | feat/oasis-weathering-vista | Canyon weathering, industrial surfaces, distant mountains | Weathering, metal materials and skyline | 2026-12-19 |
-| Codex | Concussion rifle and basin flora | feat/oasis-concussion | Player, weapons, pickups, HUD, shoreline, tests | Rifle, basin plants and secondary fire audio | 2026-12-22 |
+| Codex | Concussion rifle and basin flora | feat/oasis-concussion | Player, weapons, pickups, HUD, shoreline, tests | Rifle, blast surfaces and original fire audio | 2026-12-22 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -133,6 +133,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-22 — Ion wall coverage and original cue (Codex)
+
+* [Refresh instructions and checks](updates/2026-12-22_codex_ion_wall.md)
+* Increased visual radius 20% and wrapped both layers across indexed map faces.
+* Safety fire uses a single voice with optional local weapon-script lookup.
 
 ### 2026-12-22 — Safety fire audio (Codex)
 

@@ -58,10 +58,9 @@ static func project(space: PhysicsDirectSpaceState3D, center: Vector3, normal: V
 # On converted terrain reuse the rendered faces themselves. A spherical
 # falloff wraps the floor-to-wall joint without holes or a grid cutoff.
 const TerrainFaces := preload("res://scripts/maps/oasis_faces.gd")
-static func terrain(faces: TerrainFaces, center: Vector3) -> ArrayMesh:
+static func terrain(faces: TerrainFaces, center: Vector3, radius := SIZE * 0.5) -> ArrayMesh:
 	var points := PackedVector3Array()
-	var radius := SIZE * 0.5
-	var bounds := AABB(-Vector3.ONE * radius, Vector3.ONE * SIZE)
+	var bounds := AABB(-Vector3.ONE * radius, Vector3.ONE * radius * 2.0)
 	var planes: Array[Plane] = []
 	for axis in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
 		planes.append(Plane(axis, radius))

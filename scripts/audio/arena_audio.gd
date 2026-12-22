@@ -50,6 +50,7 @@ var _depth_time := 0.0
 var _hum: AudioStreamPlayer3D
 var _reverb: AudioEffectReverb
 var _filter: AudioEffectLowPassFilter
+var _secondary_sound := ""
 var _bus := -1
 var _dive := 0.0
 
@@ -59,6 +60,7 @@ func _ready() -> void:
 	local = pawn.is_multiplayer_authority()
 	_previous = pawn.global_position
 	if local:
+		_secondary_sound = _select_secondary()
 		Audio.load_wav("bcchargeup.wav", true)
 		Audio.load_wav("railchargefly01.wav", true)
 		for group in FORCE.values() + PAIN.values() + [SUPPLY.values(), OTHER]:
@@ -121,13 +123,23 @@ func play(channel: String, sound: String, gain := -5.0, fallback := "", pitch :=
 	voice.play()
 
 
+static func _select_secondary() -> String:
+	var cue := Audio.secondary_cue()
+	var clip := Audio.load_wav(cue)
+	if clip != null:
+		var samples := clip.data
+		if samples.count(0) < samples.size():
+			return cue
+	return "ion_pressure.wav"
+
+
 func concussion(focused: bool, impact: bool, point: Vector3) -> void:
 	if not local and pawn._force.concealed_from_viewer():
 		return
 	if focused:
-		# Keep the local recording, with an independent pulse for the six wavefronts.
-		play("concussion_alt", "concuss1.wav", -3.0)
-		play("pressure", "ion_pressure.wav", -2.0)
+		if _secondary_sound.is_empty():
+			_secondary_sound = _select_secondary()
+		play("concussion_alt", _secondary_sound, -2.0)
 		return
 	play("weapon", "concuss5.wav", -2.0)
 	if impact:

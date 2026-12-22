@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Mark := preload("res://scripts/weapons/blast_mark.gd")
 const BURST := preload("res://shaders/ion_burst.gdshader")
 const WAVE := preload("res://shaders/shockwave_ring.gdshader")
 
@@ -90,18 +91,30 @@ static func _waves(parent: Node, origin: Vector3, axis: Vector3, distance: float
 
 
 static func _blast(parent: Node, point: Vector3, normal: Vector3, radius: float) -> void:
+	# Cover a larger visual area without changing the server damage radius.
+	var extent := radius * 1.2
+	var center := point - normal * 0.09
+	var patch: ArrayMesh
+	for body in parent.get_tree().get_nodes_in_group("oasis_terrain"):
+		if body.get_world_3d() == parent.get_viewport().find_world_3d():
+			patch = Mark.terrain(body.get_meta("oasis_faces"), center, extent)
+			if patch != null:
+				break
 	for surface in [false, true]:
 		var quad := QuadMesh.new()
-		quad.size = Vector2.ONE * radius * (2.1 if surface else 1.45)
+		quad.size = Vector2.ONE * extent * (2.1 if surface else 1.45)
 		var mat := ShaderMaterial.new()
 		mat.shader = WAVE if surface else BURST
 		mat.set_shader_parameter("seed", randf() * 50)
 		if surface:
 			mat.set_shader_parameter("ion", true)
 			mat.set_shader_parameter("wave_color", Vector3(0.015,0.24,1.0))
-		var disc := _mesh(parent, quad, point, mat)
+		var wrap := patch != null
+		if wrap:
+			mat.set_shader_parameter("terrain_radius", extent if surface else extent * 0.725)
+		var disc := _mesh(parent, patch if wrap else quad, center if wrap else point, mat)
 		disc.name = "ShockFront" if surface else "IonBurst"
-		if surface:
+		if surface and not wrap:
 			disc.quaternion = Quaternion(Vector3.BACK, normal)
 		var fade := disc.create_tween()
 		fade.tween_method(func(t: float): mat.set_shader_parameter("progress", t), 0.0, 1.0, 0.48 if surface else 0.59)
@@ -110,7 +123,7 @@ static func _blast(parent: Node, point: Vector3, normal: Vector3, radius: float)
 	var light := OmniLight3D.new()
 	light.top_level = true
 	light.light_color = Color(0.09, 0.45, 1)
-	light.omni_range = radius * 1.6
+	light.omni_range = extent * 1.6
 	light.light_energy = 6.0
 	parent.add_child(light)
 	light.global_position = point + normal * 0.55
