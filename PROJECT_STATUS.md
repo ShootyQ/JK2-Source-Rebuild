@@ -19,7 +19,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Stone and sand variation | feat/oasis-texture-variation | canyon_rock.gdshader, auto_collision_map.gd, material tests | Stone variation masks and material bindings | 2026-12-19 |
 | Codex | Environment 3A and 3B | feat/oasis-contact-detail | Oasis terrain detail, canyon shader, tests | Contact shading and debris | 2026-12-19 |
 | Codex | Environment 3C–3E | feat/oasis-weathering-vista | Canyon weathering, industrial surfaces, distant mountains | Weathering, metal materials and skyline | 2026-12-19 |
-| Codex | Concussion rifle and basin flora | feat/oasis-concussion | Player, weapons, pickups, HUD, shoreline, tests | Rifle, blast surfaces and original fire audio | 2026-12-22 |
+| Codex | Concussion rifle and basin flora | feat/oasis-concussion | Player, weapons, pickups, HUD, shoreline, tests | Rifle, 3D blast and secondary audio lookup | 2026-12-22 |
 | Codex | Intro and loading art | feat/oasis-concussion | assets/ui/umd.png, assets/ui/statues.png | Intro and loading PNGs | 2026-12-22 |
 
 ### Conflict-Avoidance Recommendations
@@ -135,6 +135,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
 
+### 2026-12-22 — Plasma volume, secondary selection and mural (Codex)
+
+* [Sound selection and tests](updates/2026-12-22_codex_ion_volume.md)
+* Seven moving plasma lobes and a 3D shell expand from the surface.
+* Updated the small right-hand relief and added Windows audio preview.
 ### 2026-12-22 — Startup and loading art (Codex)
 
 * [Art and verification notes](updates/2026-12-22_codex_intro_art.md)

@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import extract_jk_sounds as audio
 import oasis_stations
@@ -36,6 +36,28 @@ class TestImport(unittest.TestCase):
             self.assertFalse(list(out.rglob("*.cog")))
         self.assertEqual(audio.secondary_cue(b"sound fireSound2=other.wav local"), "other.wav")
         self.assertIsNone(audio.secondary_cue(b"sound fireSound=primary.wav"))
+
+    def test_mode_and_audition(self):
+        with TemporaryDirectory() as temp:
+            source = Path(temp) / "Res2.gob"
+            out = Path(temp) / "output"
+            archive(source, {
+                b"cog/weap_09.cog": b"""sound first=concuss1.wav
+sound other=sound/second.wav
+if (mode == 0) { FireProjectile(player, shot, first, 0); }
+else { FireProjectile(player, beam, other, 0); }""",
+                b"sound/concuss1.wav": b"original",
+                b"sound/second.wav": b"alternate",
+            })
+            player = MagicMock()
+            with patch.dict("sys.modules", winsound=player), patch("builtins.input", side_effect=["r", "1"]):
+                audio.extract([source], out, preview=True)
+            library = out / "library"
+            self.assertEqual(json.loads((library / "catalog.json").read_text())["concussion_secondary"], "second.wav")
+            self.assertEqual(player.PlaySound.call_count, 4)
+            self.assertEqual((library / "secondary.txt").read_text(), "concuss1.wav")
+            self.assertEqual(len(list(library.glob("*.cog"))), 0)
+        self.assertEqual(audio.secondary_cue(b"sound fx=blast.wav\nif (fireMode == 1) PlaySoundThing(fx, player, 1);"), "blast.wav")
 
     def test_rail_rack(self):
         level = """section: georesource

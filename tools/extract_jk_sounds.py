@@ -62,7 +62,7 @@ def entries(path):
             f.seek(table + 4 + i * 136)
             off, length, raw = struct.unpack("<LL128s", f.read(136))
             name = raw.split(b"\0", 1)[0].decode("latin1").replace(chr(92), "/").lower()
-            weapon = name.endswith(".cog") and "conc" in name.split("/")[-1]
+            weapon = name.endswith(".cog") and length <= 1024 * 1024
             if not weapon and not name.endswith((".wav", ".snd")) and name.split("/")[-1] != "m10.jkl":
                 continue
             if off + length > size:
@@ -90,13 +90,36 @@ def sound_events(data):
     return events
 
 
+def script_text(data):
+    raw = data.decode("latin1").lower().replace(chr(92), "/")
+    return re.sub(r"(?m)#.*$|//.*$", "", raw)
+
+
+def sound_symbols(text):
+    return dict(re.findall(r'\bsound\s+(\w+)\s*=\s*["\']?(?:[\w.-]+/)*([\w.-]+\.wav)\b', text))
+
+
 def secondary_cue(data):
-    """Read sound bindings only. Never run or export the weapon script."""
-    text = re.sub(r"(?m)#.*$|//.*$", "", data.decode("latin1").lower())
-    sounds = dict(re.findall(r"\bsound\s+(\w+)\s*=\s*([\w.-]+\.wav)\b", text))
-    # FireProjectile(shooter, template, sound, ...). Prefer the explicit alternate.
-    for template, sound in re.findall(r"\bfireprojectile\s*\([^,]+,\s*(\w+)\s*,\s*(\w+)", text):
-        if sound in sounds and re.search(r"alt|second|2$", template):
+    """Resolve the sound argument in alternate fire, without executing COG."""
+    text = script_text(data)
+    sounds = sound_symbols(text)
+    alt = r"alt|second|_?2$"
+    # A mode check is stronger evidence than a numbered sound declaration.
+    for found in re.finditer(r"\b(fireprojectile\w*|playsound(?:thing|pos|local))\s*\(([^;]*)", text):
+        args = [arg.strip() for arg in found[2].split(",")]
+        projectile = found[1].startswith("fireprojectile")
+        if projectile and len(args) < 3:
+            continue
+        sound = args[2] if projectile else args[0]
+        if sound not in sounds:
+            continue
+        if projectile and re.search(alt, args[1]):
+            return sounds[sound]
+        before = text[:found.start()]
+        if re.search(r"(?:if\s*\(\s*(?:\w*mode|getsourceref\(\))\s*(?:==\s*1|!=\s*0)\s*\)"
+                     r"|(?:altfire|fire2|secondary)\s*:)[^{}]*\{?[^{}]*$", before):
+            return sounds[sound]
+        if re.search(r"if\s*\(\s*\w*mode\s*==\s*0\s*\)\s*\{[^{}]*\}\s*else\s*\{[^{}]*$", before):
             return sounds[sound]
     for key, wav in sounds.items():
         if re.search(r"alt|second|fire.*2|2.*fire", key):
@@ -104,10 +127,36 @@ def secondary_cue(data):
     return None
 
 
-def extract(gobs, out, listing=False, oasis=False):
+def audition(library, catalog, choices):
+    """Play the extracted files directly on Windows, keeping the choice local."""
+    import winsound
+    files = {row["source"].split("/")[-1]: row["file"] for row in reversed(catalog["files"])}
+    names = sorted(name for name in choices if name in files)
+    if not names:
+        print("No matching WAVs to preview.")
+        return
+    while True:
+        for i, name in enumerate(names, 1):
+            print(f"{i}: {name}", flush=True)
+            try:
+                winsound.PlaySound(str(library / files[name]), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+            except RuntimeError:
+                print("Windows could not play this recording.")
+        choice = input("Secondary number, R to replay, or Enter to keep current: ").strip().lower()
+        if not choice:
+            return
+        if choice.isdecimal() and 1 <= int(choice) <= len(names):
+            selected = names[int(choice) - 1]
+            (library / "secondary.txt").write_text(selected, encoding="utf-8")
+            print("Saved local concussion secondary:", selected)
+            return
+
+
+def extract(gobs, out, listing=False, oasis=False, preview=False):
     catalog = {"files": [], "aliases": {}, "missing": []}
     wavs = {}
-    secondary = None
+    bindings = set()
+    choices = {"concuss1.wav", "concuss5.wav"}
     level = None
     library = out / "library"
     if not listing:
@@ -117,7 +166,15 @@ def extract(gobs, out, listing=False, oasis=False):
         try:
             for i, (name, data) in enumerate(entries(path)):
                 if name.endswith(".cog"):
-                    secondary = secondary or secondary_cue(data)
+                    text = script_text(data)
+                    if ("conc" in name.split("/")[-1] or
+                            ("concuss" in text and "fireprojectile" in text and ("weapon" in text or "weap" in name))):
+                        symbols = sound_symbols(text)
+                        choices.update(symbols.values())
+                        print("Concussion script:", name, symbols)
+                        cue = secondary_cue(data)
+                        if cue:
+                            bindings.add(cue)
                     continue
                 if name.endswith(".jkl"):
                     if path.name.lower() == "jk1mp.gob" or len(gobs) == 1:
@@ -142,6 +199,7 @@ def extract(gobs, out, listing=False, oasis=False):
         return
     if catalog["files"]:
         names = sorted(wavs)
+        secondary = next(iter(bindings)) if len(bindings) == 1 else None
         if secondary and any(n.split("/")[-1] == secondary for n in names):
             catalog["concussion_secondary"] = secondary
             print("Concussion secondary from weapon script:", secondary)
@@ -158,6 +216,10 @@ def extract(gobs, out, listing=False, oasis=False):
         classes = sum("events" in row for row in catalog["files"])
         print(f"{len(catalog['files'])-classes} WAV, {classes} SND, {len(catalog['aliases'])} aliases")
         print("Catalog:", library / "catalog.json")
+        if preview:
+            audition(library, catalog, choices)
+        if (library / "secondary.txt").exists():
+            print("Local override:", (library / "secondary.txt").read_text(encoding="utf-8").strip())
     else:
         print("No audio found in selected archives.", file=sys.stderr)
     if oasis:
@@ -174,14 +236,17 @@ def main():
     ap.add_argument("path", type=Path, help="JK install directory or GOB")
     ap.add_argument("--list", action="store_true", help="List WAV and SND entries without writing")
     ap.add_argument("--oasis", action="store_true", help="Also import m10 pickups for existing maps")
+    ap.add_argument("--preview-concussion", action="store_true", help="Play and select a local secondary cue on Windows")
     args = ap.parse_args()
+    if args.preview_concussion and sys.platform != "win32":
+        ap.error("--preview-concussion uses Windows audio")
     if not args.path.exists():
         sys.exit(f"Path not found: {args.path}")
     gobs = collect_gobs(args.path)
     if not gobs:
         sys.exit("No GOB archives found")
     try:
-        extract(gobs, AUDIO_OUT, args.list, args.oasis)
+        extract(gobs, AUDIO_OUT, args.list, args.oasis, args.preview_concussion)
     except (ValueError, OSError) as error:
         sys.exit(str(error))
 
