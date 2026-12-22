@@ -21,6 +21,22 @@ def archive(path, files):
 
 
 class TestImport(unittest.TestCase):
+    def test_concussion_binding(self):
+        with TemporaryDirectory() as temp:
+            source = Path(temp) / "Res2.gob"
+            out = Path(temp) / "output"
+            archive(source, {
+                b"cog/weap_concrifle.cog": b"# sound fireSound2=bad.wav\nsound cue=safe.wav local\nFireProjectile(player, projectile2, cue, 0);",
+                b"sound/safe.wav": b"audio",
+            })
+            audio.extract([source], out)
+            catalog = json.loads((out / "library/catalog.json").read_text())
+            self.assertEqual(catalog["concussion_secondary"], "safe.wav")
+            self.assertEqual(len(catalog["files"]), 1)
+            self.assertFalse(list(out.rglob("*.cog")))
+        self.assertEqual(audio.secondary_cue(b"sound fireSound2=other.wav local"), "other.wav")
+        self.assertIsNone(audio.secondary_cue(b"sound fireSound=primary.wav"))
+
     def test_rail_rack(self):
         level = """section: georesource
 world vertices 4

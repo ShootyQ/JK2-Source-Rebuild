@@ -16,14 +16,31 @@ float noise2(vec2 p) {
 		mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), t.x), t.y);
 }
 
+uniform float terrain_radius = 0.0;
+varying vec3 view_offset;
+
 void vertex() {
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1],
-		INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	view_offset = mat3(MODELVIEW_MATRIX) * VERTEX;
+	mat4 transform = MODELVIEW_MATRIX;
+	if (terrain_radius <= 0.0) {
+		transform = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1],
+			INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	}
+	vec4 pos = transform * vec4(VERTEX, 1.0);
+	if (terrain_radius > 0.0) {
+		pos.xyz *= 0.998;
+	}
+	POSITION = PROJECTION_MATRIX * pos;
 }
 
 void fragment() {
 	vec2 p = UV*2.0-1.0;
 	float r = length(p);
+	if (terrain_radius > 0.0) {
+		// Measure the blast in 3D, preserving radial spikes across sloped faces.
+		r = length(view_offset) / terrain_radius;
+		p = view_offset.xy * r / max(length(view_offset.xy), .001);
+	}
 	vec2 dir = p / max(r, .001);
 	float t = progress;
 	float front = .13 + .66*(1.0-pow(1.0-t, 3.0));

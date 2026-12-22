@@ -27,6 +27,7 @@ static func prepare(parent: Node) -> void:
 	floor_mesh.mesh = plane
 	view.add_child(floor_mesh)
 	floor_mesh.create_trimesh_collision()
+	floor_mesh.get_child(0).add_to_group("oasis_terrain")
 	floor_mesh.get_child(0).set_meta("oasis_faces", preload("res://scripts/maps/oasis_faces.gd").new(plane, Transform3D.IDENTITY))
 	await parent.get_tree().physics_frame
 	await parent.get_tree().physics_frame

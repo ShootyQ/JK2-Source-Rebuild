@@ -19,6 +19,7 @@ const ORIGINALS := {
 }
 static var _library := {}
 static var _indexed := false
+static var _secondary := "concuss1.wav"
 
 
 static func _index_library() -> void:
@@ -31,6 +32,9 @@ static func _index_library() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not data is Dictionary or not data.get("files") is Array:
 		return
+	var cue := str(data.get("concussion_secondary", "")).to_lower()
+	if cue.is_valid_filename() and cue.ends_with(".wav"):
+		_secondary = cue
 	for row in data.files:
 		if not row is Dictionary:
 			continue
@@ -38,6 +42,11 @@ static func _index_library() -> void:
 		var file := str(row.get("file", ""))
 		if name.ends_with(".wav") and file.is_valid_filename() and file.ends_with(".wav") and not _library.has(name):
 			_library[name] = ROOT + "library/" + file
+
+
+static func secondary_cue() -> String:
+	_index_library()
+	return _secondary if _library.has(_secondary) else "concuss1.wav"
 
 
 static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:

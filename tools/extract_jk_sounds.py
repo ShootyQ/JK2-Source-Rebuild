@@ -62,7 +62,8 @@ def entries(path):
             f.seek(table + 4 + i * 136)
             off, length, raw = struct.unpack("<LL128s", f.read(136))
             name = raw.split(b"\0", 1)[0].decode("latin1").replace(chr(92), "/").lower()
-            if not name.endswith((".wav", ".snd")) and name.split("/")[-1] != "m10.jkl":
+            weapon = name.endswith(".cog") and "conc" in name.split("/")[-1]
+            if not weapon and not name.endswith((".wav", ".snd")) and name.split("/")[-1] != "m10.jkl":
                 continue
             if off + length > size:
                 raise ValueError("truncated " + name)
@@ -89,9 +90,24 @@ def sound_events(data):
     return events
 
 
+def secondary_cue(data):
+    """Read sound bindings only. Never run or export the weapon script."""
+    text = re.sub(r"(?m)#.*$|//.*$", "", data.decode("latin1").lower())
+    sounds = dict(re.findall(r"\bsound\s+(\w+)\s*=\s*([\w.-]+\.wav)\b", text))
+    # FireProjectile(shooter, template, sound, ...). Prefer the explicit alternate.
+    for template, sound in re.findall(r"\bfireprojectile\s*\([^,]+,\s*(\w+)\s*,\s*(\w+)", text):
+        if sound in sounds and re.search(r"alt|second|2$", template):
+            return sounds[sound]
+    for key, wav in sounds.items():
+        if re.search(r"alt|second|fire.*2|2.*fire", key):
+            return wav
+    return None
+
+
 def extract(gobs, out, listing=False, oasis=False):
     catalog = {"files": [], "aliases": {}, "missing": []}
     wavs = {}
+    secondary = None
     level = None
     library = out / "library"
     if not listing:
@@ -100,6 +116,9 @@ def extract(gobs, out, listing=False, oasis=False):
     for index, path in enumerate(gobs):
         try:
             for i, (name, data) in enumerate(entries(path)):
+                if name.endswith(".cog"):
+                    secondary = secondary or secondary_cue(data)
+                    continue
                 if name.endswith(".jkl"):
                     if path.name.lower() == "jk1mp.gob" or len(gobs) == 1:
                         level = data
@@ -123,6 +142,11 @@ def extract(gobs, out, listing=False, oasis=False):
         return
     if catalog["files"]:
         names = sorted(wavs)
+        if secondary and any(n.split("/")[-1] == secondary for n in names):
+            catalog["concussion_secondary"] = secondary
+            print("Concussion secondary from weapon script:", secondary)
+        else:
+            print("No explicit concussion secondary binding found. Using concuss1.wav if available.")
         for alias, patterns in SOUND_MAP.items():
             source = next((n for pat in patterns for n in names if pat in n.split("/")[-1]), None)
             if source:

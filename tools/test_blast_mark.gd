@@ -60,5 +60,18 @@ func run() -> void:
 		push_error("Terrain scorch missed wall or adjacent tile")
 		quit(1)
 		return
-	print("PASS: blast covers flat and sloped adjacent tiles")
+	var ground := StaticBody3D.new()
+	root.add_child(ground)
+	ground.add_to_group("oasis_terrain")
+	ground.set_meta("oasis_faces", faces)
+	var fx := Node3D.new()
+	root.add_child(fx)
+	preload("res://scripts/weapons/concussion_fx.gd")._blast(fx, Vector3.UP * 0.09, Vector3.UP, 4.5)
+	for layer in ["ShockFront", "IonBurst"]:
+		var disc = fx.get_node(layer)
+		if not disc.mesh is ArrayMesh or disc.mesh.get_aabb().size.y < 4.0 or disc.mesh.get_aabb().size.x < 7.9:
+			push_error("Ion effect did not wrap the floor and adjacent wall: " + layer)
+			quit(1)
+			return
+	print("PASS: adjacent tiles and both ion layers across a corner")
 	quit()

@@ -52,6 +52,7 @@ func _ready() -> void:
 	for child in map_mesh.get_children():
 		if child is StaticBody3D:
 			child.set_meta("oasis_faces", faces)
+			child.add_to_group("oasis_terrain")
 			for sub in child.get_children():
 				if sub is CollisionShape3D and sub.shape is ConcavePolygonShape3D:
 					sub.shape.backface_collision = true
