@@ -20,7 +20,16 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	model_pivot.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	root.add_child(model_pivot)
 
-	if weapon_id == "detonator":
+	if weapon_id == "concussion":
+		# The side grip shifts the export center away from the barrel axis.
+		model_pivot.rotation_degrees.y = 90
+		var heavy := preload("res://conc_rifle.glb").instantiate() as Node3D
+		heavy.scale = Vector3.ONE * 2.2
+		heavy.position = Vector3(0.15, 0.0, 0.125)
+		_disable_shadows_recursive(heavy)
+		model_pivot.add_child(heavy)
+		muzzle_pos = Vector3(0, 0.026, -0.65)
+	elif weapon_id == "detonator":
 		var launcher := preload("res://railgun-2K.glb").instantiate() as Node3D
 		launcher.position.x = -0.30 # Grip is near the +X end of this centered export.
 		_disable_shadows_recursive(launcher)
@@ -77,6 +86,9 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	if bow:
 		fmat.albedo_color = Color(0.16, 1.0, 0.42, 0.9)
 		light.light_color = Color(0.16, 1.0, 0.42)
+	elif weapon_id == "concussion":
+		fmat.albedo_color = Color(0.22, 0.73, 1.0, 0.9)
+		light.light_color = Color(0.22, 0.73, 1.0)
 	light.light_energy = 2.6
 	light.omni_range = 5.5
 	light.shadow_enabled = false

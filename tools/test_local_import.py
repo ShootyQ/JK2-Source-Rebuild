@@ -56,7 +56,7 @@ section: things
         self.assertFalse(data["racks"])
 
     def test_supply_refresh(self):
-        names = "shieldrecharge fullshield healthpack bactatank crossbow rail railcharges strifle powercell energycell thermaldets bryar".split()
+        names = "shieldrecharge fullshield healthpack bactatank crossbow concrifle rail railcharges strifle powercell energycell thermaldets bryar".split()
         level = "section: things\n" + "".join(
             f"{i}: +{name} item {i} 2 3 0 0 0 {i}\n" for i, name in enumerate(names))
         with TemporaryDirectory() as temp:
@@ -66,7 +66,7 @@ section: things
             oasis_stations.refresh(source, output)
             rows = json.loads(output.read_text())["items"]
             self.assertEqual([row[0] for row in rows], [
-                "shield", "fullshield", "health", "bacta", "crossbow", "detonator",
+                "shield", "fullshield", "health", "bacta", "crossbow", "concussion", "detonator",
                 "rail", "rifle", "power", "energy", "thermal", "bryar"])
             for i, row in enumerate(rows):
                 self.assertEqual(row[1], [10*i, 30, -20])

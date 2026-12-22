@@ -24,7 +24,7 @@ const SUPPLY := {
 	"thermal": "thermclick01.wav", "detonator": "crpickup01.wav",
 	"bacta": "bactapu1.wav", "health": "helthpu1.wav", "shield": "forcefieldon01.wav",
 	"fullshield": "forcefieldon01.wav",
-	"energy": "nrgpu1.wav", "crossbow": "powerpu1.wav", "power": "powerpu1.wav", "rail": "crpickup01.wav",
+	"energy": "nrgpu1.wav", "concussion": "powerpu1.wav", "crossbow": "powerpu1.wav", "power": "powerpu1.wav", "rail": "crpickup01.wav",
 	"bryar": "pistout1.wav", "rifle": "trprout.wav",
 }
 const PAIN := {

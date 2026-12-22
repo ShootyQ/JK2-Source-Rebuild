@@ -77,6 +77,12 @@ JKAudioLoader indexes the local 8B catalog once, tries exact samples before flat
 
 scripts/audio/arena_audio.gd runs under each player. Confirmed casts and vitals drive feedback. Local channels play in 2D, while remote channels follow the pawn in 3D and respect Persuasion. Remote steps use replicated motion. The local listener controls SFX bus slots 0 (reverb from map cover) and 1 (underwater low-pass), resetting both on exit. Music stays on its own bus.
 
+### Concussion Rifle and basin plants
+
+The Concussion child validates each shot on the host against ownership, equip state, life, power cells and cooldown. Both modes raycast from the muzzle toward the camera target. The primary impact checks line of sight for splash damage. The focused shot only hits the first target. Peers receive the resolved beam endpoints and remaining power cells.
+
+OasisInteractions builds cosmetic plants after receiving the supply layout. OasisPlants samples the low PoolArea footprints, checks dry bank elevation and clearance, and offsets each GLB by its root position. Plants have no physics bodies or replicated state.
+
 ### Rail Detonator
 
 Each pawn owns a server-authoritative RailLauncher child. The owner submits aim, muzzle, mode and life ID. The host validates the request, spends one charge, and broadcasts launch, attachment and removal by shot ID. RailCharge sweeps each physics step on the host. Clients animate flight and follow the attachment in target-local space. Only the host applies damage and routes knockback through the existing Force impulse RPC. The thermal blast renderer is shared independently of thermal damage.

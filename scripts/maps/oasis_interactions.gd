@@ -74,6 +74,7 @@ func build(entries: Array) -> void:
 			items.append(item)
 			add_child(item)
 	_built = true
+	preload("res://scripts/maps/oasis_plants.gd").dress(get_parent(), entries)
 	if multiplayer.is_server():
 		for peer in _peers:
 			_send_layout(peer)

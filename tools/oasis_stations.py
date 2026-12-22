@@ -9,6 +9,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / "assets/models/maps/m10_pickups.j
 
 # Match template names, never projectile/explosion templates by substring.
 ALIASES = {
+    "concussion": "concrifle concussionrifle concussion",
     "shield": "shieldrecharge shield",
     "fullshield": "fullshield",
     "health": "healthpack",
