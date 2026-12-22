@@ -79,7 +79,7 @@ scripts/audio/arena_audio.gd runs under each player. Confirmed casts and vitals 
 
 ### Concussion Rifle and basin plants
 
-The Concussion child validates each shot on the host against ownership, equip state, life, power cells and cooldown. Both modes raycast from the muzzle toward the camera target. The primary impact checks line of sight for splash damage. The focused shot only hits the first target. Peers receive the resolved beam endpoints and remaining power cells.
+The Concussion child validates each shot on the host against ownership, equip state, life, power cells and cooldown. Both modes raycast from the muzzle toward the camera target. The primary impact checks line of sight for splash damage. The focused shot only hits the first target. Peers receive the resolved endpoints, primary surface normal and remaining power cells. ConcussionFX animates the cosmetic pulse or pressure rings locally. A zero normal suppresses the explosion and impact audio for safety fire and misses.
 
 OasisInteractions builds cosmetic plants after receiving the supply layout. OasisPlants samples the low PoolArea footprints, checks dry bank elevation and clearance, and offsets each GLB by its root position. Plants have no physics bodies or replicated state.
 

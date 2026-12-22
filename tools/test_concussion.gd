@@ -54,12 +54,24 @@ func run() -> void:
 	check(pawn.power_cells == 4 and pawn.health + pawn.shields < before, "Primary splash and cost")
 	rifle._request.rpc_id(1, pawn.head.global_position, Vector3(0,1,-3), false, pawn._force._life)
 	check(pawn.power_cells == 4, "Server cooldown")
+	for frame in 60:
+		await process_frame
+		if rifle.has_node("IonBurst"):
+			break
+	check(rifle.has_node("IonBurst") and rifle.has_node("ShockFront"), "Blue burst and shock front")
 	rifle._ready_at = 0
 	pawn._fire_cooldown = 0
 	before = pawn.health + pawn.shields
 	rifle.fire(true)
 	check(voice != null and voice.stream == Audio.load_wav("concuss1.wav") and voice.playing, "Focused voice")
 	check(pawn.power_cells == 0 and pawn.health + pawn.shields == before, "Focused shot has no splash")
+	check(rifle.find_children("PressureWave*", "MeshInstance3D", false, false).size() == 6, "Six safety waves")
+	for child in pawn.get_children():
+		if child is AudioStreamPlayer3D and child.stream == Audio.load_wav("expl_09.wav"):
+			impacts -= 1
+	check(impacts == 0, "Safety fire creates no additional explosion sound")
+	await create_timer(0.12).timeout
+	check(rifle.find_children("IonBurst*", "MeshInstance3D", false, false).size() == 1, "No safety blast")
 	pawn.missing_weapons = 1 << 8
 	pawn.collect_supply("concussion", 0)
 	check(pawn.has_weapon(8) and pawn.power_cells == 24 and pawn.pack_contents().guns & (1 << 8), "Rifle pickup and pack")

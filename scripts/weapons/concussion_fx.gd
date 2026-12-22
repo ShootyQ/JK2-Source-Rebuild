@@ -1,0 +1,147 @@
+extends RefCounted
+
+const BURST := preload("res://shaders/ion_burst.gdshader")
+const WAVE := preload("res://shaders/shockwave_ring.gdshader")
+
+
+static func _mesh(parent: Node, mesh: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.top_level = true
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	node.global_position = at
+	return node
+
+
+static func _glow(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.albedo_color = color
+	return mat
+
+
+static func fire(parent: Node, origin: Vector3, end: Vector3, focused: bool, normal: Vector3, radius: float) -> void:
+	var distance := origin.distance_to(end)
+	var axis := origin.direction_to(end)
+	var travel := clampf(distance / 400.0, 0.025, 0.095)
+	if focused:
+		if distance > 0.01:
+			_waves(parent, origin, axis, distance)
+		return
+	if distance > 0.01:
+		# A short, tapered pulse with a white core and a wider electric blue halo.
+		var span := minf(2.6, distance * 0.55)
+		for halo in [false, true]:
+			var capsule := SphereMesh.new()
+			capsule.radius = 0.17 if halo else 0.065
+			capsule.height = span if halo else span * 0.8
+			var mat := _glow(Color(0.03,0.28,1,0.55) if halo else Color(0.48,0.95,1))
+			var bolt := _mesh(parent, capsule, origin + axis * span * 0.5, mat)
+			bolt.quaternion = Quaternion(Vector3.UP, axis)
+			var flight := bolt.create_tween()
+			flight.tween_property(bolt, "global_position", end - axis * span * 0.5, travel)
+			flight.tween_callback(bolt.queue_free)
+	if not normal.is_zero_approx():
+		var arrival := parent.create_tween()
+		arrival.tween_interval(travel)
+		arrival.tween_callback(_blast.bind(parent, end + normal * 0.09, normal, radius))
+
+
+static func _waves(parent: Node, origin: Vector3, axis: Vector3, distance: float) -> void:
+	# Staggered compression fronts widen and thin as they leave the muzzle.
+	var reach := minf(distance, 44.0)
+	var duration := clampf(reach / 105.0, 0.14, 0.42)
+	var hoop := TorusMesh.new()
+	hoop.inner_radius = 0.94
+	hoop.outer_radius = 1.0
+	hoop.rings = 48
+	hoop.ring_segments = 6
+	var aura := QuadMesh.new()
+	aura.size = Vector2.ONE * 2.6
+	var halo := ShaderMaterial.new()
+	halo.shader = preload("res://shaders/pressure_wave.gdshader")
+	for i in 6:
+		var mat := _glow(Color(0.15,0.62,1.0,0.0))
+		var ring := _mesh(parent, hoop, origin, mat)
+		ring.name = "PressureWave%d" % i
+		ring.quaternion = Quaternion(Vector3.UP, axis)
+		ring.scale = Vector3.ONE * 0.085
+		var echo := MeshInstance3D.new()
+		echo.mesh = aura
+		echo.material_override = halo.duplicate()
+		echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		echo.rotation.x = PI / 2
+		ring.add_child(echo)
+		ring.visible = false
+		var motion := ring.create_tween()
+		motion.tween_interval(i * 0.038)
+		motion.tween_callback(ring.show)
+		motion.tween_property(ring, "global_position", origin + axis * reach, duration)
+		motion.parallel().tween_property(ring, "scale", Vector3.ONE * minf(1.8, 0.24 + reach * 0.085), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		motion.parallel().tween_property(mat, "albedo_color:a", 0.86, duration * 0.12)
+		motion.parallel().tween_property(mat, "albedo_color:a", 0.0, duration * 0.88).set_delay(duration * 0.12)
+		motion.parallel().tween_method(func(value: float): echo.material_override.set_shader_parameter("opacity", value), 1.0, 0.0, duration * 0.45).set_delay(duration * 0.55)
+		motion.tween_callback(ring.queue_free)
+
+
+static func _blast(parent: Node, point: Vector3, normal: Vector3, radius: float) -> void:
+	for surface in [false, true]:
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * radius * (2.1 if surface else 1.45)
+		var mat := ShaderMaterial.new()
+		mat.shader = WAVE if surface else BURST
+		mat.set_shader_parameter("seed", randf() * 50)
+		if surface:
+			mat.set_shader_parameter("ion", true)
+			mat.set_shader_parameter("wave_color", Vector3(0.015,0.24,1.0))
+		var disc := _mesh(parent, quad, point, mat)
+		disc.name = "ShockFront" if surface else "IonBurst"
+		if surface:
+			disc.quaternion = Quaternion(Vector3.BACK, normal)
+		var fade := disc.create_tween()
+		fade.tween_method(func(t: float): mat.set_shader_parameter("progress", t), 0.0, 1.0, 0.48 if surface else 0.59)
+		fade.tween_callback(disc.queue_free)
+
+	var light := OmniLight3D.new()
+	light.top_level = true
+	light.light_color = Color(0.09, 0.45, 1)
+	light.omni_range = radius * 1.6
+	light.light_energy = 6.0
+	parent.add_child(light)
+	light.global_position = point + normal * 0.55
+	var flash := light.create_tween()
+	flash.tween_property(light, "light_energy", 0.0, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	flash.tween_callback(light.queue_free)
+
+	var sparks := CPUParticles3D.new()
+	sparks.top_level = true
+	sparks.emitting = false
+	sparks.one_shot = true
+	sparks.explosiveness = 1.0
+	sparks.amount = 44
+	sparks.lifetime = 0.52
+	sparks.direction = normal
+	sparks.spread = 84
+	sparks.initial_velocity_min = 3
+	sparks.initial_velocity_max = 11
+	sparks.gravity = Vector3.DOWN * 6
+	sparks.damping_min = 5
+	sparks.damping_max = 9
+	sparks.particle_flag_align_y = true
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.024,0.24,0.024)
+	var glow := _glow(Color(0.25,0.77,1))
+	streak.material = glow
+	sparks.mesh = streak
+	parent.add_child(sparks)
+	sparks.global_position = point
+	sparks.emitting = true
+	var tail := sparks.create_tween()
+	tail.tween_property(glow, "albedo_color:a", 0.0, sparks.lifetime)
+	tail.tween_callback(sparks.queue_free)
