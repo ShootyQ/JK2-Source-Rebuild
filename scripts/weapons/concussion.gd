@@ -1,5 +1,6 @@
 extends Node
 
+const FX := preload("res://scripts/weapons/concussion_fx.gd")
 const COST := 4
 const RADIUS := 4.5
 const COOLDOWN_MS := 800
@@ -59,8 +60,10 @@ func _request(origin: Vector3, aim: Vector3, focused: bool, life: int) -> void:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, end, 0xffffffff, [pawn.get_rid()]))
 	if not hit.is_empty():
 		end = hit.position
-	_show.rpc(origin, end, focused, not hit.is_empty(), pawn.power_cells - COST)
-	if not hit.is_empty():
+	# Safety fire ends at cover without producing a surface hit.
+	var normal: Vector3 = Vector3.ZERO if focused else hit.get("normal", Vector3.ZERO)
+	_show.rpc(origin, end, focused, normal, pawn.power_cells - COST)
+	if not hit.is_empty() and (not focused or hit.collider.is_in_group("players")):
 		_impact(end + hit.normal * 0.04, direction, hit.collider, focused)
 
 
@@ -88,41 +91,11 @@ func _impact(point: Vector3, direction: Vector3, direct: Object, focused: bool) 
 
 
 @rpc("authority", "call_local", "reliable")
-func _show(origin: Vector3, end: Vector3, focused: bool, impact: bool, remaining: int) -> void:
+func _show(origin: Vector3, end: Vector3, focused: bool, normal: Vector3, remaining: int) -> void:
 	pawn.power_cells = remaining
-	pawn._arena_audio.concussion(focused, impact, end)
+	pawn._arena_audio.concussion(focused, not normal.is_zero_approx(), end)
 	if pawn.current_weapon == 8:
 		pawn._flash(8)
-		pawn._recoil_kick = 1.65
+		pawn._recoil_kick = 0.85 if focused else 2.1
 		pawn._idle_timer = 0.0
-	var length := origin.distance_to(end)
-	if length > 0.001:
-		var beam := CylinderMesh.new()
-		beam.top_radius = 0.022 if focused else 0.08
-		beam.bottom_radius = beam.top_radius
-		beam.height = length
-		var trail := _effect(beam, origin.lerp(end, 0.5), 0.12)
-		var axis := origin.direction_to(end)
-		trail.quaternion = Quaternion(Vector3.UP, axis)
-	if impact:
-		var wave := _effect(SphereMesh.new(), end, 0.24)
-		wave.create_tween().tween_property(wave, "scale", Vector3.ONE * (1.5 if focused else RADIUS * 2), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-
-func _effect(mesh: Mesh, point: Vector3, duration: float) -> MeshInstance3D:
-	var fx := MeshInstance3D.new()
-	fx.top_level = true
-	fx.mesh = mesh
-	fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.albedo_color = Color(0.22, 0.73, 1.0, 0.8)
-	fx.material_override = mat
-	add_child(fx)
-	fx.global_position = point
-	var fade := fx.create_tween()
-	fade.tween_property(mat, "albedo_color:a", 0.0, duration)
-	fade.tween_callback(fx.queue_free)
-	return fx
+	FX.fire(self, origin, end, focused, normal, RADIUS)

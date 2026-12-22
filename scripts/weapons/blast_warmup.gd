@@ -44,11 +44,15 @@ static func prepare(parent: Node) -> void:
 	dark.strike(Vector3.UP, Vector3.RIGHT, true)
 	dark.eyes.show()
 	dark.collar.show()
+	const Ion = preload("res://scripts/weapons/concussion_fx.gd")
+	for focused in [false, true]:
+		Ion.fire(view, Vector3(0, 1, 3), Vector3.ZERO, focused, Vector3.ZERO, 4.5)
 	var effect := Thermal.new()
 	view.add_child(effect)
 	effect.set_physics_process(false)
 	effect._spawn_water_geyser(view, Vector3.ZERO)
 	effect._blast_effects(view, Vector3.UP * 0.1, "")
+	Ion._blast(view, Vector3.UP * 0.09, Vector3.UP, 4.5)
 	for frame in 4:
 		await RenderingServer.frame_post_draw
 	view.queue_free()

@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, blend_add;
 
 // Supersonic jagged Star Wars Thermal Detonator concussion shockwave disc
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
+uniform bool ion = false;
 uniform float seed = 0.0;
 uniform vec3 wave_color = vec3(1.0, 0.62, 0.22);
 
@@ -30,6 +31,12 @@ void fragment() {
 	float ang = atan(uv.y, uv.x);
 	float n1 = noise2(vec2(ang * 5.0 + seed, r * 6.0 - progress * 4.0));
 	float n2 = noise2(vec2(ang * 13.0 - seed * 1.4, r * 12.0));
+	if (ion) {
+		// Sampling a circle avoids a visible seam at the atan wrap.
+		vec2 dir = uv / max(r, 0.001);
+		n1 = noise2(dir * 5.0 + seed - progress * 4.0);
+		n2 = noise2(dir * 13.0 - seed + r * 4.0);
+	}
 	float warp = (n1 - 0.5) * 0.08 + (n2 - 0.5) * 0.035;
 
 	// Fast expanding razor-sharp leading edge with turbulent trailing plasma wash
@@ -44,7 +51,7 @@ void fragment() {
 	float time_fade = (1.0 - smoothstep(0.35, 1.0, progress)) * smoothstep(0.0, 0.05, progress);
 
 	float intensity = ring_mask * edge_fade * time_fade;
-	vec3 col = mix(wave_color, vec3(1.0, 0.96, 0.86), clamp(leading * 0.85, 0.0, 1.0));
+	vec3 col = mix(wave_color, ion ? vec3(0.17, 0.76, 1.0) : vec3(1.0, 0.96, 0.86), clamp(leading * 0.85, 0.0, 1.0));
 	ALBEDO = col * (1.55 * intensity);
 	ALPHA = clamp(intensity, 0.0, 0.95);
 }
