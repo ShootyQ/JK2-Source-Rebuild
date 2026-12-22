@@ -33,6 +33,11 @@ static func _index_library() -> void:
 	if not data is Dictionary or not data.get("files") is Array:
 		return
 	var cue := str(data.get("concussion_secondary", "")).to_lower()
+	var selection := ROOT + "library/secondary.txt"
+	if FileAccess.file_exists(selection):
+		var preferred := FileAccess.get_file_as_string(selection).strip_edges().to_lower()
+		if preferred.is_valid_filename() and preferred.ends_with(".wav"):
+			cue = preferred
 	if cue.is_valid_filename() and cue.ends_with(".wav"):
 		_secondary = cue
 	for row in data.files:

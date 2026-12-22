@@ -93,6 +93,7 @@ static func _waves(parent: Node, origin: Vector3, axis: Vector3, distance: float
 static func _blast(parent: Node, point: Vector3, normal: Vector3, radius: float) -> void:
 	# Cover a larger visual area without changing the server damage radius.
 	var extent := radius * 1.2
+	_cloud(parent, point, normal, radius)
 	var center := point - normal * 0.09
 	var patch: ArrayMesh
 	for body in parent.get_tree().get_nodes_in_group("oasis_terrain"):
@@ -158,3 +159,38 @@ static func _blast(parent: Node, point: Vector3, normal: Vector3, radius: float)
 	var tail := sparks.create_tween()
 	tail.tween_property(glow, "albedo_color:a", 0.0, sparks.lifetime)
 	tail.tween_callback(sparks.queue_free)
+
+# One expanding shock shell and seven irregular plasma lobes. Their centers
+# travel independently along the exposed hemisphere of the struck surface.
+static func _cloud(parent: Node, point: Vector3, normal: Vector3, radius: float) -> void:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 40
+	sphere.rings = 22
+	var tangent := normal.cross(Vector3.RIGHT if absf(normal.y) > 0.9 else Vector3.UP).normalized()
+	var phase := randf() * TAU
+	for i in 8:
+		var shell := i == 0
+		var central := i == 1
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/ion_cloud.gdshader")
+		mat.set_shader_parameter("shell", shell)
+		mat.set_shader_parameter("seed", phase + 1.7 * i)
+		var puff := _mesh(parent, sphere, point, mat)
+		puff.name = "IonShell" if shell else "Plasma%d" % i
+		puff.extra_cull_margin = 1.2
+		puff.scale = Vector3.ONE * 0.07
+		var outward := tangent.rotated(normal, phase + i * TAU / 6.0)
+		var drift := normal * 0.36 if central else outward * 0.42 + normal * randf_range(0.13, 0.43)
+		var size := 0.46 if central else randf_range(0.20, 0.33)
+		var life := randf_range(0.48, 0.64)
+		if shell:
+			drift = normal * 0.035
+			size = 0.94
+			life = 0.44
+		var blast := puff.create_tween().set_parallel()
+		blast.tween_property(puff, "scale", Vector3.ONE * radius * size, life).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+		blast.tween_property(puff, "global_position", point + drift * radius, life).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		blast.tween_method(func(t: float): mat.set_shader_parameter("progress", t), 0.0, 1.0, life)
+		blast.chain().tween_callback(puff.queue_free)

@@ -59,6 +59,9 @@ func run() -> void:
 		if rifle.has_node("IonBurst"):
 			break
 	check(rifle.has_node("IonBurst") and rifle.has_node("ShockFront"), "Blue burst and shock front")
+	var shell = rifle.get_node_or_null("IonShell")
+	check(shell != null and shell.mesh is SphereMesh, "Primary 3D shock shell")
+	check(rifle.find_children("Plasma*", "MeshInstance3D", false, false).size() == 7, "Seven expanding plasma lobes")
 	rifle._ready_at = 0
 	pawn._fire_cooldown = 0
 	before = pawn.health + pawn.shields
@@ -82,6 +85,10 @@ func run() -> void:
 			check(child.get_instance_id() in impacts, "No new impact sound on safety fire")
 	await create_timer(0.12).timeout
 	check(rifle.find_children("IonBurst*", "MeshInstance3D", false, false).size() == 1, "No safety blast")
+	await process_frame
+	await process_frame
+	check(rifle.get_node("Plasma1").global_position.z > -1.65, "Blast travels away from wall")
+	check(rifle.find_children("IonShell*", "MeshInstance3D", false, false).size() == 1, "No secondary shell")
 	pawn.missing_weapons = 1 << 8
 	pawn.collect_supply("concussion", 0)
 	check(pawn.has_weapon(8) and pawn.power_cells == 24 and pawn.pack_contents().guns & (1 << 8), "Rifle pickup and pack")
