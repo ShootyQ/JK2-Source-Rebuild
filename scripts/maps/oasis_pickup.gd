@@ -82,6 +82,7 @@ func can_force_pull(pawn: Node) -> bool:
 		"energy": return pawn.ammo < 300
 		"bryar": return not pawn.has_weapon(2) or pawn.ammo < 300
 		"rifle": return not pawn.has_weapon(3) or pawn.ammo < 300
+		"concussion": return not pawn.has_weapon(8) or pawn.power_cells < 300
 		"crossbow": return not pawn.has_weapon(4) or pawn.power_cells < 300
 		"power": return pawn.power_cells < 300
 		"detonator": return not pawn.has_weapon(5) or pawn.rail_charges < 30
@@ -107,7 +108,7 @@ func force_pull(pawn: Node) -> void:
 			timer = 0.0
 		elif kind in ["energy", "rail", "power", "thermal"]:
 			timer = get_parent().ammo_respawn
-		elif kind in ["bryar", "rifle", "crossbow", "detonator"]:
+		elif kind in ["bryar", "rifle", "crossbow", "detonator", "concussion"]:
 			timer = get_parent().weapon_respawn
 		else:
 			timer = get_parent().pickup_respawn

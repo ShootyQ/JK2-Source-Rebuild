@@ -329,6 +329,19 @@ func run() -> void:
 	guest.disarm_to(host)
 	await settle()
 	check(not local.has_weapon(5) and local.current_weapon == 1, "Rail disarm")
+	host._rpc_sync_vitals.rpc(100, 100, false)
+	local._sync_weapon.rpc(8)
+	await settle()
+	aim = host.global_position + Vector3.UP
+	var cells: int = guest.power_cells
+	for i in 2:
+		local._conc._request.rpc_id(1, origin, aim, true, local._force._life)
+	await settle()
+	check(guest.power_cells == cells - 4 and local.power_cells == guest.power_cells, "One confirmed concussion shot")
+	check(host.health + host.shields == 100 and observer.shields == host.shields, "Focused hit replicated")
+	guest.disarm_to(host)
+	await settle()
+	check(not local.has_weapon(8) and local.current_weapon == 1, "Concussion disarm")
 	arena.free()
 	replica.free()
 	client.close()

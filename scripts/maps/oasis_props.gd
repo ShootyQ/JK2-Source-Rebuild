@@ -72,12 +72,14 @@ static func debris(body: RigidBody3D, kind: String, index: int) -> void:
 
 static func pickup(root: Node3D, kind: String) -> void:
 	match kind:
-		"bryar", "rifle", "crossbow", "detonator":
+		"bryar", "rifle", "crossbow", "detonator", "concussion":
 			var weapon: Node3D = Weapons.build_blaster(kind).root
 			weapon.rotation.y = PI / 2
 			weapon.scale = Vector3.ONE * 1.3
 			if kind == "detonator":
 				weapon.position.x = 0.39
+			elif kind == "concussion":
+				weapon.position.x = 0.195
 			root.add_child(weapon)
 		"health", "bacta", "thermal":
 			root.add_child(Models.build(kind))

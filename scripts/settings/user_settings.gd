@@ -26,6 +26,7 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "weapon_rail", "label": "Slot 5 — Rail Detonator", "group": "Combat", "type": "key", "code": KEY_5},
 	{"id": "slot_thermal", "label": "Slot 6 — Thermal (hold)", "group": "Combat", "type": "key", "code": KEY_6},
 	{"id": "slot_bacta", "label": "Slot 7 — Bacta", "group": "Combat", "type": "key", "code": KEY_7},
+	{"id": "weapon_concussion", "label": "Slot 8 — Concussion Rifle", "group": "Combat", "type": "key", "code": KEY_8},
 	{"id": "toggle_saber", "label": "Ignite / Retract Saber", "group": "Combat", "type": "key", "code": KEY_Q},
 	{"id": "toggle_camera", "label": "Toggle 1st / 3rd Person", "group": "Combat", "type": "key", "code": KEY_V},
 	{"id": "scoreboard", "label": "Scoreboard (Hold)", "group": "Combat", "type": "key", "code": KEY_TAB},

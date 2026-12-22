@@ -332,6 +332,8 @@ func _spawn_water_volumes(
 
 		area.add_to_group("force_pool")
 		area.index_surface(cluster_tris, min_xz, max_xz)
+		if surface_y <= main_water_y + 0.45:
+			area.set_meta("lower_bank", Rect2(min_xz, max_xz - min_xz))
 		if surface_y > main_water_y + 0.45:
 			area.set_meta("raised_pool", true)
 		_register_water_area(area)
