@@ -35,7 +35,7 @@ const PAIN := {
 }
 const OTHER := ["railchargefire01.wav","railchargearm01.wav","railchargeattach.wav","railchargeempty01.wav","expl_07.wav",
 	"bactause01.wav","bcfire01.wav","bcfire02.wav","kshieldhit01.wav","kbodyhit01.wav","i00ic19z.wav","i00ic21z.wav","kylgnb.wav",
-	"concuss5.wav","concuss1.wav","expl_09.wav",
+	"concuss5.wav","concuss1.wav","ion_pressure.wav","expl_09.wav",
 	"activate01.wav","forcedestruct02.wav","fsout1.wav",
 	"i00ky106.wav","lvrclik1.wav","lvrclik2.wav","activate02.wav"]
 
@@ -124,10 +124,15 @@ func play(channel: String, sound: String, gain := -5.0, fallback := "", pitch :=
 func concussion(focused: bool, impact: bool, point: Vector3) -> void:
 	if not local and pawn._force.concealed_from_viewer():
 		return
-	play("weapon", "concuss1.wav" if focused else "concuss5.wav", -2.0)
+	if focused:
+		# Keep the local recording, with an independent pulse for the six wavefronts.
+		play("concussion_alt", "concuss1.wav", -3.0)
+		play("pressure", "ion_pressure.wav", -2.0)
+		return
+	play("weapon", "concuss5.wav", -2.0)
 	if impact:
 		# exp_conc.snd emits a separate positional sound on creation.
-		at(pawn, point, "expl_09.wav", -7.0 if focused else -3.0)
+		at(pawn, point, "expl_09.wav", -3.0)
 
 
 func cast(pid: String) -> void:

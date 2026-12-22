@@ -143,7 +143,7 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 	# Pure-GDScript Star Wars synthesizer fallback so lightsaber, footsteps, landings,
 	# weapon swaps & explosion sounds ALWAYS work even if an OG .WAV wasn't extracted yet!
 	var supported := [
-		"beep1.wav", "lgclick1.wav", "concuss1.wav", "concuss5.wav", "expl_09.wav",
+		"beep1.wav", "lgclick1.wav", "ion_pressure.wav", "concuss1.wav", "concuss5.wav", "expl_09.wav",
 		"saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav",
 		"explosion.wav", "step_rock.wav", "land_soft.wav", "land_hard.wav", "weapon_swap.wav",
 		"td_arm.wav", "td_beep.wav", "td_bounce.wav", "td_throw.wav"
@@ -201,6 +201,17 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 
 		if filename == "beep1.wav":
 			s = sin(TAU * (850.0 + 85.0 * u) * t) * sin(PI * u) * 0.42
+		elif filename == "ion_pressure.wav":
+			# Descending pressure sweep with six attacks spaced like the visual rings.
+			var pulse := minf(floor(t / 0.038), 5.0)
+			var age := t - pulse * 0.038
+			var attack := (1.0 - exp(-age * 900.0)) * exp(-age * 52.0)
+			var freq := 96.0 + 630.0 * exp(-t * 12.0)
+			phase1 += TAU * freq / sr
+			phase2 += TAU * (freq * 1.98 + 11.0) / sr
+			var tone := sin(phase1) * 0.54 + sin(phase2) * 0.24
+			var air := rng.randf_range(-1.0, 1.0) * 0.14 * attack
+			s = (tone * (0.5 + 0.6 * attack) + air) * (1.0 - exp(-t * 800.0)) * pow(1.0 - u, 1.6)
 		elif filename in ["concuss5.wav", "concuss1.wav"]:
 			var focused := filename == "concuss1.wav"
 			var freq := 165.0 + 1660.0 * exp(-u * 8.0) if focused else 62.0 + 420.0 * exp(-u * 14.0)

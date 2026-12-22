@@ -45,12 +45,12 @@ func run() -> void:
 	rifle.fire(false)
 	var voice = pawn._arena_audio.channels.get("weapon")
 	check(voice != null and voice.stream == Audio.load_wav("concuss5.wav") and voice.playing, "Primary voice")
-	var impacts := 0
+	var impacts := []
 	for child in pawn.get_children():
 		if child is AudioStreamPlayer3D and child.stream == Audio.load_wav("expl_09.wav"):
-			impacts += 1
+			impacts.append(child.get_instance_id())
 			check(absf(child.global_position.z + 2.0) < 0.05 and child.bus == &"SFX", "Impact at wall")
-	check(impacts == 1, "One spatial impact")
+	check(impacts.size() == 1, "One spatial impact")
 	check(pawn.power_cells == 4 and pawn.health + pawn.shields < before, "Primary splash and cost")
 	rifle._request.rpc_id(1, pawn.head.global_position, Vector3(0,1,-3), false, pawn._force._life)
 	check(pawn.power_cells == 4, "Server cooldown")
@@ -62,14 +62,24 @@ func run() -> void:
 	rifle._ready_at = 0
 	pawn._fire_cooldown = 0
 	before = pawn.health + pawn.shields
-	rifle.fire(true)
-	check(voice != null and voice.stream == Audio.load_wav("concuss1.wav") and voice.playing, "Focused voice")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_MIDDLE
+	click.pressed = true
+	check(click.is_action_pressed("secondary_attack"), "Middle-click binding")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if DisplayServer.get_name() != "headless":
+		pawn._unhandled_input(click)
+	else:
+		rifle.fire(true) # Headless displays cannot capture the pointer.
+	var alt = pawn._arena_audio.channels.get("concussion_alt")
+	var pressure = pawn._arena_audio.channels.get("pressure")
+	check(alt != null and alt.stream == Audio.load_wav("concuss1.wav") and alt.playing, "Focused voice")
+	check(pressure != null and pressure.playing and pressure.bus == &"SFX", "Independent pressure sound")
 	check(pawn.power_cells == 0 and pawn.health + pawn.shields == before, "Focused shot has no splash")
 	check(rifle.find_children("PressureWave*", "MeshInstance3D", false, false).size() == 6, "Six safety waves")
 	for child in pawn.get_children():
 		if child is AudioStreamPlayer3D and child.stream == Audio.load_wav("expl_09.wav"):
-			impacts -= 1
-	check(impacts == 0, "Safety fire creates no additional explosion sound")
+			check(child.get_instance_id() in impacts, "No new impact sound on safety fire")
 	await create_timer(0.12).timeout
 	check(rifle.find_children("IonBurst*", "MeshInstance3D", false, false).size() == 1, "No safety blast")
 	pawn.missing_weapons = 1 << 8
