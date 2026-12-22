@@ -65,12 +65,24 @@ func run() -> void:
 		return
 	player.free()
 	if DisplayServer.get_name() != "headless":
+		const Settings := preload("res://scripts/settings/user_settings.gd")
+		Settings.render_percent = 70 if "--low" in OS.get_cmdline_user_args() else 100
+		Settings.apply_graphics()
 		var cam := Camera3D.new()
 		scene.add_child(cam)
 		for pos in [Vector3(0, 54, 47), Vector3(14, 2, 23)]:
 			cam.position = pos
 			cam.look_at(Vector3.ZERO)
-			for frame in 5:
+			for frame in 8:
 				await RenderingServer.frame_post_draw
+			var times: Array[float] = []
+			var last := Time.get_ticks_usec()
+			for frame in 21:
+				await RenderingServer.frame_post_draw
+				var now := Time.get_ticks_usec()
+				times.append((now - last) / 1000.0)
+				last = now
+			times.sort()
+			print("Viewport ", root.size, " scale=", root.scaling_3d_scale, " median ms=", times[10], " p95 ms=", times[19])
 			print("View ", pos, " draws=", root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), " primitives=", root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
 	quit()

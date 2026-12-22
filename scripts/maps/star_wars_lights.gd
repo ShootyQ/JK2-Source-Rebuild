@@ -20,18 +20,11 @@ static func build_wall_sconce(pos: Vector3, wall_normal: Vector3, resources: Dic
 	var true_up := n.cross(right).normalized()
 	sconce.basis = Basis(right, true_up, n)
 
-	# One shared housing and a separate emissive surface per fixture.
+	# Share a single surface while retaining per-fixture frustum culling.
 	var housing := MeshInstance3D.new()
 	housing.mesh = resources["housing"]
 	housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sconce.add_child(housing)
-
-	var core := MeshInstance3D.new()
-	core.mesh = resources["core_mesh"]
-	core.material_override = resources["glow_mat"]
-	core.position = Vector3(0.0, 0.0, 0.10)
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sconce.add_child(core)
 
 	var omni := OmniLight3D.new()
 	omni.position = Vector3(0.0, 0.0, 0.75)
@@ -46,18 +39,6 @@ static func build_wall_sconce(pos: Vector3, wall_normal: Vector3, resources: Dic
 
 
 static func create_shared_resources() -> Dictionary:
-	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color(0.24, 0.23, 0.22)
-	metal_mat.metallic = 0.72
-	metal_mat.roughness = 0.46
-
-	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_color = Color(1.0, 0.90, 0.70)
-	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(1.0, 0.76, 0.42)
-	glow_mat.emission_energy_multiplier = 1.25
-	glow_mat.roughness = 0.25
-
 	var back_mesh := BoxMesh.new()
 	back_mesh.size = Vector3(0.46, 0.76, 0.08)
 
@@ -83,9 +64,18 @@ static func create_shared_resources() -> Dictionary:
 		metal.append_from(cheek_mesh, 0, Transform3D(Basis.IDENTITY, Vector3(0.20 * side, 0, 0.12)))
 	for y in [-0.14, 0.0, 0.14]:
 		metal.append_from(slat_mesh, 0, Transform3D(Basis.IDENTITY, Vector3(0, y, 0.17)))
-	metal.set_material(metal_mat)
-	return {
-		"housing": metal.commit(),
-		"glow_mat": glow_mat,
-		"core_mesh": core_mesh,
-	}
+	var metal_count := (metal.commit_to_arrays()[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	metal.append_from(core_mesh, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.10)))
+	var arrays := metal.commit_to_arrays()
+	var mask := PackedColorArray()
+	mask.resize(arrays[Mesh.ARRAY_VERTEX].size())
+	mask.fill(Color.BLACK)
+	for i in range(metal_count, mask.size()):
+		mask[i] = Color.WHITE
+	arrays[Mesh.ARRAY_COLOR] = mask
+	var housing := ArrayMesh.new()
+	housing.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/wall_sconce.gdshader")
+	housing.surface_set_material(0, material)
+	return {"housing": housing}

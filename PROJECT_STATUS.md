@@ -21,6 +21,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Environment 3C–3E | feat/oasis-weathering-vista | Canyon weathering, industrial surfaces, distant mountains | Weathering, metal materials and skyline | 2026-12-19 |
 | Codex | Concussion rifle and basin flora | feat/oasis-concussion | Player, weapons, pickups, HUD, shoreline, tests | Rifle, 3D blast and secondary audio lookup | 2026-12-22 |
 | Codex | Intro and loading art | feat/oasis-concussion | assets/ui/umd.png, assets/ui/statues.png | Intro and loading PNGs | 2026-12-22 |
+| Codex | Laptop performance pass | feat/oasis-concussion | Settings, sconces, canyon shader, audio and benchmark | Graphics settings and draw call tests | 2026-12-22 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -64,6 +65,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Phase 6 foliage and wind, plus dry-bank swimming regression tests
 - [x] Phase 7 full-depth pools, splash rings and swimming wakes
 - [x] Phase 8 batched shoreline, palms and lighting fixtures, indexed swimming and shader optimization
+- [x] Laptop pass with selectable 3D resolution, lamp batching, HUD caching and frame timings
 - [x] Phase 8B Carlson and Bear statue loading screen, map transition and water effect warmup
 - [x] Refine both statue portraits from photo references
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
@@ -134,6 +136,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-22 — Laptop rendering pass (Codex)
+
+* [Benchmark and test steps](updates/2026-12-22_codex_performance.md)
+* Saved render scale, fewer lamp draws, idle HUD caching and shared blast meshes.
+* Check native and reduced resolution on the full locally imported arena.
 
 ### 2026-12-22 — Plasma volume, secondary selection and mural (Codex)
 

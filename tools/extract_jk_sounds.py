@@ -204,7 +204,7 @@ def extract(gobs, out, listing=False, oasis=False, preview=False):
             catalog["concussion_secondary"] = secondary
             print("Concussion secondary from weapon script:", secondary)
         else:
-            print("No explicit concussion secondary binding found. Using concuss1.wav if available.")
+            print("No explicit concussion secondary binding found. Using primary concuss5.wav if available.")
         for alias, patterns in SOUND_MAP.items():
             source = next((n for pat in patterns for n in names if pat in n.split("/")[-1]), None)
             if source:

@@ -5,6 +5,20 @@ const BURST := preload("res://shaders/ion_burst.gdshader")
 const WAVE := preload("res://shaders/shockwave_ring.gdshader")
 
 
+# Only transforms and materials animate. Keep mesh buffers across shots.
+static var _bolt_mesh := _unit_sphere(16, 8)
+static var _cloud_mesh := _unit_sphere(40, 22)
+
+
+static func _unit_sphere(segments: int, rings: int) -> SphereMesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = segments
+	sphere.rings = rings
+	return sphere
+
+
 static func _mesh(parent: Node, mesh: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.top_level = true
@@ -38,12 +52,11 @@ static func fire(parent: Node, origin: Vector3, end: Vector3, focused: bool, nor
 		# A short, tapered pulse with a white core and a wider electric blue halo.
 		var span := minf(2.6, distance * 0.55)
 		for halo in [false, true]:
-			var capsule := SphereMesh.new()
-			capsule.radius = 0.17 if halo else 0.065
-			capsule.height = span if halo else span * 0.8
+			var width := 0.17 if halo else 0.065
 			var mat := _glow(Color(0.03,0.28,1,0.55) if halo else Color(0.48,0.95,1))
-			var bolt := _mesh(parent, capsule, origin + axis * span * 0.5, mat)
+			var bolt := _mesh(parent, _bolt_mesh, origin + axis * span * 0.5, mat)
 			bolt.quaternion = Quaternion(Vector3.UP, axis)
+			bolt.scale = Vector3(width, span * (0.5 if halo else 0.4), width)
 			var flight := bolt.create_tween()
 			flight.tween_property(bolt, "global_position", end - axis * span * 0.5, travel)
 			flight.tween_callback(bolt.queue_free)
@@ -163,11 +176,6 @@ static func _blast(parent: Node, point: Vector3, normal: Vector3, radius: float)
 # One expanding shock shell and seven irregular plasma lobes. Their centers
 # travel independently along the exposed hemisphere of the struck surface.
 static func _cloud(parent: Node, point: Vector3, normal: Vector3, radius: float) -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 40
-	sphere.rings = 22
 	var tangent := normal.cross(Vector3.RIGHT if absf(normal.y) > 0.9 else Vector3.UP).normalized()
 	var phase := randf() * TAU
 	for i in 8:
@@ -177,7 +185,7 @@ static func _cloud(parent: Node, point: Vector3, normal: Vector3, radius: float)
 		mat.shader = preload("res://shaders/ion_cloud.gdshader")
 		mat.set_shader_parameter("shell", shell)
 		mat.set_shader_parameter("seed", phase + 1.7 * i)
-		var puff := _mesh(parent, sphere, point, mat)
+		var puff := _mesh(parent, _cloud_mesh, point, mat)
 		puff.name = "IonShell" if shell else "Plasma%d" % i
 		puff.extra_cull_margin = 1.2
 		puff.scale = Vector3.ONE * 0.07

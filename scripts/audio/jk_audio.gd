@@ -19,7 +19,8 @@ const ORIGINALS := {
 }
 static var _library := {}
 static var _indexed := false
-static var _secondary := "concuss1.wav"
+const CONCUSSION_FIRE := "concuss5.wav"
+static var _secondary := CONCUSSION_FIRE
 
 
 static func _index_library() -> void:
@@ -51,7 +52,7 @@ static func _index_library() -> void:
 
 static func secondary_cue() -> String:
 	_index_library()
-	return _secondary if _library.has(_secondary) else "concuss1.wav"
+	return _secondary if _library.has(_secondary) else CONCUSSION_FIRE
 
 
 static func load_wav(filename: String, loop: bool = false) -> AudioStreamWAV:
