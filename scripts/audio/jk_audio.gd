@@ -143,7 +143,7 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 	# Pure-GDScript Star Wars synthesizer fallback so lightsaber, footsteps, landings,
 	# weapon swaps & explosion sounds ALWAYS work even if an OG .WAV wasn't extracted yet!
 	var supported := [
-		"beep1.wav", "lgclick1.wav",
+		"beep1.wav", "lgclick1.wav", "concuss1.wav", "concuss5.wav", "expl_09.wav",
 		"saber_on.wav", "saber_off.wav", "saber_hum.wav", "saber_swing.wav",
 		"explosion.wav", "step_rock.wav", "land_soft.wav", "land_hard.wav", "weapon_swap.wav",
 		"td_arm.wav", "td_beep.wav", "td_bounce.wav", "td_throw.wav"
@@ -165,8 +165,10 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 		dur = 0.48
 	elif filename == "saber_swing.wav":
 		dur = 0.36
-	elif filename == "explosion.wav":
+	elif filename in ["explosion.wav", "expl_09.wav"]:
 		dur = 1.35
+	elif filename in ["concuss5.wav", "concuss1.wav"]:
+		dur = 0.58 if filename == "concuss5.wav" else 0.34
 	elif filename == "step_rock.wav":
 		dur = 0.14
 	elif filename == "land_soft.wav":
@@ -199,6 +201,13 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 
 		if filename == "beep1.wav":
 			s = sin(TAU * (850.0 + 85.0 * u) * t) * sin(PI * u) * 0.42
+		elif filename in ["concuss5.wav", "concuss1.wav"]:
+			var focused := filename == "concuss1.wav"
+			var freq := 165.0 + 1660.0 * exp(-u * 8.0) if focused else 62.0 + 420.0 * exp(-u * 14.0)
+			phase1 += TAU * freq / sr
+			var pulse := sin(phase1) * 0.62 + sin(phase1 * 2.04) * 0.22
+			var snap := rng.randf_range(-1.0, 1.0) * exp(-u * 28.0)
+			s = (pulse * exp(-u * 4.0) + snap * 0.45) * (1.0 - u)
 		elif filename == "lgclick1.wav":
 			var tap := rng.randf_range(-1.0, 1.0) * exp(-u * 60.0)
 			s = tap * 0.45 + sin(TAU * 435.0 * t) * exp(-u * 6.0) * 0.65
@@ -230,7 +239,7 @@ static func _synth_fallback(filename: String, loop: bool) -> AudioStreamWAV:
 			phase2 += TAU * (freq * 2.03) / float(sr)
 			var air := rng.randf_range(-1.0, 1.0) * bell * 0.16
 			s = ((sin(phase1) * 0.55 + sin(phase2) * 0.35) * bell + air) * 0.72
-		elif filename == "explosion.wav":
+		elif filename in ["explosion.wav", "expl_09.wav"]:
 			# Punchy Star Wars Thermal Detonator blast: sharp plasma crack + deep seismic shockwave + debris rumble
 			var shock_env := exp(-t * 2.8)
 			var sub_freq := lerpf(118.0, 22.0, pow(u, 0.55))
