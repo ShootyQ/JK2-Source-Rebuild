@@ -55,6 +55,11 @@ func run() -> void:
 	check(Audio.load_wav("explosion.wav") == clip, "Stream cache")
 	check(Audio.load_wav("step_rock.wav") != null, "Fallback footstep")
 	check(Audio.load_wav("nonexistent_sample.wav") == null, "Missing optional sound")
+	for name in ["concuss5.wav", "concuss1.wav", "expl_09.wav"]:
+		var backup := Audio._synth_fallback(name, false)
+		check(backup != null and backup.data.count(0) < backup.data.size(), "Audible fallback " + name)
+		Audio._library[name] = temp
+		check(Audio.load_wav(name).mix_rate == 11025, "Original preferred " + name)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
 	# A cached stand-in lets us check event selection without original audio.
 	var player = preload("res://scenes/player/jk_player.tscn").instantiate()

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Audio := preload("res://scripts/audio/jk_audio.gd")
 var failed := false
 
 
@@ -42,6 +43,14 @@ func run() -> void:
 	var before: float = pawn.health + pawn.shields
 	pawn.power_cells = 8
 	rifle.fire(false)
+	var voice = pawn._arena_audio.channels.get("weapon")
+	check(voice != null and voice.stream == Audio.load_wav("concuss5.wav") and voice.playing, "Primary voice")
+	var impacts := 0
+	for child in pawn.get_children():
+		if child is AudioStreamPlayer3D and child.stream == Audio.load_wav("expl_09.wav"):
+			impacts += 1
+			check(absf(child.global_position.z + 2.0) < 0.05 and child.bus == &"SFX", "Impact at wall")
+	check(impacts == 1, "One spatial impact")
 	check(pawn.power_cells == 4 and pawn.health + pawn.shields < before, "Primary splash and cost")
 	rifle._request.rpc_id(1, pawn.head.global_position, Vector3(0,1,-3), false, pawn._force._life)
 	check(pawn.power_cells == 4, "Server cooldown")
@@ -49,12 +58,16 @@ func run() -> void:
 	pawn._fire_cooldown = 0
 	before = pawn.health + pawn.shields
 	rifle.fire(true)
+	check(voice != null and voice.stream == Audio.load_wav("concuss1.wav") and voice.playing, "Focused voice")
 	check(pawn.power_cells == 0 and pawn.health + pawn.shields == before, "Focused shot has no splash")
 	pawn.missing_weapons = 1 << 8
 	pawn.collect_supply("concussion", 0)
 	check(pawn.has_weapon(8) and pawn.power_cells == 24 and pawn.pack_contents().guns & (1 << 8), "Rifle pickup and pack")
-	await create_timer(1.5).timeout
+	await create_timer(2.5).timeout
 	check(rifle.get_child_count() == 0, "Beam and wave cleanup")
+	world.queue_free()
+	await process_frame
+	await process_frame
 	if not failed:
 		print("PASS: concussion views, fire modes, cooldown, supply, loot and effect cleanup")
 	quit(1 if failed else 0)

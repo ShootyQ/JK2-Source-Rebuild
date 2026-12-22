@@ -90,7 +90,7 @@ func _impact(point: Vector3, direction: Vector3, direct: Object, focused: bool) 
 @rpc("authority", "call_local", "reliable")
 func _show(origin: Vector3, end: Vector3, focused: bool, impact: bool, remaining: int) -> void:
 	pawn.power_cells = remaining
-	pawn._arena_audio.play("weapon", "concuss5.wav" if focused else "concuss1.wav", -3.0, "rifle_fire.wav")
+	pawn._arena_audio.concussion(focused, impact, end)
 	if pawn.current_weapon == 8:
 		pawn._flash(8)
 		pawn._recoil_kick = 1.65
