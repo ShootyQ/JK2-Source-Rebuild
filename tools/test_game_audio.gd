@@ -66,6 +66,27 @@ func run() -> void:
 	player.name = "1"
 	root.add_child(player)
 	player.set_physics_process(false)
+	# Check actual SFX samples with an otherwise valid but silent local recording.
+	var silent := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(22050)
+	silent.data = silence
+	Audio._cache["concuss1.wav|false"] = silent
+	var capture := AudioEffectCapture.new()
+	capture.buffer_length = 0.8
+	var sfx := AudioServer.get_bus_index("SFX")
+	var index := AudioServer.get_bus_effect_count(sfx)
+	AudioServer.add_bus_effect(sfx, capture)
+	await create_timer(0.1).timeout
+	capture.clear_buffer()
+	player._arena_audio.concussion(true, false, Vector3.ZERO)
+	await create_timer(0.3).timeout
+	var peak := 0.0
+	for frame in capture.get_buffer(capture.get_frames_available()):
+		peak = maxf(peak, absf(frame.x))
+	AudioServer.remove_bus_effect(sfx, index)
+	print("Secondary SFX peak with silent original: ", peak)
+	check(peak > 0.02, "Secondary output reaches SFX even with a silent original")
 	for name in ["walkmetaldry01.wav", "runmetaldry02.wav", "stroke1.wav", "ltsaberbodyhit01.wav", "ltsaberhit01.wav", "ltsaberhit02.wav"]:
 		Audio._cache[name + "|false"] = clip.duplicate()
 	for i in range(1, 9):
