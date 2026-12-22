@@ -141,7 +141,7 @@ func concussion(focused: bool, impact: bool, point: Vector3) -> void:
 			_secondary_sound = _select_secondary()
 		play("concussion_alt", _secondary_sound, -2.0)
 		return
-	play("weapon", "concuss5.wav", -2.0)
+	play("weapon", Audio.CONCUSSION_FIRE, -2.0)
 	if impact:
 		# exp_conc.snd emits a separate positional sound on creation.
 		at(pawn, point, "expl_09.wav", -3.0)

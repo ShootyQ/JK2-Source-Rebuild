@@ -5,6 +5,7 @@ const NeutralFX := preload("res://scripts/player/neutral_fx.gd")
 var _vision: ColorRect
 const Bars := preload("res://scripts/ui/action_bars.gd")
 var bars := Bars.new()
+var _binding_revision := -1
 
 # Modernized homage to the iconic OG JK: DF2 circular dual-dial HUD
 # blended with the sleek glowing cyan sci-fi aesthetic from ART_DIRECTION.md.
@@ -76,6 +77,24 @@ func update_stats(
 	p_killed_by: String = "",
 	p_force_info: Dictionary = {}
 ) -> void:
+	# Godot retains CanvasItem commands until invalidated. Reuse the dials,
+	# labels and action bars while idle, except for camera/time based overlays.
+	if (not p_grenade_charging and not p_force_info.get("seeing", false)
+			and p_force_info.get("rush", 0.0) == 0.0 and p_force_info.get("aim", {}).is_empty()
+			and _binding_revision == Settings.binding_revision
+			and health == p_health and shields == p_shields and mana == p_mana and max_mana == p_max_mana
+			and saber_active == p_saber_active and force_speed_active == p_force_speed
+			and is_third_person == p_third_person and (p_map_title.is_empty() or map_title == p_map_title)
+			and is_in_water == p_in_water and is_submerged == p_submerged
+			and ammo == p_ammo and weapon_label == p_weapon_label and grenades == p_grenades
+			and is_ads == p_is_ads and scope_alpha == p_scope_alpha and not grenade_charging
+			and grenade_charge == p_grenade_charge and grenade_impact_mode == p_grenade_impact
+			and crosshair_spread == p_xhair_spread and damage_flash == p_damage_flash
+			and hitmarker_active == p_hitmarker and hitmarker_kill == p_hitmarker_kill
+			and is_dead == p_is_dead and respawn_timer == p_respawn_timer
+			and killed_by_text == p_killed_by and force_info == p_force_info):
+		return
+	_binding_revision = Settings.binding_revision
 	health = p_health
 	shields = p_shields
 	mana = p_mana

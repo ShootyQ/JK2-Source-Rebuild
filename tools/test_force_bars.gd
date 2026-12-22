@@ -3,6 +3,7 @@ extends SceneTree
 const Settings := preload("res://scripts/settings/user_settings.gd")
 const Player := preload("res://scenes/player/jk_player.tscn")
 var failures := 0
+var hud_draws := 0
 
 
 func _initialize() -> void:
@@ -40,20 +41,40 @@ func test_preferences() -> void:
 	check(key(KEY_6, false).is_action_pressed("force_speed_key") and not key(KEY_6, false).is_action_pressed("slot_thermal"), "Keep custom number")
 	Settings.bindings.force_jump_key.code = KEY_F5
 	Settings.bindings.force_seeing_key.code = KEY_MASK_ALT | KEY_R
+	Settings.render_percent = 70
 	Settings.save_to_disk(path)
 	Settings.reset_defaults(false)
 	Settings.load_from_disk(path)
 	Settings.apply_all()
+	check(is_equal_approx(root.scaling_3d_scale, 0.7), "3D resolution survives reload")
 	check(Settings.binding_label("force_jump_key") == "F5", "Intentional F5 survives reload")
 	check(key(KEY_R).is_action_pressed("force_seeing_key") and not key(KEY_R, false).is_action_pressed("force_seeing_key"), "Custom Alt chord")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	Settings.reset_defaults(false)
+	check(is_equal_approx(root.scaling_3d_scale, 1.0), "Reset restores native rendering")
+
+
+func test_hud_cache() -> void:
+	var hud := preload("res://scenes/ui/jk_hud.tscn").instantiate()
+	root.add_child(hud)
+	hud.draw_layer.draw.connect(func(): hud_draws += 1)
+	for i in 10:
+		hud.update_stats(100 if i < 5 else 50, 100, 100, 100, true, false, false)
+		await RenderingServer.frame_post_draw
+	check(hud_draws == 2, "Idle HUD only rebuilds on health change")
+	Settings.apply_action("force_jump_key")
+	hud.update_stats(50, 100, 100, 100, true, false, false)
+	await RenderingServer.frame_post_draw
+	check(hud_draws == 3, "Binding update invalidates the HUD")
+	hud.free()
 
 
 func run() -> void:
 	Settings.ensure_loaded()
 	Settings.reset_defaults(false)
 	test_preferences()
+	if DisplayServer.get_name() != "headless":
+		await test_hud_cache()
 	var host = Player.instantiate()
 	host.name = "1"
 	host.force_rank = 8

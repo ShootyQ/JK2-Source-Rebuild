@@ -71,10 +71,9 @@ func run() -> void:
 	var silence := PackedByteArray()
 	silence.resize(22050)
 	silent.data = silence
-	check(player._arena_audio._secondary_sound == "concuss1.wav", "Original secondary selected")
-	Audio._secondary = "concuss5.wav"
-	check(Mix._select_secondary() == "concuss5.wav", "Weapon script overrides the default cue")
+	check(player._arena_audio._secondary_sound == Audio.CONCUSSION_FIRE, "Both modes default to the primary report")
 	Audio._secondary = "concuss1.wav"
+	check(Mix._select_secondary() == "concuss1.wav", "Local override selects an alternate cue")
 	Audio._cache["concuss1.wav|false"] = silent
 	player._arena_audio._secondary_sound = Mix._select_secondary()
 	var capture := AudioEffectCapture.new()

@@ -50,10 +50,13 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "force_deadly_sight_key", "label": "Direct: Deadly Sight", "group": "Force", "type": "key", "code": KEY_MASK_ALT | KEY_9},
 ]
 
+const RENDER_SCALES := [100, 85, 70]
+static var render_percent := 100
 static var reduced_flashes := false
 static var mouse_sensitivity_mult: float = 1.0
 const DEFAULT_VOLUMES := {"Master": 1.0, "Music": 0.35, "SFX": 1.0}
 static var volumes := DEFAULT_VOLUMES.duplicate()
+static var binding_revision := 0
 static var bindings: Dictionary = {} # action_id -> {"type": "key"|"mouse", "code": int}
 static var _loaded: bool = false
 
@@ -68,6 +71,7 @@ static func ensure_loaded() -> void:
 
 
 static func reset_defaults(save_after: bool = true) -> void:
+	render_percent = 100
 	reduced_flashes = false
 	mouse_sensitivity_mult = 1.0
 	volumes = DEFAULT_VOLUMES.duplicate()
@@ -137,6 +141,13 @@ static func apply_all() -> void:
 	for def in BIND_DEFS:
 		apply_action(String(def["id"]))
 	apply_audio()
+	apply_graphics()
+
+
+static func apply_graphics() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null:
+		tree.root.scaling_3d_scale = render_percent / 100.0
 
 
 static func apply_audio() -> void:
@@ -150,6 +161,7 @@ static func apply_audio() -> void:
 
 
 static func apply_action(action_id: String) -> void:
+	binding_revision += 1
 	if not InputMap.has_action(action_id):
 		InputMap.add_action(action_id)
 	InputMap.action_erase_events(action_id)
@@ -199,6 +211,7 @@ static func save_to_disk(path: String = FILE) -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
+		"render_percent": render_percent,
 		"reduced_flashes": reduced_flashes,
 		"mouse_sensitivity_mult": mouse_sensitivity_mult,
 		"master_volume": volumes.Master,
@@ -216,6 +229,12 @@ static func load_from_disk(path: String = FILE) -> void:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (parsed is Dictionary):
 		return
+	var scale = parsed.get("render_percent", 100)
+	render_percent = 100
+	if scale is float or scale is int:
+		for percent in RENDER_SCALES:
+			if scale == percent:
+				render_percent = percent
 	reduced_flashes = parsed.get("reduced_flashes", false) == true
 	if parsed.has("mouse_sensitivity_mult"):
 		mouse_sensitivity_mult = clampf(float(parsed["mouse_sensitivity_mult"]), 0.25, 3.0)

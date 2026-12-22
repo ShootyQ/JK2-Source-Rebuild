@@ -19,6 +19,7 @@ const CHANNEL_NAMES := {"Master": "Master", "Music": "Music", "SFX": "Sound Effe
 var _sens_slider: HSlider
 var _volume_sliders := {}
 var _status_lbl: Label
+var _scale_btn: Button
 var _flash_btn: Button
 var _fs_btn: Button
 
@@ -143,6 +144,16 @@ func _build_ui() -> void:
 	var audio := HBoxContainer.new()
 	audio.add_theme_constant_override("separation", 24)
 	root_v.add_child(audio)
+	_scale_btn = _make_button("3D Resolution: 100%", 16, false)
+	_scale_btn.tooltip_text = "Lower the 3D resolution for faster rendering. Menus and HUD stay sharp."
+	_scale_btn.pressed.connect(func():
+		var scales := UserSettings.RENDER_SCALES
+		UserSettings.render_percent = scales[(scales.find(UserSettings.render_percent) + 1) % scales.size()]
+		UserSettings.apply_graphics()
+		UserSettings.save_to_disk()
+		_refresh_display_btn()
+	)
+	audio.add_child(_scale_btn)
 	for channel: String in CHANNEL_NAMES:
 		var box := VBoxContainer.new()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -273,6 +284,7 @@ func _refresh_display_btn() -> void:
 		return
 	var win := get_window()
 	var is_fs := (win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN)
+	_scale_btn.text = "3D Resolution: %d%%" % UserSettings.render_percent
 	_flash_btn.text = "Reduced Flashes: On" if UserSettings.reduced_flashes else "Reduced Flashes: Off"
 	_fs_btn.text = "Display: Fullscreen" if is_fs else "Display: Windowed"
 
