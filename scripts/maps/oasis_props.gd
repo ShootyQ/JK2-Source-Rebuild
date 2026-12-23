@@ -84,7 +84,7 @@ static func pickup(root: Node3D, kind: String) -> void:
 				weapon.position.x = 0.195
 			root.add_child(weapon)
 		"sequencer":
-			var stack := preload("res://SequencerPickup.glb").instantiate() as Node3D
+			var stack := Weapons.field_model(Weapons.STACK_PATH)
 			stack.scale = Vector3.ONE * 1.65
 			Weapons._disable_shadows_recursive(stack)
 			root.add_child(stack)

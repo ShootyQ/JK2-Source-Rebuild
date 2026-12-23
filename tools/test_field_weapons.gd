@@ -19,12 +19,16 @@ func run() -> void:
 	current_scene = world
 	var pawn = preload("res://scenes/player/jk_player.tscn").instantiate()
 	pawn.name = "1"
+	const Visual := preload("res://scripts/weapons/blaster_visual.gd")
+	check(Visual._field_models.is_empty(), "No field models during scene parsing")
 	world.add_child(pawn)
+	check(Visual._field_models.size() == 2, "Hand models shared across player views")
 	pawn.set_physics_process(false)
 	var kit = pawn._arsenal
 	var arena := preload("res://scripts/maps/oasis_interactions.gd").new()
 	world.add_child(arena)
 	arena.build([["sequencer", Vector3(3,1,-4)], ["repeater", Vector3(-3,1,-4)]])
+	check(Visual._field_models.size() == 3, "Stack loaded on pickup creation")
 	var stack = arena.items[0]
 	var gun = arena.items[1]
 	check(stack._display.get_child(0).scene_file_path == "res://SequencerPickup.glb", "Stack visual")

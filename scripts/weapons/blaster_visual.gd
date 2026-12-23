@@ -4,6 +4,37 @@ const BRYAR_PATH := "res://assets/models/weapons/bryar.glb"
 const RIFLE_PATH := "res://assets/models/weapons/stormtrooper.glb"
 
 
+# The editor parses this script through main.tscn. Resolve the field models
+# only when building game visuals, and retain the scenes for later shots.
+const DISC_PATH := "res://onesequencer.glb"
+const STACK_PATH := "res://SequencerPickup.glb"
+const REPEATER_PATH := "res://RailGun (2).glb"
+static var _field_models := {}
+
+
+static func field_model(path: String) -> Node3D:
+	var scene: PackedScene = _field_models.get(path)
+	if scene == null:
+		scene = load(path) as PackedScene
+		if scene == null:
+			push_error("Unable to load %s. Close Godot and run python tools/import_godot.py." % path)
+			var placeholder := MeshInstance3D.new()
+			# Keep hazards visible even if a local model import is damaged.
+			if path == REPEATER_PATH:
+				var body := BoxMesh.new()
+				body.size = Vector3(0.57, 0.10, 0.08)
+				placeholder.mesh = body
+			else:
+				var shell := CylinderMesh.new()
+				shell.top_radius = 0.135 if path == DISC_PATH else 0.082
+				shell.bottom_radius = shell.top_radius
+				shell.height = 0.12 if path == DISC_PATH else 0.2
+				placeholder.mesh = shell
+			return placeholder
+		_field_models[path] = scene
+	return scene.instantiate() as Node3D
+
+
 static func build_blaster(weapon_id: String) -> Dictionary:
 	var bow := weapon_id == "crossbow"
 	var is_rifle := (weapon_id == "rifle")
@@ -22,14 +53,14 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 
 	if weapon_id == "sequencer":
 		model_pivot.rotation = Vector3.ZERO
-		var disc := preload("res://onesequencer.glb").instantiate() as Node3D
+		var disc := field_model(DISC_PATH)
 		_disable_shadows_recursive(disc)
 		model_pivot.add_child(disc)
 		return {"root": root}
 	elif weapon_id == "repeater":
 		# The uploaded Repeater has its muzzle on +X and its grip just forward of center.
 		model_pivot.rotation_degrees.y = 90
-		var repeater := preload("res://RailGun (2).glb").instantiate() as Node3D
+		var repeater := field_model(REPEATER_PATH)
 		repeater.scale = Vector3.ONE * 1.5
 		repeater.position = Vector3(-0.04, 0.064, 0)
 		_disable_shadows_recursive(repeater)

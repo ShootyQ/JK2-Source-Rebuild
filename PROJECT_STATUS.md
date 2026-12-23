@@ -23,6 +23,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Intro and loading art | feat/oasis-concussion | assets/ui/umd.png, assets/ui/statues.png | Intro and loading PNGs | 2026-12-22 |
 | Codex | Laptop performance pass | feat/oasis-concussion | Settings, sconces, canyon shader, audio and benchmark | Graphics settings and draw call tests | 2026-12-22 |
 | Codex | Sequencer and rail models | feat/oasis-concussion | Weapon visuals, slot 9, supply layout, tests | Sequencer deployment and pickups | 2026-12-22 |
+| Codex | Windows import recovery | feat/oasis-concussion | Import settings and diagnostics | Editor import | 2026-12-23 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -67,6 +68,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Phase 7 full-depth pools, splash rings and swimming wakes
 - [x] Phase 8 batched shoreline, palms and lighting fixtures, indexed swimming and shader optimization
 - [x] Laptop pass with selectable 3D resolution, lamp batching, HUD caching and frame timings
+- [x] Headless editor import recovery and deferred field weapon models
 - [x] Phase 8B Carlson and Bear statue loading screen, map transition and water effect warmup
 - [x] Refine both statue portraits from photo references
 - [x] Layered cliff waterfall, soft impact spray and a shallow outflow into the imported pool
@@ -137,6 +139,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-23 — Editor import recovery (Codex)
+
+* [Windows recovery and validation](updates/2026-12-23_codex_import.md)
+* Skip reference art and defer Sequencer and Repeater scene loading until gameplay.
+* Capture the Windows editor log if startup still fails.
 
 ### 2026-12-22 — Sequencer and Imperial Repeater (Codex)
 

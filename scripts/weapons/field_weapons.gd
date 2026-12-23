@@ -2,7 +2,7 @@ extends Node
 
 const Bolt := preload("res://scripts/weapons/blaster_bolt.gd")
 const Blast := preload("res://scripts/weapons/thermal_detonator.gd")
-const Disc := preload("res://onesequencer.glb")
+const Visual := preload("res://scripts/weapons/blaster_visual.gd")
 const Audio := preload("res://scripts/audio/arena_audio.gd")
 const REACH := 2.6
 const ARM_TIME := 1.5
@@ -115,7 +115,7 @@ func sync_mines(peer: int) -> void:
 func _place(id: int, point: Vector3, normal: Vector3, proximity: bool, remaining: int) -> void:
 	if mines.has(id):
 		return
-	var disc := Disc.instantiate() as Node3D
+	var disc := Visual.field_model(Visual.DISC_PATH)
 	disc.top_level = true
 	add_child(disc)
 	# The centered export's flat base is 6 cm below local +Y.
