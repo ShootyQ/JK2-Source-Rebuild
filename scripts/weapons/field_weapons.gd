@@ -14,6 +14,9 @@ var mines := {}
 var _scan_elapsed := 0.0
 var _serial := 0
 var _ready_at := 0
+var _notice := ""
+var _notice_until := 0
+var _placed_at := -1000
 
 
 func _ready() -> void:
@@ -36,6 +39,9 @@ func _delay(slot: int, alt: bool) -> int:
 
 func fire(alt: bool) -> void:
 	var slot: int = pawn.current_weapon
+	if slot == 9 and pawn.sequencers <= 0:
+		_feedback("NO SEQUENCERS")
+		return
 	if pawn._fire_cooldown > 0 or not _usable(slot, alt):
 		return
 	var camera: Camera3D = pawn.camera
@@ -47,13 +53,43 @@ func fire(alt: bool) -> void:
 	if slot == 10:
 		var parts: Dictionary = pawn._tp_blasters if pawn.is_third_person else pawn._fp_blasters
 		origin = parts[10].muzzle.global_position
-	pawn._fire_cooldown = _delay(slot, alt) * 0.001
+		pawn._fire_cooldown = _delay(slot, alt) * 0.001
 	_request.rpc_id(1, slot, alt, origin, direction, pawn._force._life)
 
 
 func _ray(start: Vector3, end: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(start, end, 0xffffffff, [pawn.get_rid()])
 	return pawn.get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _placement(eye: Vector3, direction: Vector3) -> Dictionary:
+	# Prefer the aimed surface. On a miss, reach down in front of the
+	# player. Cast from the eye so a ledge or wall cannot be bypassed.
+	var hit := _ray(eye, eye + direction * REACH)
+	if hit.is_empty():
+		var forward := Vector3(direction.x, 0, direction.z).normalized()
+		var drop := (forward * 1.55 + Vector3.DOWN * 1.65).normalized()
+		hit = _ray(eye, eye + drop * REACH)
+		if hit.is_empty() or hit.normal.y < 0.4:
+			return {}
+	if not hit.collider is StaticBody3D or hit.normal.is_zero_approx():
+		return {}
+	return hit
+
+
+func placement_dip() -> float:
+	var elapsed := Time.get_ticks_msec() - _placed_at
+	return 1.0 - smoothstep(100.0, 530.0, float(elapsed))
+
+
+func notice() -> String:
+	return _notice if Time.get_ticks_msec() < _notice_until else ""
+
+
+@rpc("authority", "call_local", "reliable")
+func _feedback(message: String) -> void:
+	_notice = message
+	_notice_until = Time.get_ticks_msec() + 1400
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -67,11 +103,17 @@ func _request(slot: int, alt: bool, origin: Vector3, direction: Vector3, life: i
 		return
 	var eye: Vector3 = pawn.head.global_position
 	if slot == 9:
-		var hit := _ray(eye, eye + direction * REACH)
-		if hit.is_empty() or not hit.collider is StaticBody3D or mines.size() >= 12:
+		var owner_id: int = pawn.get_multiplayer_authority()
+		if mines.size() >= 12:
+			_feedback.rpc_id(owner_id, "12 CHARGES ACTIVE")
+			return
+		var hit := _placement(eye, direction)
+		if hit.is_empty():
+			_feedback.rpc_id(owner_id, "NO SURFACE IN REACH")
 			return
 		for mine in mines.values():
 			if mine.point.distance_to(hit.position) < 0.28:
+				_feedback.rpc_id(owner_id, "CHARGE ALREADY HERE")
 				return
 		_serial += 1
 		_place.rpc(_serial, hit.position, hit.normal, alt, pawn.sequencers - 1)
@@ -123,6 +165,10 @@ func _place(id: int, point: Vector3, normal: Vector3, proximity: bool, remaining
 	mines[id] = {"model": disc, "point": point, "normal": normal, "proximity": proximity, "age": 0.0}
 	if remaining >= 0:
 		pawn.sequencers = remaining
+		if pawn.is_multiplayer_authority():
+			_placed_at = Time.get_ticks_msec()
+			pawn._fire_cooldown = _delay(9, proximity) * 0.001
+			_feedback("PROXIMITY • ARMING" if proximity else "TIMED • 3 SECONDS")
 		Audio.at(pawn, point, "thermclick01.wav", -4)
 	set_physics_process(multiplayer.is_server())
 

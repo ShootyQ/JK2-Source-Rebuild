@@ -1310,6 +1310,8 @@ func _update_fp_saber_swing(delta: float) -> void:
 
 	# Combine weapon swap dip + grenade prime/throw dip so gun smoothly drops out of view when holding G!
 	var weapon_dip := maxf(_swap_progress, maxf(_grenade_raise, _grenade_throw_anim))
+	if current_weapon == 9:
+		weapon_dip = maxf(weapon_dip, _arsenal.placement_dip())
 
 	# Animate active 1st-person weapon (Saber vs. Hip-Fire / ADS Bryar & E-11 Blaster + holster/draw dip!)
 	if current_weapon == 1 and saber_pivot != null:
@@ -2058,6 +2060,9 @@ func _update_hud(speed_boost: bool) -> void:
 		f_info["counts"] = [-1, ammo, ammo, power_cells, rail_charges, grenades, bacta, power_cells, sequencers, power_cells]
 		if bacta > 0 and not is_dead:
 			f_info["bacta"] = "[%s] BACTA x%d" % [UserSettings.binding_label("use_bacta"), bacta]
+		var placement := _arsenal.notice()
+		if not placement.is_empty() and not is_dead:
+			f_info.active_tags.append(placement)
 		if _pickup_time > 0:
 			_pickup_time -= get_physics_process_delta_time()
 			f_info.active_tags.append(_pickup_label)
