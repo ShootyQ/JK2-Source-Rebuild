@@ -20,6 +20,7 @@ ALIASES = {
     "rifle": "strifle stormrifle stormtrooperrifle rifle",
     "bryar": "bryar bryarpistol",
     "crossbow": "crossbow bowcaster",
+    "sequencer": "seqcharge seqcharges sequencer sequencercharge",
     "repeater": "repeater repeaterrifle rpt repeatergun",
     "thermal": "thermaldet thermaldets thermaldetonator thermaldetonators",
     "detonator": "rail railgun raildet raildetonator",

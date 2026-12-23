@@ -72,15 +72,22 @@ static func debris(body: RigidBody3D, kind: String, index: int) -> void:
 
 static func pickup(root: Node3D, kind: String) -> void:
 	match kind:
-		"bryar", "rifle", "crossbow", "detonator", "concussion":
+		"bryar", "rifle", "crossbow", "detonator", "concussion", "repeater":
 			var weapon: Node3D = Weapons.build_blaster(kind).root
 			weapon.rotation.y = PI / 2
 			weapon.scale = Vector3.ONE * 1.3
 			if kind == "detonator":
 				weapon.position.x = 0.39
+			elif kind == "repeater":
+				weapon.position.x = -0.052
 			elif kind == "concussion":
 				weapon.position.x = 0.195
 			root.add_child(weapon)
+		"sequencer":
+			var stack := preload("res://SequencerPickup.glb").instantiate() as Node3D
+			stack.scale = Vector3.ONE * 1.65
+			Weapons._disable_shadows_recursive(stack)
+			root.add_child(stack)
 		"health", "bacta", "thermal":
 			root.add_child(Models.build(kind))
 		"shield", "fullshield":

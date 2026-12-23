@@ -485,7 +485,7 @@ func _available(pid: String, body: Node3D) -> bool:
 	if float(victim.get("persuasion_timer")) > 0.0 and seeing_timer <= 0.0:
 		return false
 	if pid == "pull":
-		return body.get("current_weapon") in [2, 3, 4, 5, 8] and float(victim.get("absorb_timer")) <= 0.0
+		return body.get("current_weapon") in [2, 3, 4, 5, 8, 10] and float(victim.get("absorb_timer")) <= 0.0
 	return true
 
 
@@ -1069,6 +1069,7 @@ func _request_state() -> void:
 		else:
 			player.rpc_id(peer, "_rpc_sync_vitals", player.get("health"), player.get("shields"), false)
 		player.rpc_id(peer, "_sync_inventory", player.get("missing_weapons"), player.get("current_weapon"))
+		player._arsenal.sync_mines(peer)
 		_receive.rpc_id(peer, _snapshot(), _life, _processed)
 		for id in _orbs:
 			var shot: Dictionary = _orbs[id]

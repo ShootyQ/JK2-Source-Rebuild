@@ -26,6 +26,8 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "weapon_rail", "label": "Slot 5 — Rail Detonator", "group": "Combat", "type": "key", "code": KEY_5},
 	{"id": "slot_thermal", "label": "Slot 6 — Thermal (hold)", "group": "Combat", "type": "key", "code": KEY_6},
 	{"id": "slot_bacta", "label": "Slot 7 — Bacta", "group": "Combat", "type": "key", "code": KEY_7},
+	{"id": "weapon_sequencer", "label": "Slot 9 — Sequencer", "group": "Combat", "type": "key", "code": KEY_9},
+	{"id": "weapon_repeater", "label": "Slot 0 — Imperial Repeater", "group": "Combat", "type": "key", "code": KEY_0},
 	{"id": "weapon_concussion", "label": "Slot 8 — Concussion Rifle", "group": "Combat", "type": "key", "code": KEY_8},
 	{"id": "toggle_saber", "label": "Ignite / Retract Saber", "group": "Combat", "type": "key", "code": KEY_Q},
 	{"id": "toggle_camera", "label": "Toggle 1st / 3rd Person", "group": "Combat", "type": "key", "code": KEY_V},
@@ -257,6 +259,6 @@ static func load_from_disk(path: String = FILE) -> void:
 				if (t == "key" or t == "mouse") and c > 0:
 					bindings[aid] = {"type": t, "code": c}
 		# A pre-existing custom bind takes priority over a new utility alias.
-		for alias in ["slot_thermal", "slot_bacta"]:
+		for alias in ["slot_thermal", "slot_bacta", "weapon_sequencer", "weapon_repeater"]:
 			if not conflict(alias, "key", bindings[alias].code).is_empty() and bindings[alias].type == "key":
 				bindings[alias].code = 0
