@@ -359,10 +359,14 @@ func run() -> void:
 	local._sync_weapon.rpc(9)
 	await settle()
 	guest._arsenal._ready_at = 0
-	local._arsenal._request.rpc_id(1, 9, true, origin, Vector3.DOWN, local._force._life)
+	local._arsenal._request.rpc_id(1, 9, true, origin, Vector3.FORWARD, local._force._life)
 	await settle()
 	check(guest.sequencers == 2 and local.sequencers == 2, "One confirmed placement")
 	check(guest._arsenal.mines.size() == 1 and local._arsenal.mines.size() == 1, "Placed charge replicated")
+	guest._arsenal._ready_at = 0
+	local._arsenal._request.rpc_id(1, 9, true, origin, Vector3.FORWARD, local._force._life)
+	await settle()
+	check(local._arsenal.notice() == "CHARGE ALREADY HERE" and guest.sequencers == 2, "Owner receives placement rejection")
 	guest._arsenal._finish.rpc(1, false)
 	await settle()
 	check(local._arsenal.mines.is_empty(), "Remote charge cleanup")

@@ -24,6 +24,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Laptop performance pass | feat/oasis-concussion | Settings, sconces, canyon shader, audio and benchmark | Graphics settings and draw call tests | 2026-12-22 |
 | Codex | Sequencer and rail models | feat/oasis-concussion | Weapon visuals, slot 9, supply layout, tests | Sequencer deployment and pickups | 2026-12-22 |
 | Codex | Windows import recovery | feat/oasis-concussion | Import settings and diagnostics | Editor import | 2026-12-23 |
+| Codex | Sequencer input and deployment | feat/oasis-concussion | field_weapons.gd and tests | Sequencer placement logic | 2026-12-23 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -121,6 +122,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [ ] Weapon base class (`WeaponBase`) + switching/ammo/respawn pickups
 - [ ] Bryar Pistol & Stormtrooper E-11 Rifle (blaster bolts + dynamic light)
 - [x] Thermal Detonator & Sequencer Charge (tripmines)
+- [x] Sequencer floor placement, hand motion and owner feedback
 - [x] Crossbow (slot 4), charged spread and secondary fire binding with heavy saber swing
 - [x] Continuous charge audio and ricochets on CSG arena walls
 - [x] Imperial Repeater (0), automatic and three-bolt modes
@@ -139,6 +141,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-23 — Sequencer placement (Codex)
+
+* Level aim places a charge on reachable ground ahead. Direct wall placement still works.
+* The HUD confirms the mode or explains a rejected placement.
+* [Controls and tests](updates/2026-12-23_codex_sequencer.md)
 
 ### 2026-12-23 — Editor import recovery (Codex)
 

@@ -60,7 +60,9 @@ func run() -> void:
 	pawn._sync_weapon.rpc(9)
 	var eye: Vector3 = pawn.head.global_position
 	kit._ready_at = 0
-	kit._request.rpc_id(1, 9, false, eye, Vector3.DOWN, pawn._force._life)
+	pawn._fire_cooldown = 0
+	kit.fire(false)
+	check(kit.notice() == "NO SURFACE IN REACH" and pawn._fire_cooldown == 0, "Rejected click gives feedback without cooldown")
 	check(kit.mines.is_empty() and pawn.sequencers == 30, "No surface, no cost")
 	var floor_body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -71,11 +73,15 @@ func run() -> void:
 	world.add_child(floor_body)
 	await physics_frame
 	await physics_frame
-	kit._request.rpc_id(1, 9, true, eye, Vector3.DOWN, pawn._force._life)
+	kit._request.rpc_id(1, 9, true, eye, Vector3.FORWARD, pawn._force._life)
 	check(kit.mines.size() == 1 and pawn.sequencers == 29, "Placement cost")
 	if kit.mines.has(1):
 		var model = kit.mines[1].model
 		check(model.scene_file_path == "res://onesequencer.glb" and absf(model.global_position.y - 0.061) < 0.003, "Flat base")
+		check(model.global_position.z < -1.0 and kit.notice().begins_with("PROXIMITY"), "Level aim lays charge ahead")
+		kit._ready_at = 0
+		kit._request.rpc_id(1, 9, true, eye, Vector3.FORWARD, pawn._force._life)
+		check(kit.notice() == "CHARGE ALREADY HERE" and pawn.sequencers == 29, "Overlap rejection")
 		pawn.position.x = 3
 		kit._physics_process(2.0)
 		check(kit.mines.size() == 1 and absf(model.global_position.x) < 0.01, "Armed and stationary")
