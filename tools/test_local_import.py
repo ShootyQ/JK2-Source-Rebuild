@@ -22,6 +22,12 @@ def archive(path, files):
 
 
 class TestImport(unittest.TestCase):
+    def test_repeater_filter(self):
+        self.assertEqual(check_repeater.timing_lines("cog/kyle.cog", b"repeater\nsetfirewait(player, -1);"), [])
+        self.assertEqual(check_repeater.timing_lines("cog/00_elev_switch.cog", b"repeat\nflex start_wait=0.25"), [])
+        self.assertEqual(check_repeater.timing_lines("cog/weap_repeater.cog",
+                         b"flex holsterwait local\nfirewait = 0.3;"), ["firewait = 0.3;"])
+
     def test_repeater_timing(self):
         data = b"flex fireRate=0.1 local # test\nActivateWeapon(player, fireRate, mode);"
         self.assertEqual(check_repeater.timing_lines("weap_repeater.cog", data),

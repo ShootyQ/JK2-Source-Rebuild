@@ -35,7 +35,7 @@ func _usable(slot: int, alt: bool) -> bool:
 
 
 func _delay(slot: int, alt: bool) -> int:
-	return 650 if slot == 9 else (320 if alt else 100)
+	return 650 if slot == 9 else (300 if alt else 100)
 
 
 func fire(alt: bool) -> void:
