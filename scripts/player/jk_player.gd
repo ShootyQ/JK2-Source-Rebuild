@@ -11,6 +11,10 @@ const Crossbow := preload("res://scripts/weapons/crossbow.gd")
 var _bow: Crossbow
 const Rail := preload("res://scripts/weapons/rail_launcher.gd")
 var _rail: Rail
+const Arsenal := preload("res://scripts/weapons/field_weapons.gd")
+var _arsenal := Arsenal.new()
+const MAX_SEQUENCERS := 30
+var sequencers := 3
 const Concussion := preload("res://scripts/weapons/concussion.gd")
 var _conc: Concussion
 const BlasterBolt := preload("res://scripts/weapons/blaster_bolt.gd")
@@ -25,6 +29,8 @@ const WEAPON_SPEED_MULT := {
 	4: 0.85,
 	5: 0.85,
 	8: 0.85,
+	9: 0.94,
+	10: 0.85,
 	3: 0.85, # Stormtrooper E-11 Rifle — heavier carbine
 }
 
@@ -86,7 +92,7 @@ var _hip_bloom: float = 0.0
 var _damage_flash: float = 0.0
 var _hitmarker_timer: float = 0.0
 var _hitmarker_kill: bool = false
-# Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle, 4 = Crossbow, 5 = Rail Detonator, 8 = Concussion Rifle
+# Weapon slots: 1 = Lightsaber (3rd-person), 2 = Bryar Pistol (1st-person), 3 = E-11 Rifle, 4 = Crossbow, 5 = Rail Detonator, 8 = Concussion Rifle, 9 = Sequencer, 10 (0) = Repeater
 var current_weapon: int = 1
 var missing_weapons := 0
 # Classic Jedi Outcast / Academy feel: 3rd-person for lightsaber, 1st-person for guns (F1/V still overrides!)
@@ -217,6 +223,8 @@ func _ready() -> void:
 	_rail = Rail.new()
 	_rail.name = "RailLauncher"
 	add_child(_rail)
+	_arsenal.name = "FieldWeapons"
+	add_child(_arsenal)
 	_conc = Concussion.new()
 	_conc.name = "Concussion"
 	add_child(_conc)
@@ -309,6 +317,18 @@ func _setup_first_person_blasters() -> void:
 	_fp_blasters[8] = conc
 	_fp_blaster_base[8] = heavy.transform
 	_fp_blaster_ads[8] = Transform3D(Basis.IDENTITY, Vector3(0, -0.16, -0.43))
+
+	for slot in [9, 10]:
+		var parts := BlasterVisual.build_blaster("sequencer" if slot == 9 else "repeater")
+		var model: Node3D = parts.root
+		model.position = Vector3(0.31, -0.20, -0.51) if slot == 9 else Vector3(0.245, -0.29, -0.42)
+		if slot == 10:
+			model.rotation.y = 0.13
+		model.visible = false
+		head.add_child(model)
+		_fp_blasters[slot] = parts
+		_fp_blaster_base[slot] = model.transform
+	_fp_blaster_ads[10] = Transform3D(Basis.IDENTITY, Vector3(0, -0.22, -0.48))
 
 	# Hot-button Thermal Detonator (Hold G to prime & charge throw, RMB while charging for Impact mode!)
 	_fp_detonator = Node3D.new()
@@ -531,8 +551,8 @@ func _attach_third_person_saber() -> void:
 	_tp_light = parts["light"]
 
 	# Attach all ranged weapons to RightHand for multiplayer & 3rd-person
-	for slot in [2, 3, 4, 5, 8]:
-		var wid: String = {2:"bryar", 3:"rifle", 4:"crossbow", 5:"detonator", 8:"concussion"}[slot]
+	for slot in [2, 3, 4, 5, 8, 9, 10]:
+		var wid: String = {2:"bryar", 3:"rifle", 4:"crossbow", 5:"detonator", 8:"concussion", 9:"sequencer", 10:"repeater"}[slot]
 		var b_parts := BlasterVisual.build_blaster(wid)
 		var b_root: Node3D = b_parts["root"]
 		b_root.position = Vector3(0.0, 0.11, -0.04)
@@ -850,6 +870,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select_weapon(5)
 			elif event.is_action_pressed("weapon_concussion"):
 				_select_weapon(8)
+			elif event.is_action_pressed("weapon_sequencer"):
+				_select_weapon(9)
+			elif event.is_action_pressed("weapon_repeater"):
+				_select_weapon(10)
 		if event.is_action_pressed("use_bacta") or event.is_action_pressed("slot_bacta"):
 			_request_bacta.rpc_id(1, _force._life)
 		if _grenade_charging:
@@ -868,8 +892,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var base_slot := _pending_weapon if _swap_state != 0 else current_weapon
 		if not _grenade_charging and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
-			for offset in range(1, 9):
-				var slot := 1 + posmod(base_slot - 1 + offset * step, 8)
+			for offset in range(1, 11):
+				var slot := 1 + posmod(base_slot - 1 + offset * step, 10)
 				if has_weapon(slot):
 					_select_weapon(slot)
 					break
@@ -886,6 +910,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_rail.fire(secondary)
 		elif current_weapon == 8:
 			_conc.fire(secondary)
+		elif current_weapon in [9, 10]:
+			_arsenal.fire(secondary)
 		elif current_weapon == 4:
 			if secondary:
 				_bow.release(true)
@@ -1013,7 +1039,7 @@ func _physics_process(delta: float) -> void:
 			velocity.y = jump_velocity
 			_play_land_sfx(MovementAudio.JUMPS[_ground_sound()], -5.0)
 
-		is_ads = (current_weapon > 1) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_action_pressed("aim_ads") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		is_ads = (current_weapon > 1 and current_weapon != 9) and (_swap_state == 0) and (not _grenade_charging) and not is_third_person and Input.is_action_pressed("aim_ads") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		var weight_mult: float = float(WEAPON_SPEED_MULT.get(current_weapon, 1.0))
 		if is_ads:
 			weight_mult *= 0.65
@@ -1177,7 +1203,7 @@ func _update_fp_saber_swing(delta: float) -> void:
 				else:
 					if _fp_blasters.has(current_weapon) and _fp_blaster_base.has(current_weapon):
 						(_fp_blasters[current_weapon]["root"] as Node3D).transform = _apply_swap_offset(_fp_blaster_base[current_weapon], 1.0)
-					var draw: String = {2:"pistout1.wav", 3:"trprout.wav", 4:"weapon_swap.wav", 5:"weapon_swap.wav", 8:"weapon_swap.wav"}[current_weapon]
+					var draw: String = {2:"pistout1.wav", 3:"trprout.wav", 4:"weapon_swap.wav", 5:"weapon_swap.wav", 8:"weapon_swap.wav"}.get(current_weapon, "weapon_swap.wav")
 					_play_sfx(draw if JKAudio.load_wav(draw) else "weapon_swap.wav", -4.5)
 				_swap_state = 2
 		elif _swap_state == 2:
@@ -1222,9 +1248,12 @@ func _update_fp_saber_swing(delta: float) -> void:
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer = maxf(0.0, _hitmarker_timer - delta)
 	_recoil_kick = move_toward(_recoil_kick, 0.0, delta * 7.5)
-	if is_multiplayer_authority() and current_weapon == 3 and _swap_state == 0 and not _grenade_charging and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if is_multiplayer_authority() and current_weapon in [3, 10] and _swap_state == 0 and not _grenade_charging and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Input.is_action_pressed("primary_attack") and _fire_cooldown <= 0.0:
-			_try_fire_blaster()
+			if current_weapon == 10:
+				_arsenal.fire(false)
+			else:
+				_try_fire_blaster()
 
 	# 1. Smooth plasma blade ignition / retraction + live hum flicker (retract while holstering saber!)
 	var holding_saber := (current_weapon == 1)
@@ -1402,6 +1431,9 @@ func collect_supply(kind: String, energy: int) -> void:
 					_sync_inventory.rpc(missing_weapons & ~(1 << slot), current_weapon)
 			amount = mini(energy, 300 - ammo)
 			label = {"energy":"ENERGY CELLS", "bryar":"BRYAR", "rifle":"E-11"}[kind]
+		"sequencer":
+			amount = mini(3, MAX_SEQUENCERS - sequencers)
+			label = "SEQUENCER CHARGES"
 		"thermal":
 			label = "THERMAL DETONATORS"
 			amount = mini(3, MAX_GRENADES - grenades)
@@ -1410,12 +1442,14 @@ func collect_supply(kind: String, energy: int) -> void:
 				_sync_inventory.rpc(missing_weapons & ~(1 << 5), current_weapon)
 			label = "RAIL CHARGES" if kind == "rail" else "RAIL DETONATOR"
 			amount = mini(3, 30 - rail_charges)
-		"power", "crossbow", "concussion":
+		"power", "crossbow", "concussion", "repeater":
 			if kind == "crossbow" and not has_weapon(4):
 				_sync_inventory.rpc(missing_weapons & ~(1 << 4), current_weapon)
+			if kind == "repeater" and not has_weapon(10):
+				_sync_inventory.rpc(missing_weapons & ~(1 << 10), current_weapon)
 			if kind == "concussion" and not has_weapon(8):
 				_sync_inventory.rpc(missing_weapons & ~(1 << 8), current_weapon)
-			label = {"power":"POWER CELLS", "crossbow":"CROSSBOW", "concussion":"CONCUSSION RIFLE"}[kind]
+			label = {"power":"POWER CELLS", "crossbow":"CROSSBOW", "concussion":"CONCUSSION RIFLE", "repeater":"IMPERIAL REPEATER"}[kind]
 			amount = mini(24, 300 - power_cells)
 		_:
 			return
@@ -1431,7 +1465,8 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 	match kind:
 		"bacta": bacta = mini(MAX_BACTA, bacta + amount)
 		"energy", "bryar", "rifle": ammo = mini(300, ammo + amount)
-		"power", "crossbow", "concussion": power_cells = mini(300, power_cells + amount)
+		"power", "crossbow", "concussion", "repeater": power_cells = mini(300, power_cells + amount)
+		"sequencer": sequencers = mini(MAX_SEQUENCERS, sequencers + amount)
 		"thermal": grenades = mini(MAX_GRENADES, grenades + amount)
 		"rail", "detonator": rail_charges = mini(30, rail_charges + amount)
 	_pickup_label = label + (" +%d" % amount if amount > 0 else "")
@@ -1442,13 +1477,14 @@ func _supply_received(kind: String, amount: int, label: String) -> void:
 
 # Only the host snapshots inventory. Sabers are personal and cannot be lost.
 func pack_contents() -> Dictionary:
-	return {"skin": pack_id, "guns": ((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 8)) & ~missing_weapons,
-		"energy": ammo, "power": power_cells, "rail": rail_charges, "thermal": grenades}
+	return {"skin": pack_id, "guns": ((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 8) | (1 << 10)) & ~missing_weapons,
+		"energy": ammo, "power": power_cells, "rail": rail_charges, "thermal": grenades, "sequencer": sequencers}
 
 
 func needs_pack(loot: Dictionary) -> bool:
 	return not loot.is_empty() and ((missing_weapons & loot.guns) != 0 or
 		(ammo < 300 and loot.energy > 0) or (power_cells < 300 and loot.power > 0) or
+		(sequencers < MAX_SEQUENCERS and loot.get("sequencer", 0) > 0) or
 		(rail_charges < 30 and loot.rail > 0) or (grenades < MAX_GRENADES and loot.thermal > 0))
 
 
@@ -1468,6 +1504,7 @@ func _receive_pack(loot: Dictionary) -> void:
 		return
 	ammo = mini(300, ammo + loot.energy)
 	power_cells = mini(300, power_cells + loot.power)
+	sequencers = mini(MAX_SEQUENCERS, sequencers + int(loot.get("sequencer", 0)))
 	rail_charges = mini(30, rail_charges + loot.rail)
 	grenades = mini(MAX_GRENADES, grenades + loot.thermal)
 	_pickup_label = Profiles.PACKS[loot.skin].to_upper() + " BACKPACK"
@@ -1477,7 +1514,7 @@ func _receive_pack(loot: Dictionary) -> void:
 
 
 func has_weapon(slot: int) -> bool:
-	return slot in [1, 2, 3, 4, 5, 8] and (missing_weapons & (1 << slot)) == 0
+	return slot in [1, 2, 3, 4, 5, 8, 9, 10] and (missing_weapons & (1 << slot)) == 0
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1494,7 +1531,7 @@ func _sync_inventory(missing: int, equipped: int) -> void:
 
 
 func disarm_to(caster: CharacterBody3D) -> void:
-	if not multiplayer.is_server() or current_weapon not in [2, 3, 4, 5, 8]:
+	if not multiplayer.is_server() or current_weapon not in [2, 3, 4, 5, 8, 10]:
 		return
 	var bit := 1 << current_weapon
 	_sync_inventory.rpc(missing_weapons | bit, 1)
@@ -1876,6 +1913,7 @@ func _rpc_respawn(spawn_pos: Vector3, spawn_rot: Vector3) -> void:
 	ammo = 150
 	power_cells = START_POWER
 	rail_charges = 3
+	sequencers = 3
 	_pickup_time = 0
 	bacta = 0
 	grenades = 5
@@ -1913,7 +1951,7 @@ func _apply_camera_mode() -> void:
 		saber_pivot.visible = (current_weapon == 1) and not show_body and not is_dead
 	if _tp_saber_root != null:
 		_tp_saber_root.visible = (current_weapon == 1) and show_body
-	for slot in [2, 3, 4, 5, 8]:
+	for slot in [2, 3, 4, 5, 8, 9, 10]:
 		if _fp_blasters.has(slot):
 			(_fp_blasters[slot]["root"] as Node3D).visible = (current_weapon == slot) and not show_body and not is_dead
 		if _tp_blasters.has(slot):
@@ -2006,7 +2044,7 @@ func _sync_anim(anim_name: String, speed: float) -> void:
 
 func _update_hud(speed_boost: bool) -> void:
 	if jk_hud and jk_hud.has_method("update_stats"):
-		var weapon_label: String = ["", "LIGHTSABER", "BRYAR PISTOL", "E-11 RIFLE", "CROSSBOW", "RAIL DETONATOR", "", "", "CONCUSSION RIFLE"][current_weapon]
+		var weapon_label: String = ["", "LIGHTSABER", "BRYAR PISTOL", "E-11 RIFLE", "CROSSBOW", "RAIL DETONATOR", "", "", "CONCUSSION RIFLE", "SEQUENCER", "IMPERIAL REPEATER"][current_weapon]
 		if current_weapon == 4 and _bow.started >= 0:
 			weapon_label += " x%d" % _bow.count()
 		var scope_alpha := clampf((_ads_blend - 0.65) / 0.35, 0.0, 1.0) if (current_weapon == 3 and not is_third_person) else 0.0
@@ -2017,7 +2055,7 @@ func _update_hud(speed_boost: bool) -> void:
 		f_info["rush"] = _speed_view if not is_ads and not is_dead else 0.0
 		f_info["weapon"] = current_weapon
 		f_info["missing"] = missing_weapons
-		f_info["counts"] = [-1, ammo, ammo, power_cells, rail_charges, grenades, bacta, power_cells]
+		f_info["counts"] = [-1, ammo, ammo, power_cells, rail_charges, grenades, bacta, power_cells, sequencers, power_cells]
 		if bacta > 0 and not is_dead:
 			f_info["bacta"] = "[%s] BACTA x%d" % [UserSettings.binding_label("use_bacta"), bacta]
 		if _pickup_time > 0:
@@ -2026,7 +2064,7 @@ func _update_hud(speed_boost: bool) -> void:
 		jk_hud.update_stats(
 			health, shields, force_mana, max_mana,
 			current_weapon == 1 and saber_active, speed_boost, is_third_person,
-			"", is_in_water, is_submerged, rail_charges if current_weapon == 5 else (power_cells if current_weapon in [4, 8] else ammo), weapon_label, grenades, is_ads, scope_alpha,
+			"", is_in_water, is_submerged, ammo if current_weapon == 1 else f_info.counts[current_weapon - 1], weapon_label, grenades, is_ads, scope_alpha,
 			_grenade_charging, _grenade_charge, _grenade_impact_mode,
 			xhair_spread, _damage_flash, _hitmarker_timer > 0.0, _hitmarker_kill,
 			is_dead, _respawn_timer, _killed_by_text, f_info

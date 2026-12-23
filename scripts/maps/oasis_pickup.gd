@@ -86,6 +86,8 @@ func can_force_pull(pawn: Node) -> bool:
 		"crossbow": return not pawn.has_weapon(4) or pawn.power_cells < 300
 		"power": return pawn.power_cells < 300
 		"detonator": return not pawn.has_weapon(5) or pawn.rail_charges < 30
+		"sequencer": return pawn.sequencers < pawn.MAX_SEQUENCERS
+		"repeater": return not pawn.has_weapon(10) or pawn.power_cells < 300
 		"thermal": return pawn.grenades < pawn.MAX_GRENADES
 		"rail": return pawn.rail_charges < 30
 		"switch": return true
@@ -106,9 +108,9 @@ func force_pull(pawn: Node) -> void:
 			pawn.collect_supply(kind, get_parent().energy_per_box)
 		if dropped:
 			timer = 0.0
-		elif kind in ["energy", "rail", "power", "thermal"]:
+		elif kind in ["energy", "rail", "power", "thermal", "sequencer"]:
 			timer = get_parent().ammo_respawn
-		elif kind in ["bryar", "rifle", "crossbow", "detonator", "concussion"]:
+		elif kind in ["bryar", "rifle", "crossbow", "detonator", "concussion", "repeater"]:
 			timer = get_parent().weapon_respawn
 		else:
 			timer = get_parent().pickup_respawn

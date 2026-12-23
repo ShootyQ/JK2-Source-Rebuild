@@ -20,7 +20,22 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	model_pivot.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	root.add_child(model_pivot)
 
-	if weapon_id == "concussion":
+	if weapon_id == "sequencer":
+		model_pivot.rotation = Vector3.ZERO
+		var disc := preload("res://onesequencer.glb").instantiate() as Node3D
+		_disable_shadows_recursive(disc)
+		model_pivot.add_child(disc)
+		return {"root": root}
+	elif weapon_id == "repeater":
+		# The uploaded Repeater has its muzzle on +X and its grip just forward of center.
+		model_pivot.rotation_degrees.y = 90
+		var repeater := preload("res://RailGun (2).glb").instantiate() as Node3D
+		repeater.scale = Vector3.ONE * 1.5
+		repeater.position = Vector3(-0.04, 0.064, 0)
+		_disable_shadows_recursive(repeater)
+		model_pivot.add_child(repeater)
+		muzzle_pos = Vector3(0, 0.13, -0.394)
+	elif weapon_id == "concussion":
 		# The side grip shifts the export center away from the barrel axis.
 		model_pivot.rotation_degrees.y = 90
 		var heavy := preload("res://conc_rifle.glb").instantiate() as Node3D
@@ -83,7 +98,10 @@ static func build_blaster(weapon_id: String) -> Dictionary:
 	light.name = "MuzzleLight"
 	light.position = muzzle_pos + Vector3(0.0, 0.0, -0.05)
 	light.light_color = Color(1.0, 0.25, 0.12, 1.0)
-	if bow:
+	if weapon_id == "repeater":
+		fmat.albedo_color = Color(1, 0.8, 0.2, 0.9)
+		light.light_color = Color(1, 0.7, 0.18)
+	elif bow:
 		fmat.albedo_color = Color(0.16, 1.0, 0.42, 0.9)
 		light.light_color = Color(0.16, 1.0, 0.42)
 	elif weapon_id == "concussion":

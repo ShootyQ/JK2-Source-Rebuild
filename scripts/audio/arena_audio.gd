@@ -21,6 +21,7 @@ const FORCE := {
 	"lightning": ["forcelightnin01.wav", "forcelitning02.wav"],
 }
 const SUPPLY := {
+	"sequencer": "thermclick01.wav", "repeater": "powerpu1.wav",
 	"thermal": "thermclick01.wav", "detonator": "crpickup01.wav",
 	"bacta": "bactapu1.wav", "health": "helthpu1.wav", "shield": "forcefieldon01.wav",
 	"fullshield": "forcefieldon01.wav",

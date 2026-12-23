@@ -4,7 +4,7 @@ const Settings := preload("res://scripts/settings/user_settings.gd")
 const Profiles := preload("res://scripts/player/character_profiles.gd")
 const INVENTORY := preload("res://assets/ui/inventory.svg")
 const GEAR := ["weapon_saber", "weapon_pistol", "weapon_rifle", "weapon_crossbow",
-	"weapon_rail", "slot_thermal", "slot_bacta", "weapon_concussion"]
+	"weapon_rail", "slot_thermal", "slot_bacta", "weapon_concussion", "weapon_sequencer", "weapon_repeater"]
 const ICE := Color("78eaff")
 const GOLD := Color("ffbc58")
 const RED := Color("ff755e")

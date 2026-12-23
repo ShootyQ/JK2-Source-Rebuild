@@ -22,6 +22,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Concussion rifle and basin flora | feat/oasis-concussion | Player, weapons, pickups, HUD, shoreline, tests | Rifle, 3D blast and secondary audio lookup | 2026-12-22 |
 | Codex | Intro and loading art | feat/oasis-concussion | assets/ui/umd.png, assets/ui/statues.png | Intro and loading PNGs | 2026-12-22 |
 | Codex | Laptop performance pass | feat/oasis-concussion | Settings, sconces, canyon shader, audio and benchmark | Graphics settings and draw call tests | 2026-12-22 |
+| Codex | Sequencer and rail models | feat/oasis-concussion | Weapon visuals, slot 9, supply layout, tests | Sequencer deployment and pickups | 2026-12-22 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -117,10 +118,10 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ### Phase 4 — Full JK Weapon Arsenal + Meshy Assets
 - [ ] Weapon base class (`WeaponBase`) + switching/ammo/respawn pickups
 - [ ] Bryar Pistol & Stormtrooper E-11 Rifle (blaster bolts + dynamic light)
-- [ ] Thermal Detonator & Sequencer Charge (tripmines)
+- [x] Thermal Detonator & Sequencer Charge (tripmines)
 - [x] Crossbow (slot 4), charged spread and secondary fire binding with heavy saber swing
 - [x] Continuous charge audio and ricochets on CSG arena walls
-- [ ] Imperial Repeater
+- [x] Imperial Repeater (0), automatic and three-bolt modes
 - [x] Rail Detonator (slot 5), impact and sticky charges, rack and thermal belt pickups
 - [x] Concussion Rifle
 - [ ] Drop-in Meshy `.GLB` weapon & character models (`assets/`)
@@ -136,6 +137,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-22 — Sequencer and Imperial Repeater (Codex)
+
+* [Controls, pickup refresh and tests](updates/2026-12-22_codex_field_weapons.md)
+* Slots 9 and 0 use the new GLBs. The original Rail Detonator remains on 5.
+* Refresh the local supply layout for original Sequencer sites.
 
 ### 2026-12-22 — Laptop rendering pass (Codex)
 
