@@ -44,13 +44,13 @@ func run() -> void:
 		var start: int = pawn.power_cells
 		Input.parse_input_event(click)
 		var frame := Engine.get_physics_frames()
-		while Engine.get_physics_frames() - frame < 120:
+		while Engine.get_physics_frames() - frame < 180:
 			await physics_frame
 		click.pressed = false
 		Input.parse_input_event(click)
 		var spent: int = start - pawn.power_cells
-		print("Button ", button, " cells in 120 ticks: ", spent)
-		check(spent >= 19 and spent <= 21 if button == MOUSE_BUTTON_LEFT else spent >= 18 and spent <= 21 and spent % 3 == 0, "Held fire cadence")
+		print("Button ", button, " cells in 180 ticks: ", spent)
+		check(spent == 30, "Expected 30 singles or 10 three-cell volleys in three seconds")
 		await create_timer(0.5).timeout
 	world.queue_free()
 	await process_frame

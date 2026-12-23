@@ -7,15 +7,14 @@ from extract_jk_sounds import collect_gobs, entries
 
 
 def timing_lines(name, data):
-    if not name.lower().endswith(".cog"):
+    filename = name.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if not re.fullmatch(r"weap_?(?:repeater|rept|5)\.cog", filename):
         return []
     code = data.decode("latin1").lower()
-    if not re.search(r"repeat|rept|rptfire|weap_?5\b", name.lower() + "\n" + code):
-        return []
     lines = [line.partition("#")[0].strip() for line in code.splitlines()]
     return [line for line in lines if re.search(
         r"\b(?:activateweapon|setfirewait|changefirerate|setfirerate)\s*\(|"
-        r"\b(?:flex|float|int)\s+\w*(?:rate|delay|wait|interval)|"
+        r"\b(?:flex|float|int)\s+\w*fire(?:rate|delay|wait|interval)|"
         r"\b\w*(?:firerate|firewait|firedelay)\w*\s*=", line)]
 
 
