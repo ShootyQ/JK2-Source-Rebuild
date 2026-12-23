@@ -111,7 +111,7 @@ func _volley(origin: Vector3, direction: Vector3, secondary: bool, shots: int) -
 	var axis := Vector3.UP if absf(direction.y) < 0.99 else Vector3.RIGHT
 	for i in shots:
 		var bolt := Bolt.new()
-		bolt.wall_bounces = 2 if secondary else 0
+		bolt.wall_bounces = 4 if secondary else 0
 		bolt.visible = not pawn._force.concealed_from_viewer()
 		scene.add_child(bolt)
 		var angle := deg_to_rad(4.0 * (i - (shots - 1) * 0.5))

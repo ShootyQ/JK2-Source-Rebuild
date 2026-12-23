@@ -14,6 +14,7 @@ var mines := {}
 var _scan_elapsed := 0.0
 var _serial := 0
 var _ready_at := 0
+var _repeater_tick := 0
 var _notice := ""
 var _notice_until := 0
 var _placed_at := -1000
@@ -42,7 +43,8 @@ func fire(alt: bool) -> void:
 	if slot == 9 and pawn.sequencers <= 0:
 		_feedback("NO SEQUENCERS")
 		return
-	if pawn._fire_cooldown > 0 or not _usable(slot, alt):
+	# Six physics steps can leave a tiny positive remainder at 60 Hz.
+	if pawn._fire_cooldown > 0.000001 or not _usable(slot, alt):
 		return
 	var camera: Camera3D = pawn.camera
 	var end := camera.global_position - camera.global_basis.z * 180.0
@@ -99,6 +101,11 @@ func _request(slot: int, alt: bool, origin: Vector3, direction: Vector3, life: i
 	var now := Time.get_ticks_msec()
 	if life != pawn._force._life or now < _ready_at or not _usable(slot, alt):
 		return
+	# Match the player's physics cooldown even during catch-up frames.
+	# Allow one tick of jitter without accumulating early shots.
+	var tick := Engine.get_physics_frames()
+	if slot == 10 and tick + 1 < _repeater_tick:
+		return
 	if not origin.is_finite() or not direction.is_finite() or not direction.is_normalized():
 		return
 	var eye: Vector3 = pawn.head.global_position
@@ -125,7 +132,10 @@ func _request(slot: int, alt: bool, origin: Vector3, direction: Vector3, life: i
 		if (aim - origin).dot(direction) < 0.1:
 			origin = eye
 		_volley.rpc(origin, origin.direction_to(aim), alt, pawn.power_cells - (3 if alt else 1))
-	_ready_at = now + _delay(slot, alt)
+	if slot == 10:
+		_repeater_tick = maxi(tick, _repeater_tick) + ceili(_delay(slot, alt) * Engine.physics_ticks_per_second / 1000.0)
+	else:
+		_ready_at = now + _delay(slot, alt)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -137,8 +147,13 @@ func _volley(origin: Vector3, direction: Vector3, alt: bool, remaining: int) -> 
 		var bolt := Bolt.new()
 		bolt.visible = not pawn._force.concealed_from_viewer()
 		(world if world else pawn.get_parent()).add_child(bolt)
-		var angle := deg_to_rad((i - 1) * 4.0) if alt else 0.0
-		bolt.setup(origin, direction.rotated(axis, angle), 85, Color(1, 0.73, 0.12), 15,
+		var trajectory := direction
+		if alt:
+			# Equilateral spread around the crosshair, including vertical aim.
+			var up := direction.cross(axis).cross(direction).normalized()
+			var offset := up.rotated(direction, TAU * i / 3.0)
+			trajectory = (direction + offset * tan(deg_to_rad(3.0))).normalized()
+		bolt.setup(origin, trajectory, 85, Color(1, 0.73, 0.12), 15,
 			pawn.get_rid(), pawn.get_multiplayer_authority(), "Imperial Repeater")
 	pawn._arena_audio.play("weapon", "reptfire.wav", -4.0, "rifle_fire.wav")
 	if pawn.current_weapon == 10:

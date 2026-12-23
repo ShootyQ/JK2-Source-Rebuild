@@ -1249,11 +1249,12 @@ func _update_fp_saber_swing(delta: float) -> void:
 		_hitmarker_timer = maxf(0.0, _hitmarker_timer - delta)
 	_recoil_kick = move_toward(_recoil_kick, 0.0, delta * 7.5)
 	if is_multiplayer_authority() and current_weapon in [3, 10] and _swap_state == 0 and not _grenade_charging and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if Input.is_action_pressed("primary_attack") and _fire_cooldown <= 0.0:
-			if current_weapon == 10:
-				_arsenal.fire(false)
-			else:
-				_try_fire_blaster()
+		if current_weapon == 10:
+			var alt := Input.is_action_pressed("secondary_attack")
+			if alt or Input.is_action_pressed("primary_attack"):
+				_arsenal.fire(alt)
+		elif Input.is_action_pressed("primary_attack") and _fire_cooldown <= 0.0:
+			_try_fire_blaster()
 
 	# 1. Smooth plasma blade ignition / retraction + live hum flicker (retract while holstering saber!)
 	var holding_saber := (current_weapon == 1)
