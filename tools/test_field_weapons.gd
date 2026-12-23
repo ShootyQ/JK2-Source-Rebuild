@@ -53,10 +53,16 @@ func run() -> void:
 			check(parts[slot].root.get_node("ModelPivot").get_child(0).scene_file_path == path, "Held model")
 	kit.fire(false)
 	check(pawn.power_cells == 23, "Single shot")
-	kit._ready_at = 0
+	kit._repeater_tick = 0
 	pawn._fire_cooldown = 0
 	kit.fire(true)
 	check(pawn.power_cells == 20 and get_nodes_in_group("force_projectile").size() == 4, "Triple shot")
+	var bolts := get_nodes_in_group("force_projectile")
+	if bolts.size() == 4:
+		var a: Vector3 = bolts[1].velocity
+		var b: Vector3 = bolts[2].velocity
+		var c: Vector3 = bolts[3].velocity
+		check(absf((a-b).cross(c-b).dot(a.normalized())) > 1, "Triangular spread")
 	pawn._sync_weapon.rpc(9)
 	var eye: Vector3 = pawn.head.global_position
 	kit._ready_at = 0

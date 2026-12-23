@@ -25,6 +25,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Sequencer and rail models | feat/oasis-concussion | Weapon visuals, slot 9, supply layout, tests | Sequencer deployment and pickups | 2026-12-22 |
 | Codex | Windows import recovery | feat/oasis-concussion | Import settings and diagnostics | Editor import | 2026-12-23 |
 | Codex | Sequencer input and deployment | feat/oasis-concussion | field_weapons.gd and tests | Sequencer placement logic | 2026-12-23 |
+| Codex | Repeater cadence and crossbow ricochets | feat/oasis-concussion | Weapon firing and tests | Repeater timing and bounce counts | 2026-12-23 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -126,6 +127,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Crossbow (slot 4), charged spread and secondary fire binding with heavy saber swing
 - [x] Continuous charge audio and ricochets on CSG arena walls
 - [x] Imperial Repeater (0), automatic and three-bolt modes
+- [x] Held Repeater volleys, physics timing and four crossbow ricochets
 - [x] Rail Detonator (slot 5), impact and sticky charges, rack and thermal belt pickups
 - [x] Concussion Rifle
 - [ ] Drop-in Meshy `.GLB` weapon & character models (`assets/`)
@@ -141,6 +143,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-23 — Repeater and crossbow (Codex)
+
+* Verified ten primary shots per second in simulation and continuous three-bolt secondary volleys.
+* Crossbow secondary now reflects four times. [Testing and original timing check](updates/2026-12-23_codex_repeater.md)
 
 ### 2026-12-23 — Sequencer placement (Codex)
 

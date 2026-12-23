@@ -51,6 +51,7 @@ func run() -> void:
 	var shots := get_nodes_in_group("force_projectile")
 	check(shots.size() == 5 and pawn.power_cells == 19 and pawn.ammo == 150, "Charged spread")
 	if shots.size() == 5:
+		check(shots[0].wall_bounces == 0, "Primary does not bounce")
 		check(shots[0].velocity.normalized().dot(shots[4].velocity.normalized()) < 0.99, "Fan")
 	for shot in shots:
 		shot.free()
@@ -73,21 +74,22 @@ func run() -> void:
 		await physics_frame
 		await physics_frame
 		bolt._physics_process(0.04)
-		check(bolt.velocity.z > 0 and bolt.wall_bounces == 1, "Ricochet")
+		check(bolt.velocity.z > 0 and bolt.wall_bounces == 3, "Ricochet")
 		# The shipped maps use CSG collision, unlike the imported Oasis trimesh.
 		var cavern := preload("res://scenes/maps/test_cavern.tscn").instantiate()
 		world.add_child(cavern)
 		await process_frame
 		await physics_frame
 		await physics_frame
+		for remaining in [2, 1, 0]:
+			bolt.position = Vector3(10, 8, 1)
+			bolt.velocity = Vector3.RIGHT * 72
+			bolt._physics_process(0.03)
+			check(bolt.velocity.x < 0 and bolt.wall_bounces == remaining and not bolt.is_queued_for_deletion(), "Cavern wall bounce")
 		bolt.position = Vector3(10, 8, 1)
 		bolt.velocity = Vector3.RIGHT * 72
 		bolt._physics_process(0.03)
-		check(bolt.velocity.x < 0 and bolt.wall_bounces == 0 and not bolt.is_queued_for_deletion(), "Cavern wall bounce")
-		bolt.position = Vector3(10, 8, 1)
-		bolt.velocity = Vector3.RIGHT * 72
-		bolt._physics_process(0.03)
-		check(bolt.is_queued_for_deletion(), "Stop after two bounces")
+		check(bolt.is_queued_for_deletion(), "Stop after four bounces")
 	pawn._fire_cooldown = 0
 	bow.reset()
 	bow.begin()

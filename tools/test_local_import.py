@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
+import check_repeater
 import extract_jk_sounds as audio
 import oasis_stations
 
@@ -21,6 +22,12 @@ def archive(path, files):
 
 
 class TestImport(unittest.TestCase):
+    def test_repeater_timing(self):
+        data = b"flex fireRate=0.1 local # test\nActivateWeapon(player, fireRate, mode);"
+        self.assertEqual(check_repeater.timing_lines("weap_repeater.cog", data),
+                         ["flex firerate=0.1 local", "activateweapon(player, firerate, mode);"])
+        self.assertEqual(check_repeater.timing_lines("weap_bow.cog", data), [])
+
     def test_concussion_binding(self):
         with TemporaryDirectory() as temp:
             source = Path(temp) / "Res2.gob"
