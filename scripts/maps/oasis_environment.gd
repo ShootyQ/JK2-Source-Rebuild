@@ -229,20 +229,20 @@ static func _spawn_oasis_palms(parent: Node3D, center: Vector3, diag_r: float, r
 
 	var frond_mat := ShaderMaterial.new()
 	frond_mat.shader = preload("res://shaders/oasis_foliage.gdshader")
-	frond_mat.set_shader_parameter("sway_amount", 0.34)
-	frond_mat.set_shader_parameter("sway_speed", 0.83)
+	frond_mat.set_shader_parameter("sway_amount", 0.68)
+	frond_mat.set_shader_parameter("sway_speed", 0.88)
 	var crown := _make_palm_crown()
 
-	# Place 14 desert palms in small natural clusters outside the full diagonal rim
+	# Place 14 desert palms (2x grand scale!) in natural clusters outside the full diagonal rim
 	for i in range(14):
 		var ang := (float(i) / 14.0) * TAU + 0.25 + sin(float(i) * 3.1) * 0.12
-		var dist := diag_r * (1.06 + fmod(float(i) * 0.09, 0.14))
+		var dist := diag_r * (1.08 + fmod(float(i) * 0.09, 0.14))
 		var px := center.x + cos(ang) * dist
 		var pz := center.z + sin(ang) * dist
-		var h := 9.0 + fmod(float(i) * 2.3, 5.5)
+		var h := 18.0 + fmod(float(i) * 4.6, 11.0)
 
 		var palm := _build_palm_tree(h, trunk_mat, frond_mat, crown)
-		palm.position = Vector3(px, rim_y - 2.5, pz)
+		palm.position = Vector3(px, rim_y - 3.5, pz)
 		palm.look_at_from_position(palm.position, Vector3(center.x, rim_y, center.z), Vector3.UP)
 		parent.add_child(palm)
 
@@ -258,13 +258,13 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 		var t := float(s) / float(segs)
 		var seg_h := height / float(segs)
 		var cyl := CylinderMesh.new()
-		cyl.top_radius = lerpf(0.24, 0.11, t + 1.0 / float(segs))
-		cyl.bottom_radius = lerpf(0.28, 0.13, t)
+		cyl.top_radius = lerpf(0.48, 0.22, t + 1.0 / float(segs))
+		cyl.bottom_radius = lerpf(0.56, 0.26, t)
 		cyl.height = seg_h * 1.08
 		cyl.radial_segments = 6
 		cyl.rings = 0  # Each trunk segment has straight sides.
 
-		var lean := (t * t) * 1.5
+		var lean := (t * t) * 3.0
 		var next_pos := Vector3(0.0, (t + 1.0 / float(segs)) * height, -lean)
 		trunk.append_from(cyl, 0, Transform3D(Basis(Vector3.RIGHT, -t * 0.38), (cur_pos + next_pos) * 0.5))
 		cur_pos = next_pos
@@ -280,9 +280,10 @@ static func _build_palm_tree(height: float, trunk_mat: Material, frond_mat: Mate
 	leaves.mesh = crown
 	leaves.material_override = frond_mat
 	leaves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	leaves.position = cur_pos - Vector3.UP * 0.1
+	leaves.position = cur_pos - Vector3.UP * 0.2
+	leaves.scale = Vector3.ONE * 2.0
 	leaves.rotation.y = height * 1.8
-	leaves.extra_cull_margin = 0.45
+	leaves.extra_cull_margin = 1.4
 	tree.add_child(leaves)
 	return tree
 
@@ -330,7 +331,7 @@ static func _make_palm_crown() -> ArrayMesh:
 
 
 static func _scatter(parent: Node3D, label: String, mesh: Mesh, material: Material,
-		placements: Array[Transform3D]) -> void:
+		placements: Array[Transform3D], cast_shadows: bool = false, cull_margin: float = 0.15) -> void:
 	if placements.is_empty():
 		return
 	# Keep small pools together. Split large banks so a glimpse of one corner
@@ -339,7 +340,7 @@ static func _scatter(parent: Node3D, label: String, mesh: Mesh, material: Materi
 	for placement in placements:
 		bounds = bounds.expand(placement.origin)
 	if bounds.get_longest_axis_size() <= 24.0:
-		_scatter_batch(parent, label, mesh, material, placements)
+		_scatter_batch(parent, label, mesh, material, placements, cast_shadows, cull_margin)
 		return
 	var cells := {}
 	for placement in placements:
@@ -350,11 +351,11 @@ static func _scatter(parent: Node3D, label: String, mesh: Mesh, material: Materi
 			cells[key] = group
 		cells[key].append(placement)
 	for key in cells:
-		_scatter_batch(parent, "%s_%d_%d" % [label, key.x, key.y], mesh, material, cells[key])
+		_scatter_batch(parent, "%s_%d_%d" % [label, key.x, key.y], mesh, material, cells[key], cast_shadows, cull_margin)
 
 
 static func _scatter_batch(parent: Node3D, label: String, mesh: Mesh, material: Material,
-		placements: Array[Transform3D]) -> void:
+		placements: Array[Transform3D], cast_shadows: bool = false, cull_margin: float = 0.15) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
@@ -365,9 +366,77 @@ static func _scatter_batch(parent: Node3D, label: String, mesh: Mesh, material: 
 	scatter.name = label
 	scatter.multimesh = batch
 	scatter.material_override = material
-	scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	scatter.extra_cull_margin = 0.15
+	scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scatter.extra_cull_margin = cull_margin
 	parent.add_child(scatter)
+
+
+static func _load_wind_glb(
+	path: String,
+	sway_amount: float,
+	sway_speed: float,
+	flutter_amount: float,
+	bend_power: float = 1.85,
+	lantern_glow: float = 0.0
+) -> Dictionary:
+	if not ResourceLoader.exists(path):
+		return {}
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return {}
+	var inst := packed.instantiate()
+	if inst == null:
+		return {}
+	var mi: MeshInstance3D = null
+	if inst is MeshInstance3D:
+		mi = inst as MeshInstance3D
+	else:
+		var found := inst.find_children("*", "MeshInstance3D", true, false)
+		if not found.is_empty():
+			mi = found[0] as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		inst.free()
+		return {}
+	var mesh: Mesh = mi.mesh
+	var aabb: AABB = mesh.get_aabb()
+	var orig_mat: Material = mi.get_active_material(0)
+	var wind_mat: Material = orig_mat
+	var wind_shader: Shader = load("res://shaders/oasis_glb_wind.gdshader")
+	if wind_shader != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = wind_shader
+		sm.set_shader_parameter("mesh_min_y", aabb.position.y)
+		sm.set_shader_parameter("mesh_height", maxf(aabb.size.y, 0.001))
+		sm.set_shader_parameter("mesh_radius", maxf(maxf(aabb.size.x, aabb.size.z) * 0.5, 0.001))
+		sm.set_shader_parameter("sway_amount", sway_amount)
+		sm.set_shader_parameter("sway_speed", sway_speed)
+		sm.set_shader_parameter("flutter_amount", flutter_amount)
+		sm.set_shader_parameter("bend_power", bend_power)
+		sm.set_shader_parameter("lantern_glow", lantern_glow)
+		if orig_mat is BaseMaterial3D:
+			var bm := orig_mat as BaseMaterial3D
+			sm.set_shader_parameter("albedo_color", bm.albedo_color)
+			if bm.albedo_texture != null:
+				sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
+				sm.set_shader_parameter("has_albedo_tex", true)
+			var orm: Texture2D = bm.roughness_texture if bm.roughness_texture != null else bm.metallic_texture
+			if orm != null:
+				sm.set_shader_parameter("orm_tex", orm)
+				sm.set_shader_parameter("has_orm_tex", true)
+			sm.set_shader_parameter("roughness_val", bm.roughness)
+			sm.set_shader_parameter("metallic_val", bm.metallic)
+			if bm.normal_texture != null:
+				sm.set_shader_parameter("normal_tex", bm.normal_texture)
+				sm.set_shader_parameter("has_normal_tex", true)
+				sm.set_shader_parameter("normal_scale", bm.normal_scale)
+		wind_mat = sm
+	inst.free()
+	return {
+		"mesh": mesh,
+		"material": wind_mat,
+		"min_y": aabb.position.y,
+		"height": maxf(aabb.size.y, 0.001),
+	}
 
 
 static func dress_shoreline(
@@ -512,6 +581,68 @@ static func dress_shoreline(
 	_scatter(shore_root, "RiverPebbles", rock_mesh_a, boulder_mat, pebbles)
 	_scatter(shore_root, "Reeds", sedge_mesh, reed_mat, reeds)
 	_scatter(shore_root, "Ferns", fern_mesh, reed_mat, ferns)
+
+	# 2b. Lush wind-swaying Lantern Fruit Trees & Desert Cacti framing the bottom oasis banks!
+	var lantern_info: Dictionary = _load_wind_glb("res://lanternfruittree.glb", 0.0115, 1.35, 0.0048, 1.85, 0.55)
+	var cactus_info: Dictionary = _load_wind_glb("res://cactusplant.glb", 0.0038, 1.15, 0.0012, 2.0, 0.0)
+	var tree_transforms: Array[Transform3D] = []
+	var tree_positions: Array[Vector3] = []
+	var cactus_transforms: Array[Transform3D] = []
+	var cactus_positions: Array[Vector3] = []
+	var glb_rng := RandomNumberGenerator.new()
+	glb_rng.seed = hash(min_xz) ^ 0x51A7
+
+	for idx in range(edge_pts.size()):
+		var pt_info: Dictionary = edge_pts[idx]
+		var pt: Vector3 = pt_info["pos"]
+		var out_dir: Vector3 = pt_info["out"]
+		var along: Vector3 = out_dir.cross(Vector3.UP)
+
+		if not lantern_info.is_empty() and glb_rng.randf() < 0.28:
+			var bank_off: float = glb_rng.randf_range(1.30, 2.35)
+			var candidate: Vector3 = Vector3(pt.x, surface_y, pt.z) + out_dir * bank_off + along * glb_rng.randf_range(-0.45, 0.45)
+			var too_close: bool = false
+			for tp in tree_positions:
+				if tp.distance_to(candidate) < 5.2:
+					too_close = true
+					break
+			if not too_close:
+				var target_h: float = glb_rng.randf_range(4.8, 6.8)
+				var sc: float = target_h / float(lantern_info["height"])
+				var pos: Vector3 = Vector3(candidate.x, surface_y - float(lantern_info["min_y"]) * sc - 0.08, candidate.z)
+				var rot := Basis.from_euler(Vector3(glb_rng.randf_range(-0.05, 0.05), glb_rng.randf_range(0.0, TAU), glb_rng.randf_range(-0.05, 0.05)))
+				tree_transforms.append(Transform3D(rot.scaled_local(Vector3.ONE * sc), pos))
+				tree_positions.append(candidate)
+
+		if not cactus_info.is_empty() and glb_rng.randf() < 0.42:
+			var c_off: float = glb_rng.randf_range(0.90, 2.40)
+			var c_cand: Vector3 = Vector3(pt.x, surface_y, pt.z) + out_dir * c_off + along * glb_rng.randf_range(-0.55, 0.55)
+			var c_close: bool = false
+			for tp in tree_positions:
+				if tp.distance_to(c_cand) < 1.65:
+					c_close = true
+					break
+			if not c_close:
+				for cp in cactus_positions:
+					if cp.distance_to(c_cand) < 2.5:
+						c_close = true
+						break
+			if not c_close:
+				var c_h: float = glb_rng.randf_range(1.15, 1.85)
+				var c_sc: float = c_h / float(cactus_info["height"])
+				var c_pos: Vector3 = Vector3(c_cand.x, surface_y - float(cactus_info["min_y"]) * c_sc - 0.04, c_cand.z)
+				var c_rot := Basis.from_euler(Vector3(glb_rng.randf_range(-0.06, 0.06), glb_rng.randf_range(0.0, TAU), glb_rng.randf_range(-0.06, 0.06)))
+				cactus_transforms.append(Transform3D(c_rot.scaled_local(Vector3.ONE * c_sc), c_pos))
+				cactus_positions.append(c_cand)
+
+	if not lantern_info.is_empty() and not tree_transforms.is_empty():
+		var t_mesh: Mesh = lantern_info["mesh"]
+		var t_mat: Material = lantern_info["material"]
+		_scatter(shore_root, "LanternFruitTrees", t_mesh, t_mat, tree_transforms, true, 1.2)
+	if not cactus_info.is_empty() and not cactus_transforms.is_empty():
+		var c_mesh: Mesh = cactus_info["mesh"]
+		var c_mat: Material = cactus_info["material"]
+		_scatter(shore_root, "OasisCacti", c_mesh, c_mat, cactus_transforms, true, 0.5)
 
 	# 3. Fine sunlit dust drifts across the basin and fades in shadow.
 	var motes := CPUParticles3D.new()
