@@ -464,7 +464,7 @@ static func dress_shoreline(
 			var sy := 0.12 + fmod(absf(cos(seed_f * 2.7)) * 0.18, 0.16)
 			var sz := 0.42 + fmod(absf(sin(seed_f * 4.3)) * 0.85, 0.70)
 			var rotation := Basis.from_euler(Vector3(sin(seed_f) * 0.10, seed_f * 1.7, cos(seed_f) * 0.10))
-			var pos := Vector3(pt.x, surface_y - 0.02, pt.z) + out_dir * 0.14
+			var pos := Vector3(pt.x, surface_y + 0.02, pt.z) + out_dir * 0.34
 			var stones := stones_a if idx % 2 == 0 else stones_b
 			stones.append(Transform3D(rotation.scaled_local(Vector3(sx, sy, sz)), pos))
 
@@ -763,9 +763,10 @@ static func _sample_cluster_loops(min_xz: Vector2, max_xz: Vector2, step: float,
 			var lobe: float = sin(p.x * 0.35 + p.y * 0.26 + dir_phase) * 0.58 + cos(p.y * 0.56 - p.x * 0.42 - dir_phase * 0.7) * 0.28
 			var ripple: float = sin(p.x * 1.25 + p.y * 1.42) * 0.14
 			var wave01: float = clampf((lobe + ripple) * 0.5 + 0.5, 0.0, 1.0)
-			# Keep inset >= 0.22m so the dry beach slope ALWAYS buries the straight 1997 water quad edge!
-			var min_in: float = 0.22
-			var max_in: float = clampf(across_w * 0.34, 0.65, 2.60)
+			# Keep inset subtle (0.08..0.14*width) so the straight 1997 edge stays hidden while
+			# keeping the swimming channel wide open for easy dive-in and swim-out on both sides!
+			var min_in: float = 0.08
+			var max_in: float = clampf(across_w * 0.14, 0.32, 1.35)
 			if not is_closed:
 				var end_fade: float = minf(float(i) / 3.0, float(count - 1 - i) / 3.0)
 				wave01 *= clampf(end_fade, 0.0, 1.0)
@@ -815,8 +816,8 @@ static func _bank_sample(base: Vector2, normal: Vector2, radius: float, min_half
 	var lobe := sin(p.x * 0.31 + p.y * 0.19 + 0.7) * 0.54 + cos(p.y * 0.52 - p.x * 0.41 + 1.3) * 0.32
 	var ripple := sin(p.x * 1.35 + p.y * 1.55) * 0.14
 	var wave01 := clampf((lobe + ripple) * 0.5 + 0.5, 0.0, 1.0)
-	var max_inset := clampf(min_half * 0.56, 0.65, 2.65)
-	var inset := lerpf(0.22, max_inset, wave01)
+	var max_inset := clampf(min_half * 0.28, 0.32, 1.35)
+	var inset := lerpf(0.08, max_inset, wave01)
 	var edge := p - normal * inset
 	return {
 		"pos": Vector3(edge.x, 0.0, edge.y),
@@ -893,8 +894,8 @@ static func build_sloped_bank(
 			var outward: Vector3 = sample["out"]
 			var inset: float = float(sample["inset"])
 			var loc_half: float = minf(float(sample["width"]) * 0.5, global_min_half)
-			var shallow_w: float = clampf(loc_half * 0.36, 0.45, 1.55)
-			var deep_w: float = shallow_w + clampf(loc_half * 0.24, 0.32, 0.95)
+			var shallow_w: float = clampf(loc_half * 0.20, 0.28, 0.85)
+			var deep_w: float = shallow_w + clampf(loc_half * 0.14, 0.22, 0.55)
 			var inland: float = inland_reaches[i]
 			var rim_dist: float = inset + inland
 			var rim_x: float = raw_p.x + outward.x * inland
