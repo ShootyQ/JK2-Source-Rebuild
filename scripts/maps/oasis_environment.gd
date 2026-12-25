@@ -373,6 +373,8 @@ static func dress_shoreline(
 	bank_inst.material_override = bank_mat
 	bank_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shore_root.add_child(bank_inst)
+	# One-sided top trimesh collider lets players wade smoothly down into the water & walk right back out!
+	bank_inst.create_trimesh_collision()
 
 	# 2. Warm weathered desert sandstone river-boulders & low flush flagstones
 	var boulder_mat := _make_mountain_mat(
@@ -530,7 +532,8 @@ static func dress_shoreline(
 static func _sample_pool_perimeter(min_xz: Vector2, max_xz: Vector2, step: float) -> Array:
 	var half := (max_xz - min_xz) * 0.5
 	var center := min_xz + half
-	var radius := minf(3.4, minf(half.x, half.y) * 0.82)
+	var min_half := minf(half.x, half.y)
+	var radius := minf(3.8, min_half * 0.86)
 	var core := half - Vector2.ONE * radius
 	var pts := []
 	for side in range(4):
@@ -542,19 +545,22 @@ static func _sample_pool_perimeter(min_xz: Vector2, max_xz: Vector2, step: float
 		var segments := maxi(1, ceili(length / step))
 		for i in range(segments):
 			var base := corner - tangent * length * (1.0 - float(i) / segments)
-			pts.append(_bank_sample(base, normal, radius))
+			pts.append(_bank_sample(base, normal, radius, min_half))
 		var arc_steps := maxi(4, ceili(PI * 0.5 * radius / step))
 		for i in range(arc_steps):
 			var radial := Vector2.from_angle(angle + PI * 0.5 * i / arc_steps)
-			pts.append(_bank_sample(corner, radial, radius))
+			pts.append(_bank_sample(corner, radial, radius, min_half))
 	return pts
 
 
-static func _bank_sample(base: Vector2, normal: Vector2, radius: float) -> Dictionary:
+static func _bank_sample(base: Vector2, normal: Vector2, radius: float, min_half: float = 2.8) -> Dictionary:
 	var p := base + normal * radius
-	var bend := sin(p.x * 0.86 + p.y * 0.54) * 0.50 + cos(p.y * 1.38 - p.x * 0.67) * 0.32
-	bend += sin(p.x * 2.5 + p.y * 2.9) * 0.18
-	var inset := minf(radius * 0.43, 1.25) * (0.54 + 0.43 * bend)
+	# Broad low-frequency cove/peninsula lobes + finer shoreline ripples break up straight 1997 rectangles!
+	var lobe := sin(p.x * 0.34 + p.y * 0.22) * 0.52 + cos(p.y * 0.58 - p.x * 0.44 + 1.1) * 0.33
+	var ripple := sin(p.x * 1.45 + p.y * 1.65) * 0.15
+	var bend := clampf(lobe + ripple, -1.0, 1.0)
+	var max_inset := minf(min_half * 0.42, 2.25)
+	var inset := max_inset * (0.48 + 0.48 * bend)
 	var edge := p - normal * inset
 	return {
 		"pos": Vector3(edge.x, 0, edge.y),
@@ -566,34 +572,38 @@ static func _bank_sample(base: Vector2, normal: Vector2, radius: float) -> Dicti
 static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float, height: float = 0.035) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var samples := _sample_pool_perimeter(min_xz, max_xz, 0.32)
+	var samples := _sample_pool_perimeter(min_xz, max_xz, 0.34)
 	var size := max_xz - min_xz
-	var toe := minf(0.68, minf(size.x, size.y) * 0.15)
+	var min_half := minf(size.x, size.y) * 0.5
+	var shallow_w := minf(1.55, min_half * 0.36)
+	var deep_w := shallow_w + minf(0.95, min_half * 0.20)
 	for sample in samples:
 		var p: Vector3 = sample["pos"] + Vector3.UP * surface_y
 		var outward: Vector3 = sample["out"]
-		# Overlap the original square corners, then taper into the surrounding floor.
-		var overlap := 1.42 + 0.24 * sin(p.x * 1.31 + p.z * 1.1)
-		var edge: Vector3 = p + outward * sample["inset"]
+		# Overlap the original square corners, then taper into the surrounding rolling basin floor.
+		var overlap := 1.55 + 0.28 * sin(p.x * 1.15 + p.z * 0.95)
+		var inset: float = float(sample["inset"])
+		var edge: Vector3 = p + outward * inset
 		var rim := edge + outward * overlap
-		# Signed distance in metres from the curved waterline, positive inland.
-		var inset: float = sample["inset"]
-		st.set_uv(Vector2(inset + overlap + 0.5, 0.0))
-		st.add_vertex(rim + outward * 0.5 + Vector3.UP * (height - 0.12))
+		# 6-ring profile: outer skirt -> dry rim -> beach crest -> waterline -> gentle wade shelf -> deep drop-off
+		st.set_uv(Vector2(inset + overlap + 0.65, 0.0))
+		st.add_vertex(rim + outward * 0.65 + Vector3.UP * (height - 0.14))
 		st.set_uv(Vector2(inset + overlap, 0.0))
-		st.add_vertex(rim + Vector3.UP * height)
+		st.add_vertex(rim + Vector3.UP * (height + 0.04))
 		st.set_uv(Vector2(inset, 0.0))
-		st.add_vertex(edge + Vector3.UP * height)
+		st.add_vertex(edge + Vector3.UP * (height + 0.05))
 		st.set_uv(Vector2(0.0, 0.0))
-		st.add_vertex(p + Vector3.UP * 0.035)
-		st.set_uv(Vector2(-toe, 0.0))
-		st.add_vertex(p - outward * toe - Vector3.UP * 0.85)
+		st.add_vertex(p + Vector3.UP * 0.025)
+		st.set_uv(Vector2(-shallow_w, 0.0))
+		st.add_vertex(p - outward * shallow_w - Vector3.UP * 0.38)
+		st.set_uv(Vector2(-deep_w, 0.0))
+		st.add_vertex(p - outward * deep_w - Vector3.UP * 1.35)
 
 	for i in range(samples.size()):
 		var next := (i + 1) % samples.size()
-		for band in range(4):
-			var a := i * 5 + band
-			var b := next * 5 + band
+		for band in range(5):
+			var a := i * 6 + band
+			var b := next * 6 + band
 			for index in [a, b, a + 1, b, b + 1, a + 1]:
 				st.add_index(index)
 	st.generate_normals()
@@ -667,6 +677,24 @@ static func _make_graceful_sedge_mesh() -> ArrayMesh:
 		reach.y = 0.58 + 0.26 * cos(i * 2.7)
 		_add_leaf(st, dir * 0.04, reach, dir.cross(Vector3.UP) * 0.026,
 				Vector3.UP * 0.21, 4)
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+
+static func _make_low_grass_mesh() -> ArrayMesh:
+	# Compact ankle-high green grass clump (0.16-0.27m tall) for rolling bottom oasis meadows.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 12:
+		var ang := float(i) * 2.39996
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, ang)
+		var radial := 0.03 + 0.13 * (float(i % 4) / 3.0)
+		var root := dir * radial
+		var reach := dir * (0.13 + 0.08 * sin(float(i) * 1.9))
+		reach.y = 0.16 + 0.10 * (0.5 + 0.5 * cos(float(i) * 2.3))
+		_add_leaf(st, root, reach, dir.cross(Vector3.UP) * 0.022,
+				Vector3.UP * 0.075, 3)
 	st.index()
 	st.generate_normals()
 	return st.commit()

@@ -234,7 +234,8 @@ void fragment() {
 		vec2 dx = dFdx(v_world_pos.xz);
 		vec2 dy = dFdy(v_world_pos.xz);
 		float pixel = length(abs(dx) + abs(dy));
-		paving = smoothstep(0.88, 0.985, wn.y) * smoothstep(0.18, 0.95, above_water);
+		// Keep carved sandstone slabs on upper walkways/ledges, leaving the bottom oasis floor natural sand & turf!
+		paving = smoothstep(0.88, 0.985, wn.y) * smoothstep(2.2, 3.6, above_water);
 		paving *= 1.0 - smoothstep(0.12, 0.42, pixel);
 		if (paving > 0.0) {
 			vec3 slab;
@@ -274,6 +275,22 @@ void fragment() {
 	}
 	AO = 1.0 - occlusion;
 	col *= 1.0 - 0.48 * occlusion;
+
+	// Lush mottled green oasis turf across the rolling bottom basin floor (fades into sand on crests & near water)
+	if (!shore_stone && above_water > 0.04 && above_water < 2.8 && wn.y > 0.62) {
+		float basin_band = smoothstep(0.06, 0.28, above_water) * (1.0 - smoothstep(1.45, 2.55, above_water));
+		float slope_ok = smoothstep(0.65, 0.88, wn.y);
+		float turf_n = fbm2(v_world_pos.xz * 0.24 + vec2(4.7, -2.9));
+		float fine_turf = value_noise(v_world_pos.xz * 3.8);
+		// Keep sandy beach clear right at the water edge on shore_bank meshes
+		float beach_clear = shore_bank ? smoothstep(0.55, 1.45, UV.x) : 1.0;
+		float turf_mask = basin_band * slope_ok * beach_clear * smoothstep(0.26, 0.68, turf_n + (fine_turf - 0.5) * 0.22);
+		turf_mask *= (1.0 - dust * 0.75) * (1.0 - paving);
+		vec3 turf_deep = vec3(0.14, 0.28, 0.11);
+		vec3 turf_bright = vec3(0.25, 0.42, 0.16);
+		vec3 turf_col = mix(turf_deep, turf_bright, clamp(micro_n * 0.65 + fine_turf * 0.35, 0.0, 1.0));
+		col = mix(col, turf_col, turf_mask * 0.78);
+	}
 
 	// Subtle organic desert-moss accents tucked near the damp bank & rock bases
 	if (damp_band > 0.0) {
