@@ -350,7 +350,8 @@ static func dress_shoreline(
 	min_xz: Vector2,
 	max_xz: Vector2,
 	surface_y: float,
-	rock_shader: Shader
+	rock_shader: Shader,
+	faces = null
 ) -> void:
 	var shore_root := Node3D.new()
 	shore_root.name = "OasisShoreline"
@@ -366,7 +367,7 @@ static func dress_shoreline(
 		0.36, 0.24, surface_y
 	)
 	bank_mat.set_shader_parameter("shore_bank", true)
-	var bank_mesh := build_sloped_bank(min_xz, max_xz, surface_y)
+	var bank_mesh := build_sloped_bank(min_xz, max_xz, surface_y, 0.035, faces)
 	var bank_inst := MeshInstance3D.new()
 	bank_inst.name = "SlopedSandyBank"
 	bank_inst.mesh = bank_mesh
@@ -569,41 +570,74 @@ static func _bank_sample(base: Vector2, normal: Vector2, radius: float, min_half
 	}
 
 
-static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float, height: float = 0.035) -> ArrayMesh:
+static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float, height: float = 0.035, faces = null) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var samples := _sample_pool_perimeter(min_xz, max_xz, 0.34)
 	var size := max_xz - min_xz
 	var min_half := minf(size.x, size.y) * 0.5
-	var shallow_w := minf(1.50, min_half * 0.34)
-	var deep_w := shallow_w + minf(0.95, min_half * 0.20)
-	for sample in samples:
+	var shallow_w := minf(1.55, min_half * 0.36)
+	var deep_w := shallow_w + minf(0.95, min_half * 0.22)
+	var count := samples.size()
+
+	# Sample the REAL canyon floor / hill height just outside the old straight pit wall!
+	var rim_ys := PackedFloat32Array()
+	rim_ys.resize(count)
+	for i in range(count):
+		var s: Dictionary = samples[i]
+		var p: Vector3 = s["pos"] + Vector3.UP * surface_y
+		var outward: Vector3 = s["out"]
+		var inset: float = float(s["inset"])
+		var overlap := 2.05 + 0.35 * sin(p.x * 1.05 + p.z * 0.85)
+		var rim_pt: Vector3 = p + outward * (inset + overlap)
+		var fallback_y: float = surface_y + height + 0.22
+		if faces != null:
+			var gy: float = faces.sample_floor_y(Vector2(rim_pt.x, rim_pt.z), surface_y, 1.55)
+			if gy > -1e8:
+				rim_ys[i] = maxf(gy + 0.03, surface_y + 0.14)
+			else:
+				rim_ys[i] = fallback_y
+		else:
+			rim_ys[i] = fallback_y
+
+	# Smooth rim heights around the loop so the draped bank flows seamlessly over hills & corners
+	for _pass in range(3):
+		var smoothed := PackedFloat32Array()
+		smoothed.resize(count)
+		for i in range(count):
+			var prev_i := (i - 1 + count) % count
+			var next_i := (i + 1) % count
+			smoothed[i] = rim_ys[prev_i] * 0.25 + rim_ys[i] * 0.50 + rim_ys[next_i] * 0.25
+		rim_ys = smoothed
+
+	for i in range(count):
+		var sample: Dictionary = samples[i]
 		var p: Vector3 = sample["pos"] + Vector3.UP * surface_y
 		var outward: Vector3 = sample["out"]
-		# Overlap the original square corners, then taper into the surrounding rolling basin floor.
-		var overlap := 1.75 + 0.35 * sin(p.x * 1.05 + p.z * 0.85)
+		var overlap := 2.05 + 0.35 * sin(p.x * 1.05 + p.z * 0.85)
 		var inset: float = float(sample["inset"])
 		var edge: Vector3 = p + outward * inset
 		var rim := edge + outward * overlap
-		# Sculpted mound height along the dry peninsula/bank rises cleanly ABOVE the 0.035m water waves!
-		var mound := 0.18 + 0.22 * (0.5 + 0.5 * sin(p.x * 0.42 + cos(p.z * 0.37)))
-		var mid_beach: Vector3 = p + outward * maxf(inset * 0.52, 0.38)
-		# 6-ring profile: outer skirt -> raised dry bank -> peninsula beach ridge -> waterline -> gentle wade shelf -> deep drop
-		st.set_uv(Vector2(inset + overlap + 0.85, 0.0))
-		st.add_vertex(rim + outward * 0.85 + Vector3.UP * (height - 0.18))
+		var ground_y: float = rim_ys[i]
+		var mid_dist: float = maxf(inset * 0.62 + overlap * 0.35, 0.75)
+		var mid_beach: Vector3 = p + outward * mid_dist
+		var mid_y: float = lerpf(surface_y + 0.04, ground_y, 0.54)
+		# 6-ring continuous beach ramp: outer skirt -> real ground rim -> smooth grassy/sandy slope -> waterline -> wade shelf -> deep drop
+		st.set_uv(Vector2(inset + overlap + 0.95, 0.0))
+		st.add_vertex(Vector3(rim.x + outward.x * 0.95, ground_y - 0.16, rim.z + outward.z * 0.95))
 		st.set_uv(Vector2(inset + overlap, 0.0))
-		st.add_vertex(rim + Vector3.UP * (height + mound))
-		st.set_uv(Vector2(maxf(inset * 0.52, 0.38), 0.0))
-		st.add_vertex(mid_beach + Vector3.UP * (height + mound * 0.72))
+		st.add_vertex(Vector3(rim.x, ground_y + 0.02, rim.z))
+		st.set_uv(Vector2(mid_dist, 0.0))
+		st.add_vertex(Vector3(mid_beach.x, mid_y, mid_beach.z))
 		st.set_uv(Vector2(0.0, 0.0))
-		st.add_vertex(p + Vector3.UP * 0.048)
+		st.add_vertex(Vector3(p.x, surface_y + 0.015, p.z))
 		st.set_uv(Vector2(-shallow_w, 0.0))
-		st.add_vertex(p - outward * shallow_w - Vector3.UP * 0.38)
+		st.add_vertex(Vector3(p.x - outward.x * shallow_w, surface_y - 0.34, p.z - outward.z * shallow_w))
 		st.set_uv(Vector2(-deep_w, 0.0))
-		st.add_vertex(p - outward * deep_w - Vector3.UP * 1.40)
+		st.add_vertex(Vector3(p.x - outward.x * deep_w, surface_y - 1.45, p.z - outward.z * deep_w))
 
-	for i in range(samples.size()):
-		var next := (i + 1) % samples.size()
+	for i in range(count):
+		var next := (i + 1) % count
 		for band in range(5):
 			var a := i * 6 + band
 			var b := next * 6 + band

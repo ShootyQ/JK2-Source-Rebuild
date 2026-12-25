@@ -184,10 +184,12 @@ void fragment() {
 		}
 
 		float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.035 * broad;
-		float bank = 1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap);
+		float shallow_d = max(0.0, depth + lap * 0.55);
+		float edge_fade = smoothstep(0.0, 0.14, shallow_d);
+		float bank = (1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap)) * smoothstep(0.008, 0.06, shallow_d);
 		float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
 		float foam = bank * smoothstep(0.16, 0.78, churn) * 0.68;
 		ALBEDO = mix(water, foam_color, min(0.85, foam + spray));
-		ALPHA = 0.78 + 0.22 * smoothstep(0.0, 0.095, depth + lap * 0.45);
+		ALPHA = mix(0.04, 1.0, edge_fade);
 	}
 }

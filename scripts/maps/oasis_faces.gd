@@ -150,3 +150,36 @@ func narrowest_center(pos: Vector3, preferred_across: Vector3 = Vector3.ZERO) ->
 		return pos
 	return pos + best_dir * shift
 
+
+# Synchronously sample the real walkable ground Y at `xz` near `ref_y` so sloped pool banks
+# can drape seamlessly down from the actual sculpted canyon floor & rolling hills into the water.
+func sample_floor_y(xz: Vector2, ref_y: float, max_above: float = 1.65) -> float:
+	var best_y: float = -INF
+	var probe := Vector3(xz.x, ref_y + 0.4, xz.y)
+	for i in nearby(probe, 3.2):
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[i + 1]
+		var c: Vector3 = points[i + 2]
+		var n: Vector3 = (b - a).cross(c - a)
+		if n.length_squared() < 1e-6:
+			continue
+		n = n.normalized()
+		if absf(n.y) < 0.60:
+			continue
+		var v0 := Vector2(b.x - a.x, b.z - a.z)
+		var v1 := Vector2(c.x - a.x, c.z - a.z)
+		var v2 := Vector2(xz.x - a.x, xz.y - a.z)
+		var denom: float = v0.x * v1.y - v1.x * v0.y
+		if absf(denom) < 1e-6:
+			continue
+		var inv_d: float = 1.0 / denom
+		var u: float = (v2.x * v1.y - v1.x * v2.y) * inv_d
+		var v: float = (v0.x * v2.y - v2.x * v0.y) * inv_d
+		if u < -0.02 or v < -0.02 or (u + v) > 1.02:
+			continue
+		var y: float = a.y + u * (b.y - a.y) + v * (c.y - a.y)
+		if y >= ref_y - 0.10 and y <= ref_y + max_above and y > best_y:
+			best_y = y
+	return best_y
+
+

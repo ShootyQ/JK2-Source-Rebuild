@@ -188,7 +188,7 @@ func _ready() -> void:
 	# 3b. Spawn water volumes + shoreline + natural cliffside waterfall behind the lower oasis pool!
 	if water_mesh != null and water_mesh.get_surface_count() > 0 and not water_tris.is_empty():
 		var rim_y: float = map_aabb.position.y + map_aabb.size.y
-		_spawn_water_volumes(water_tris, map_aabb, rock_shader, main_water_y, vista_feat, rim_y)
+		_spawn_water_volumes(water_tris, map_aabb, rock_shader, main_water_y, vista_feat, rim_y, faces)
 
 	# Visual detail stays separate from collision and the gameplay face index.
 	preload("res://scripts/maps/oasis_debris.gd").new().build(map_mesh, main_water_y)
@@ -244,7 +244,8 @@ func _spawn_water_volumes(
 	rock_shader: Shader,
 	main_water_y: float,
 	vista_feat: Node3D,
-	rim_y: float
+	rim_y: float,
+	faces = null
 ) -> void:
 	var map_bottom_y: float = map_aabb.position.y
 	# Cluster horizontal water triangles into separate pools by matching Y level & touching XZ bounds
@@ -339,7 +340,7 @@ func _spawn_water_volumes(
 			area.set_meta("raised_pool", true)
 		_register_water_area(area)
 		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
-			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader)
+			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader, faces)
 			if vista_feat != null and not has_meta("waterfall_spawned"):
 				set_meta("waterfall_spawned", true)
 				# A concave pool's bounding-box center can be on dry land.
