@@ -353,14 +353,18 @@ static func dress_shoreline(
 	rock_shader: Shader,
 	faces = null,
 	cluster_tris: Array = [],
-	water_mat: Material = null
+	_water_mat: Material = null
 ) -> void:
 	var shore_root := Node3D.new()
 	shore_root.name = "OasisShoreline"
 	parent.add_child(shore_root)
 
-	# 1. Irregular, gently SLOPED sandy beach bank traced along EVERY real water boundary loop
-	# (including narrow channels & inner arms!), dipping smoothly under the transparent water!
+	# Trace every real water-to-land shoreline chain once at 0.36m resolution
+	var fine_loops: Array = _sample_cluster_loops(min_xz, max_xz, 0.36, cluster_tris)
+
+	# 1. Irregular, gently SLOPED sandy beach bank traced along EVERY real water boundary
+	# (including narrow channels & inner arms!), completely burying the straight 1997 water edge
+	# and sloping smoothly down into the feathered transparent water!
 	var bank_mat := _make_mountain_mat(
 		rock_shader,
 		Color(0.84, 0.70, 0.50),
@@ -369,27 +373,15 @@ static func dress_shoreline(
 		0.36, 0.24, surface_y
 	)
 	bank_mat.set_shader_parameter("shore_bank", true)
-	var bank_mesh := build_sloped_bank(min_xz, max_xz, surface_y, 0.035, faces, cluster_tris)
+	var bank_mesh := build_sloped_bank(min_xz, max_xz, surface_y, 0.035, faces, cluster_tris, fine_loops)
 	var bank_inst := MeshInstance3D.new()
 	bank_inst.name = "SlopedSandyBank"
 	bank_inst.mesh = bank_mesh
 	bank_inst.material_override = bank_mat
 	bank_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shore_root.add_child(bank_inst)
-	# One-sided top trimesh collider lets players wade smoothly down into the water & walk right back out!
-	bank_inst.create_trimesh_collision()
-
-	# 1b. Matching shallow water apron extending outward under the sloped beach so the water surface
-	# intersects the curved coves cleanly and laps up onto the sand with zero straight 1997 seams!
-	if water_mat != null:
-		var apron_mesh := _build_water_apron(min_xz, max_xz, surface_y, cluster_tris)
-		if apron_mesh != null and apron_mesh.get_surface_count() > 0:
-			var apron_inst := MeshInstance3D.new()
-			apron_inst.name = "WaterShoreApron"
-			apron_inst.mesh = apron_mesh
-			apron_inst.material_override = water_mat
-			apron_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			shore_root.add_child(apron_inst)
+	if bank_mesh != null and bank_mesh.get_surface_count() > 0:
+		bank_inst.create_trimesh_collision()
 
 	# 2. Warm weathered desert sandstone river-boulders & low flush flagstones
 	var boulder_mat := _make_mountain_mat(
@@ -426,7 +418,7 @@ static func dress_shoreline(
 	var sedge_mesh := _make_graceful_sedge_mesh()
 	var fern_mesh := _make_broad_fern_mesh()
 
-	# Place low, natural rock clusters & swaying foliage along EVERY traced shoreline loop!
+	# Place low, natural rock clusters & swaying foliage along EVERY traced shoreline chain!
 	var cx := (min_xz.x + max_xz.x) * 0.5
 	var cz := (min_xz.y + max_xz.y) * 0.5
 	var sx_len := max_xz.x - min_xz.x
@@ -443,9 +435,11 @@ static func dress_shoreline(
 	var stones_b: Array[Transform3D] = []
 	var flags: Array[Transform3D] = []
 	var edge_pts: Array = []
-	var loops := _sample_cluster_loops(min_xz, max_xz, 1.35, cluster_tris)
-	for lp in loops:
-		edge_pts.append_array(lp as Array)
+	for chain_entry in fine_loops:
+		var cdict: Dictionary = chain_entry
+		var csamples: Array = cdict["samples"]
+		for si in range(0, csamples.size(), 4):
+			edge_pts.append(csamples[si])
 
 	for idx in range(edge_pts.size()):
 		var pt_info: Dictionary = edge_pts[idx]
@@ -460,7 +454,7 @@ static func dress_shoreline(
 			for j in range(rng.randi_range(4, 9)):
 				var radius := rng.randf_range(0.04, 0.14)
 				var pos := pt + along * rng.randf_range(-0.5, 0.5) + out_dir * rng.randf_range(0.05, 0.46)
-				pos.y = surface_y + 0.032
+				pos.y = surface_y + 0.035
 				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
 				pebbles.append(Transform3D(basis.scaled_local(Vector3(1.2, 0.54, 0.85) * radius), pos))
 
@@ -470,7 +464,7 @@ static func dress_shoreline(
 			var sy := 0.12 + fmod(absf(cos(seed_f * 2.7)) * 0.18, 0.16)
 			var sz := 0.42 + fmod(absf(sin(seed_f * 4.3)) * 0.85, 0.70)
 			var rotation := Basis.from_euler(Vector3(sin(seed_f) * 0.10, seed_f * 1.7, cos(seed_f) * 0.10))
-			var pos := Vector3(pt.x, surface_y - 0.03, pt.z) + out_dir * 0.12
+			var pos := Vector3(pt.x, surface_y - 0.02, pt.z) + out_dir * 0.14
 			var stones := stones_a if idx % 2 == 0 else stones_b
 			stones.append(Transform3D(rotation.scaled_local(Vector3(sx, sy, sz)), pos))
 
@@ -479,10 +473,10 @@ static func dress_shoreline(
 			var fsx := 0.65 + fmod(absf(sin(seed_f * 1.9)), 0.85)
 			var fsz := 0.52 + fmod(absf(cos(seed_f * 2.3)), 0.75)
 			var rotation := Basis(Vector3.UP, seed_f * 2.9)
-			var bank_dist := 1.45 + fmod(absf(sin(seed_f * 3.7)) * 3.4, 3.2)
+			var bank_dist := 1.85 + fmod(absf(sin(seed_f * 3.7)) * 3.2, 3.0)
 			var pos := Vector3(pt.x, surface_y + 0.02, pt.z) + out_dir * bank_dist + Vector3(cos(seed_f) * 0.5, 0.0, sin(seed_f) * 0.5)
 			if faces != null:
-				var fy: float = faces.sample_floor_y(Vector2(pos.x, pos.z), surface_y, 1.45)
+				var fy: float = faces.sample_floor_y(Vector2(pos.x, pos.z), surface_y, 1.55)
 				if fy > -1e8:
 					pos.y = fy + 0.018
 			flags.append(Transform3D(rotation.scaled_local(Vector3(fsx, 0.045, fsz)), pos))
@@ -492,12 +486,12 @@ static func dress_shoreline(
 			var along := out_dir.cross(Vector3.UP)
 			for j in plant_rng.randi_range(2, 4):
 				var scale := plant_scale * plant_rng.randf_range(0.76, 1.12)
-				var pos := Vector3(pt.x, surface_y + 0.03, pt.z)
+				var pos := Vector3(pt.x, surface_y + 0.04, pt.z)
 				if j > 0:
 					scale *= plant_rng.randf_range(0.42, 0.74)
 					pos += along * plant_rng.randf_range(-0.68, 0.68) * plant_scale
 				var broad := j == 0 and plant_rng.randf() < 0.44
-				pos += out_dir * (0.58 if broad else plant_rng.randf_range(0.18, 0.50))
+				pos += out_dir * (0.62 if broad else plant_rng.randf_range(0.22, 0.54))
 				var basis := Basis(Vector3.UP, plant_rng.randf_range(0.0, TAU))
 				var placement := Transform3D(basis.scaled(Vector3.ONE * scale), pos)
 				if broad:
@@ -549,18 +543,46 @@ static func dress_shoreline(
 	shore_root.add_child(motes)
 
 
-static func _qkey2(p: Vector2) -> Vector2i:
-	return Vector2i(roundi(p.x * 20.0), roundi(p.y * 20.0))
+static func _point_in_water_tris(pt: Vector2, cluster_tris: Array) -> bool:
+	for wt in cluster_tris:
+		var mn: Vector2 = wt["min_xz"]
+		var mx: Vector2 = wt["max_xz"]
+		if pt.x < mn.x - 0.01 or pt.x > mx.x + 0.01 or pt.y < mn.y - 0.01 or pt.y > mx.y + 0.01:
+			continue
+		var fp: PackedVector2Array = wt["footprint"]
+		if fp.size() >= 3 and Geometry2D.is_point_in_triangle(pt, fp[0], fp[1], fp[2]):
+			return true
+	return false
 
 
-# Extract closed 2D shoreline boundary loops from the actual water triangles so concave channels,
-# L-bends, and narrow arms get sculpted along EVERY real edge instead of just the bounding box!
-static func _extract_water_loops(cluster_tris: Array) -> Array:
+static func _pop_near_seg(pt: Vector2, buckets: Dictionary, pts: PackedVector2Array, used: PackedByteArray) -> int:
+	var cell := Vector2i(roundi(pt.x * 5.0), roundi(pt.y * 5.0))
+	var best_idx: int = -1
+	var best_d2: float = 0.04
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var key := Vector2i(cell.x + dx, cell.y + dy)
+			if not buckets.has(key):
+				continue
+			var list: Array = buckets[key]
+			for idx_var in list:
+				var idx: int = int(idx_var)
+				if used[idx] != 0:
+					continue
+				var d2: float = pts[idx].distance_squared_to(pt)
+				if d2 <= best_d2:
+					best_d2 = d2
+					best_idx = idx
+	return best_idx
+
+
+# Extract true dry-shoreline chains from the actual water triangles, skipping internal
+# JK sector adjoins & T-junction seams in O(N) using Geometry2D.is_point_in_triangle!
+static func _extract_water_chains(cluster_tris: Array) -> Array:
 	if cluster_tris.is_empty():
 		return []
-	var pos_by_k: Dictionary = {}
-	var directed_counts: Dictionary = {}
-	var edge_pairs: Dictionary = {}
+	var segs_a := PackedVector2Array()
+	var segs_b := PackedVector2Array()
 
 	for wt in cluster_tris:
 		var fp: PackedVector2Array = wt["footprint"]
@@ -569,144 +591,185 @@ static func _extract_water_loops(cluster_tris: Array) -> Array:
 		var p0: Vector2 = fp[0]
 		var p1: Vector2 = fp[1]
 		var p2: Vector2 = fp[2]
-		# Force consistent CCW winding in XZ (x=right, y=z-down -> cross > 0 is CW, < 0 is CCW; use standard 2D cross > 0)
 		var cross2: float = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x)
 		if absf(cross2) < 1e-5:
 			continue
-		var pts: Array[Vector2] = [p0, p1, p2] if cross2 > 0.0 else [p0, p2, p1]
+		if cross2 < 0.0:
+			var tmp: Vector2 = p1
+			p1 = p2
+			p2 = tmp
 		for e in range(3):
-			var a: Vector2 = pts[e]
-			var b: Vector2 = pts[(e + 1) % 3]
-			var ka := _qkey2(a)
-			var kb := _qkey2(b)
-			if ka == kb:
+			var a: Vector2 = p0 if e == 0 else (p1 if e == 1 else p2)
+			var b: Vector2 = p1 if e == 0 else (p2 if e == 1 else p0)
+			var edge_v: Vector2 = b - a
+			var edge_len: float = edge_v.length()
+			if edge_len < 0.05:
 				continue
-			pos_by_k[ka] = a
-			pos_by_k[kb] = b
-			var fwd := "%d,%d>%d,%d" % [ka.x, ka.y, kb.x, kb.y]
-			var rev := "%d,%d>%d,%d" % [kb.x, kb.y, ka.x, ka.y]
-			if directed_counts.has(rev):
-				var rc: int = int(directed_counts[rev]) - 1
-				if rc <= 0:
-					directed_counts.erase(rev)
-					edge_pairs.erase(rev)
-				else:
-					directed_counts[rev] = rc
-			else:
-				directed_counts[fwd] = int(directed_counts.get(fwd, 0)) + 1
-				edge_pairs[fwd] = [ka, kb]
+			var out_n := Vector2(edge_v.y, -edge_v.x) / edge_len
+			# Split at ~0.55m so partial T-junction adjoins keep their dry half and skip their wet half!
+			var splits: int = maxi(1, ceili(edge_len / 0.55))
+			for s in range(splits):
+				var sa: Vector2 = a.lerp(b, float(s) / float(splits))
+				var sb: Vector2 = a.lerp(b, float(s + 1) / float(splits))
+				var mid: Vector2 = (sa + sb) * 0.5
+				if _point_in_water_tris(mid + out_n * 0.14, cluster_tris):
+					continue
+				segs_a.append(sa)
+				segs_b.append(sb)
 
-	if edge_pairs.is_empty():
+	var m_count: int = segs_a.size()
+	if m_count < 3:
 		return []
 
-	var outgoing: Dictionary = {}
-	for k in edge_pairs.keys():
-		var pair: Array = edge_pairs[k]
-		var ka: Vector2i = pair[0]
-		var kb: Vector2i = pair[1]
-		if not outgoing.has(ka):
-			outgoing[ka] = []
-		(outgoing[ka] as Array).append(kb)
+	var start_buckets: Dictionary = {}
+	var end_buckets: Dictionary = {}
+	for i in range(m_count):
+		var ka := Vector2i(roundi(segs_a[i].x * 5.0), roundi(segs_a[i].y * 5.0))
+		if not start_buckets.has(ka):
+			start_buckets[ka] = []
+		(start_buckets[ka] as Array).append(i)
+		var kb := Vector2i(roundi(segs_b[i].x * 5.0), roundi(segs_b[i].y * 5.0))
+		if not end_buckets.has(kb):
+			end_buckets[kb] = []
+		(end_buckets[kb] as Array).append(i)
 
-	var loops: Array = []
-	while not outgoing.is_empty():
-		var start_k: Vector2i = outgoing.keys()[0]
-		var cur: Vector2i = start_k
-		var poly: Array[Vector2] = []
+	var used := PackedByteArray()
+	used.resize(m_count)
+	var chains: Array = []
+
+	for seed_i in range(m_count):
+		if used[seed_i] != 0:
+			continue
+		used[seed_i] = 1
+		var fwd := PackedVector2Array()
+		fwd.append(segs_a[seed_i])
+		fwd.append(segs_b[seed_i])
+
 		var guard: int = 0
-		while outgoing.has(cur) and guard < 2048:
+		while guard < m_count:
 			guard += 1
-			poly.append(pos_by_k[cur])
-			var next_list: Array = outgoing[cur]
-			var nxt: Vector2i = next_list.pop_back()
-			if next_list.is_empty():
-				outgoing.erase(cur)
-			if nxt == start_k:
+			var tail: Vector2 = fwd[fwd.size() - 1]
+			if fwd.size() >= 4 and tail.distance_squared_to(fwd[0]) <= 0.0625:
 				break
-			cur = nxt
-		if poly.size() >= 3:
-			loops.append(poly)
-	return loops
+			var nxt: int = _pop_near_seg(tail, start_buckets, segs_a, used)
+			if nxt < 0:
+				break
+			used[nxt] = 1
+			fwd.append(segs_b[nxt])
+
+		var is_closed: bool = fwd.size() >= 4 and fwd[0].distance_squared_to(fwd[fwd.size() - 1]) <= 0.0625
+		var pre := PackedVector2Array()
+		if not is_closed:
+			var cur_head: Vector2 = fwd[0]
+			var bguard: int = 0
+			while bguard < m_count:
+				bguard += 1
+				var prev_seg: int = _pop_near_seg(cur_head, end_buckets, segs_b, used)
+				if prev_seg < 0:
+					break
+				used[prev_seg] = 1
+				cur_head = segs_a[prev_seg]
+				pre.append(cur_head)
+
+		var full := PackedVector2Array()
+		for bi in range(pre.size() - 1, -1, -1):
+			full.append(pre[bi])
+		for fi in range(fwd.size()):
+			full.append(fwd[fi])
+
+		is_closed = full.size() >= 4 and full[0].distance_squared_to(full[full.size() - 1]) <= 0.09
+		if is_closed:
+			full.resize(full.size() - 1)
+		if full.size() >= 4:
+			chains.append({"closed": is_closed, "points": full})
+
+	return chains
 
 
-# Sample every traced shoreline loop at `step` intervals, round sharp 90-degree corners,
-# measure local channel width across the water so narrow channels never pinch shut, and
-# apply bidirectional cove/peninsula waves so straight trenches become meandering streams!
+# Sample every shoreline chain at `step` intervals, round 90-degree corners into smooth bends,
+# probe true local water width, and carve asymmetric meandering bays & sandy peninsulas!
 static func _sample_cluster_loops(min_xz: Vector2, max_xz: Vector2, step: float, cluster_tris: Array = []) -> Array:
-	var raw_loops := _extract_water_loops(cluster_tris)
-	if raw_loops.is_empty():
-		return [_sample_pool_perimeter(min_xz, max_xz, step)]
+	var raw_chains: Array = _extract_water_chains(cluster_tris)
+	if raw_chains.is_empty():
+		return [{"closed": true, "samples": _sample_pool_perimeter(min_xz, max_xz, step)}]
 
 	var result_loops: Array = []
-	for poly_var in raw_loops:
-		var poly: Array = poly_var
-		var n_pts := poly.size()
-		if n_pts < 3:
+	for chain_var in raw_chains:
+		var cdict: Dictionary = chain_var
+		var is_closed: bool = bool(cdict["closed"])
+		var poly: PackedVector2Array = cdict["points"]
+		var n_pts: int = poly.size()
+		if n_pts < 4:
 			continue
 
-		# 1. Subdivide polygon edges uniformly at `step`
-		var dense_p: Array[Vector2] = []
-		var dense_n: Array[Vector2] = []
-		for i in range(n_pts):
+		var dense_p := PackedVector2Array()
+		var dense_n := PackedVector2Array()
+		var edge_limit: int = n_pts if is_closed else (n_pts - 1)
+		for i in range(edge_limit):
 			var a: Vector2 = poly[i]
 			var b: Vector2 = poly[(i + 1) % n_pts]
-			var seg := b - a
-			var seg_len := seg.length()
+			var seg: Vector2 = b - a
+			var seg_len: float = seg.length()
 			if seg_len < 0.02:
 				continue
-			# For cross2 > 0 winding, interior is to the LEFT (-seg.y, seg.x), so OUTWARD (toward dry land) is (seg.y, -seg.x)!
-			var out_n := Vector2(seg.y, -seg.x) / seg_len
-			var divs := maxi(1, ceili(seg_len / step))
+			var out_n: Vector2 = Vector2(seg.y, -seg.x) / seg_len
+			var divs: int = maxi(1, ceili(seg_len / step))
 			for d in range(divs):
 				dense_p.append(a.lerp(b, float(d) / float(divs)))
 				dense_n.append(out_n)
+			if not is_closed and i == edge_limit - 1:
+				dense_p.append(b)
+				dense_n.append(out_n)
 
-		var count := dense_p.size()
+		var count: int = dense_p.size()
 		if count < 4:
 			continue
 
-		# 2. Corner-rounding passes on positions + normals so 90-degree box corners become organic curves!
-		var round_passes := maxi(2, roundi(1.35 / maxf(step, 0.2)))
+		# Smooth 90-degree corners into natural flowing bends
+		var round_passes: int = maxi(3, roundi(1.6 / maxf(step, 0.2)))
 		for _rp in range(round_passes):
-			var next_p: Array[Vector2] = []
-			var next_n: Array[Vector2] = []
+			var next_p := PackedVector2Array()
+			var next_n := PackedVector2Array()
 			next_p.resize(count)
 			next_n.resize(count)
 			for i in range(count):
-				var pi := (i - 1 + count) % count
-				var ni := (i + 1) % count
-				next_p[i] = dense_p[pi] * 0.24 + dense_p[i] * 0.52 + dense_p[ni] * 0.24
-				var nn := dense_n[pi] * 0.25 + dense_n[i] * 0.50 + dense_n[ni] * 0.25
+				if not is_closed and (i == 0 or i == count - 1):
+					next_p[i] = dense_p[i]
+					next_n[i] = dense_n[i]
+					continue
+				var pi: int = (i - 1 + count) % count
+				var ni: int = (i + 1) % count
+				next_p[i] = dense_p[pi] * 0.25 + dense_p[i] * 0.50 + dense_p[ni] * 0.25
+				var nn: Vector2 = dense_n[pi] * 0.25 + dense_n[i] * 0.50 + dense_n[ni] * 0.25
 				next_n[i] = nn.normalized() if nn.length_squared() > 1e-5 else dense_n[i]
 			dense_p = next_p
 			dense_n = next_n
 
-		# 3. Estimate local channel width across the water at each point (ray/chord distance to opposite bank)
 		var loop_samples: Array = []
 		for i in range(count):
 			var p: Vector2 = dense_p[i]
 			var out_n: Vector2 = dense_n[i]
-			var inward_n := -out_n
-			var across_w: float = 8.0
-			for j in range(count):
-				if abs(j - i) <= 3 or abs(j - i) >= count - 3:
-					continue
-				var diff: Vector2 = dense_p[j] - p
-				var proj: float = diff.dot(inward_n)
-				if proj <= 0.35 or proj >= across_w:
-					continue
-				var perp: float = absf(diff.x * inward_n.y - diff.y * inward_n.x)
-				if perp <= maxf(step * 1.6, 0.85) and dense_n[j].dot(out_n) < -0.15:
-					across_w = proj
+			var inward_n: Vector2 = -out_n
+			var across_w: float = 8.5
+			for d_probe in [0.9, 1.6, 2.4, 3.4, 4.8, 6.5, 8.2]:
+				var dp: float = float(d_probe)
+				if not _point_in_water_tris(p + inward_n * dp, cluster_tris):
+					across_w = maxf(1.2, dp - 0.30)
+					break
 
-			# Bidirectional organic meander: positive `inset` builds a sandy peninsula into the water;
-			# negative `inset` carves a shallow flooded cove outward onto the bank so water flows in!
-			var lobe: float = sin(p.x * 0.38 + p.y * 0.27 + 0.6) * 0.56 + cos(p.y * 0.61 - p.x * 0.47 + 1.4) * 0.30
-			var ripple: float = sin(p.x * 1.38 + p.y * 1.54) * 0.14
-			var wave: float = clampf(lobe + ripple, -1.0, 1.0)
-			var max_in: float = minf(across_w * 0.27, 2.15)
-			var max_out: float = minf(maxf(across_w * 0.22, 0.65), 1.35)
-			var inset: float = (wave * max_in) if wave >= 0.0 else (wave * max_out)
+			# Asymmetric meandering wave: offset phase by bank normal so opposite sides of a straight
+			# channel bow in and out together like a real winding oasis stream (never straight, never pinched)!
+			var dir_phase: float = out_n.x * 1.15 + out_n.y * 1.45
+			var lobe: float = sin(p.x * 0.35 + p.y * 0.26 + dir_phase) * 0.58 + cos(p.y * 0.56 - p.x * 0.42 - dir_phase * 0.7) * 0.28
+			var ripple: float = sin(p.x * 1.25 + p.y * 1.42) * 0.14
+			var wave01: float = clampf((lobe + ripple) * 0.5 + 0.5, 0.0, 1.0)
+			# Keep inset >= 0.22m so the dry beach slope ALWAYS buries the straight 1997 water quad edge!
+			var min_in: float = 0.22
+			var max_in: float = clampf(across_w * 0.34, 0.65, 2.60)
+			if not is_closed:
+				var end_fade: float = minf(float(i) / 3.0, float(count - 1 - i) / 3.0)
+				wave01 *= clampf(end_fade, 0.0, 1.0)
+			var inset: float = lerpf(min_in, max_in, wave01)
 			var edge: Vector2 = p - out_n * inset
 			loop_samples.append({
 				"pos": Vector3(edge.x, 0.0, edge.y),
@@ -715,10 +778,10 @@ static func _sample_cluster_loops(min_xz: Vector2, max_xz: Vector2, step: float,
 				"inset": inset,
 				"width": across_w,
 			})
-		result_loops.append(loop_samples)
+		result_loops.append({"closed": is_closed, "samples": loop_samples})
 
 	if result_loops.is_empty():
-		return [_sample_pool_perimeter(min_xz, max_xz, step)]
+		return [{"closed": true, "samples": _sample_pool_perimeter(min_xz, max_xz, step)}]
 	return result_loops
 
 
@@ -751,9 +814,9 @@ static func _bank_sample(base: Vector2, normal: Vector2, radius: float, min_half
 	var p := base + normal * radius
 	var lobe := sin(p.x * 0.31 + p.y * 0.19 + 0.7) * 0.54 + cos(p.y * 0.52 - p.x * 0.41 + 1.3) * 0.32
 	var ripple := sin(p.x * 1.35 + p.y * 1.55) * 0.14
-	var bend := clampf(lobe + ripple, -1.0, 1.0)
-	var max_inset := minf(min_half * 0.54, 2.75)
-	var inset := max_inset * (0.45 + 0.50 * bend)
+	var wave01 := clampf((lobe + ripple) * 0.5 + 0.5, 0.0, 1.0)
+	var max_inset := clampf(min_half * 0.56, 0.65, 2.65)
+	var inset := lerpf(0.22, max_inset, wave01)
 	var edge := p - normal * inset
 	return {
 		"pos": Vector3(edge.x, 0.0, edge.y),
@@ -764,142 +827,115 @@ static func _bank_sample(base: Vector2, normal: Vector2, radius: float, min_half
 	}
 
 
-# Extend a seamless horizontal water apron outward from the imported water rim underneath
-# the curved coves & gentle beach slope so water flows smoothly into every shallow bay!
-static func _build_water_apron(min_xz: Vector2, max_xz: Vector2, surface_y: float, cluster_tris: Array = []) -> ArrayMesh:
-	var loops := _sample_cluster_loops(min_xz, max_xz, 0.36, cluster_tris)
-	if loops.is_empty():
-		return null
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var base_idx: int = 0
-	for loop_var in loops:
-		var samples: Array = loop_var
-		var count := samples.size()
-		if count < 4:
-			continue
-		for i in range(count):
-			var s: Dictionary = samples[i]
-			var raw_p: Vector3 = s.get("raw_pos", s["pos"])
-			var out: Vector3 = s["out"]
-			var inner := Vector3(raw_p.x - out.x * 0.35, surface_y, raw_p.z - out.z * 0.35)
-			var outer := Vector3(raw_p.x + out.x * 2.05, surface_y, raw_p.z + out.z * 2.05)
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(inner.x * 0.25, inner.z * 0.25))
-			st.add_vertex(inner)
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(outer.x * 0.25, outer.z * 0.25))
-			st.add_vertex(outer)
-		for i in range(count):
-			var next := (i + 1) % count
-			var a := base_idx + i * 2
-			var b := base_idx + next * 2
-			for idx_v in [a, b, a + 1, b, b + 1, a + 1]:
-				st.add_index(idx_v)
-		base_idx += count * 2
-	if base_idx == 0:
-		return null
-	return st.commit()
-
-
 static func build_sloped_bank(
 	min_xz: Vector2,
 	max_xz: Vector2,
 	surface_y: float,
 	height: float = 0.035,
 	faces = null,
-	cluster_tris: Array = []
+	cluster_tris: Array = [],
+	precomputed_loops: Array = []
 ) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var loops := _sample_cluster_loops(min_xz, max_xz, 0.34, cluster_tris)
+	var loops: Array = precomputed_loops if not precomputed_loops.is_empty() else _sample_cluster_loops(min_xz, max_xz, 0.36, cluster_tris)
 	var size := max_xz - min_xz
 	var global_min_half := minf(size.x, size.y) * 0.5
 	var base_idx: int = 0
 
-	for loop_var in loops:
-		var samples: Array = loop_var
-		var count := samples.size()
+	for chain_var in loops:
+		var cdict: Dictionary = chain_var
+		var is_closed: bool = bool(cdict["closed"])
+		var samples: Array = cdict["samples"]
+		var count: int = samples.size()
 		if count < 4:
 			continue
 
 		# Sample the REAL canyon floor / hill height inland of the old straight 90-degree pit wall!
 		var rim_ys := PackedFloat32Array()
 		rim_ys.resize(count)
-		var overlaps := PackedFloat32Array()
-		overlaps.resize(count)
+		var inland_reaches := PackedFloat32Array()
+		inland_reaches.resize(count)
 		for i in range(count):
 			var s: Dictionary = samples[i]
-			var p: Vector3 = s["pos"] + Vector3.UP * surface_y
+			var raw_p: Vector3 = s["raw_pos"]
 			var outward: Vector3 = s["out"]
-			var inset: float = float(s["inset"])
-			var inland_from_raw: float = 1.95 + 0.32 * sin(p.x * 0.95 + p.z * 0.82)
-			var reach_from_p: float = maxf(inset + inland_from_raw, 1.35)
-			overlaps[i] = reach_from_p
-			var rim_pt: Vector3 = p + outward * reach_from_p
-			var fallback_y: float = surface_y + height + 0.24
+			var inland: float = 1.75 + 0.30 * sin(raw_p.x * 0.95 + raw_p.z * 0.82)
+			inland_reaches[i] = inland
+			var rim_xz := Vector2(raw_p.x + outward.x * inland, raw_p.z + outward.z * inland)
+			var fallback_y: float = surface_y + height + 0.28
 			if faces != null:
-				var gy: float = faces.sample_floor_y(Vector2(rim_pt.x, rim_pt.z), surface_y, 1.75)
+				var gy: float = faces.sample_floor_y(rim_xz, surface_y, 1.85)
 				if gy > -1e8:
-					rim_ys[i] = maxf(gy + 0.025, surface_y + 0.12)
+					rim_ys[i] = maxf(gy + 0.03, surface_y + 0.16)
 				else:
 					rim_ys[i] = fallback_y
 			else:
 				rim_ys[i] = fallback_y
 
-		# Smooth rim heights around the loop so the draped beach flows seamlessly over hills & corners
+		# Smooth rim heights along the chain so the draped beach flows seamlessly over hills & corners
 		for _pass in range(3):
 			var smoothed := PackedFloat32Array()
 			smoothed.resize(count)
 			for i in range(count):
-				var prev_i := (i - 1 + count) % count
-				var next_i := (i + 1) % count
+				if not is_closed and (i == 0 or i == count - 1):
+					smoothed[i] = rim_ys[i]
+					continue
+				var prev_i: int = (i - 1 + count) % count
+				var next_i: int = (i + 1) % count
 				smoothed[i] = rim_ys[prev_i] * 0.25 + rim_ys[i] * 0.50 + rim_ys[next_i] * 0.25
 			rim_ys = smoothed
 
 		for i in range(count):
 			var sample: Dictionary = samples[i]
-			var p: Vector3 = sample["pos"] + Vector3.UP * surface_y
+			var p: Vector3 = sample["pos"]
+			var raw_p: Vector3 = sample["raw_pos"]
 			var outward: Vector3 = sample["out"]
 			var inset: float = float(sample["inset"])
-			var loc_half: float = minf(float(sample.get("width", global_min_half * 2.0)) * 0.5, global_min_half)
-			var shallow_w: float = clampf(loc_half * 0.38, 0.48, 1.55)
+			var loc_half: float = minf(float(sample["width"]) * 0.5, global_min_half)
+			var shallow_w: float = clampf(loc_half * 0.36, 0.45, 1.55)
 			var deep_w: float = shallow_w + clampf(loc_half * 0.24, 0.32, 0.95)
-			var reach_from_p: float = overlaps[i]
-			var rim: Vector3 = p + outward * reach_from_p
+			var inland: float = inland_reaches[i]
+			var rim_dist: float = inset + inland
+			var rim_x: float = raw_p.x + outward.x * inland
+			var rim_z: float = raw_p.z + outward.z * inland
 			var ground_y: float = rim_ys[i]
-			var mid_dist: float = reach_from_p * 0.46
-			var mid_beach: Vector3 = p + outward * mid_dist
-			# When inset > 0 (peninsula advancing over the straight water rect), keep mid_beach & p_y safely above
-			# the +0.035m water waves so the straight imported water quad underneath is 100% hidden!
-			# When inset < 0 (cove carved inland), dip gently so the WaterShoreApron flows smoothly into the bay!
-			var pen_lift: float = clampf(inset, 0.0, 1.4) * 0.065
-			var mid_y: float = maxf(lerpf(surface_y + 0.03, ground_y, 0.50), surface_y + 0.08 + pen_lift)
-			var shoreline_y: float = surface_y + 0.045 + pen_lift * 0.35 if inset >= 0.0 else surface_y + 0.012
-			# 6-ring continuous beach ramp:
-			# outer skirt -> real ground rim -> smooth grassy/sandy slope -> curved waterline -> shallow wade shelf -> deep drop
-			st.set_uv(Vector2(reach_from_p + 0.85, 0.0))
-			st.add_vertex(Vector3(rim.x + outward.x * 0.85, ground_y - 0.16, rim.z + outward.z * 0.85))
-			st.set_uv(Vector2(reach_from_p, 0.0))
-			st.add_vertex(Vector3(rim.x, ground_y + 0.025, rim.z))
-			st.set_uv(Vector2(mid_dist, 0.0))
-			st.add_vertex(Vector3(mid_beach.x, mid_y, mid_beach.z))
+
+			# Monotonic 7-ring walkable beach slope:
+			# Ring 2 sits directly over `raw_p` (the old straight 1997 edge) at >= +0.16..0.42m ABOVE water
+			# so the straight WaterMesh edge underneath is 100% buried, then slopes smoothly through
+			# upper wet sand (Ring 3) to the meandering waterline `p` (Ring 4) and shallow sandbar (Ring 5)!
+			var over_wall_y: float = maxf(lerpf(surface_y + 0.11, ground_y, 0.54), surface_y + 0.15 + inset * 0.09)
+			var beach_dist: float = inset * 0.38
+			var beach_y: float = maxf(lerpf(surface_y + 0.05, over_wall_y, 0.42), surface_y + 0.075)
+
+			st.set_uv(Vector2(rim_dist + 0.85, 0.0))
+			st.add_vertex(Vector3(rim_x + outward.x * 0.85, ground_y - 0.16, rim_z + outward.z * 0.85))
+			st.set_uv(Vector2(rim_dist, 0.0))
+			st.add_vertex(Vector3(rim_x, ground_y + 0.025, rim_z))
+			st.set_uv(Vector2(inset, 0.0))
+			st.add_vertex(Vector3(raw_p.x, over_wall_y, raw_p.z))
+			st.set_uv(Vector2(beach_dist, 0.0))
+			st.add_vertex(Vector3(p.x + outward.x * beach_dist, beach_y, p.z + outward.z * beach_dist))
 			st.set_uv(Vector2(0.0, 0.0))
-			st.add_vertex(Vector3(p.x, shoreline_y, p.z))
+			st.add_vertex(Vector3(p.x, surface_y + 0.004, p.z))
 			st.set_uv(Vector2(-shallow_w, 0.0))
-			st.add_vertex(Vector3(p.x - outward.x * shallow_w, surface_y - 0.28, p.z - outward.z * shallow_w))
+			st.add_vertex(Vector3(p.x - outward.x * shallow_w, surface_y - 0.24, p.z - outward.z * shallow_w))
 			st.set_uv(Vector2(-deep_w, 0.0))
 			st.add_vertex(Vector3(p.x - outward.x * deep_w, surface_y - 1.35, p.z - outward.z * deep_w))
 
-		for i in range(count):
-			var next := (i + 1) % count
-			for band in range(5):
-				var a := base_idx + i * 6 + band
-				var b := base_idx + next * 6 + band
+		var seg_count: int = count if is_closed else (count - 1)
+		for i in range(seg_count):
+			var next: int = (i + 1) % count
+			for band in range(6):
+				var a: int = base_idx + i * 7 + band
+				var b: int = base_idx + next * 7 + band
 				for index in [a, b, a + 1, b, b + 1, a + 1]:
 					st.add_index(index)
-		base_idx += count * 6
+		base_idx += count * 7
 
+	if base_idx == 0:
+		return ArrayMesh.new()
 	st.generate_normals()
 	return st.commit()
 
