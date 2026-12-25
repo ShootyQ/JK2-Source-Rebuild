@@ -555,12 +555,12 @@ static func _sample_pool_perimeter(min_xz: Vector2, max_xz: Vector2, step: float
 
 static func _bank_sample(base: Vector2, normal: Vector2, radius: float, min_half: float = 2.8) -> Dictionary:
 	var p := base + normal * radius
-	# Broad low-frequency cove/peninsula lobes + finer shoreline ripples break up straight 1997 rectangles!
-	var lobe := sin(p.x * 0.34 + p.y * 0.22) * 0.52 + cos(p.y * 0.58 - p.x * 0.44 + 1.1) * 0.33
-	var ripple := sin(p.x * 1.45 + p.y * 1.65) * 0.15
+	# Bold asymmetric cove/peninsula lobes + shoreline ripples so straight rectangles become natural lagoons!
+	var lobe := sin(p.x * 0.31 + p.y * 0.19 + 0.7) * 0.54 + cos(p.y * 0.52 - p.x * 0.41 + 1.3) * 0.32
+	var ripple := sin(p.x * 1.35 + p.y * 1.55) * 0.14
 	var bend := clampf(lobe + ripple, -1.0, 1.0)
-	var max_inset := minf(min_half * 0.42, 2.25)
-	var inset := max_inset * (0.48 + 0.48 * bend)
+	var max_inset := minf(min_half * 0.54, 2.75)
+	var inset := max_inset * (0.45 + 0.50 * bend)
 	var edge := p - normal * inset
 	return {
 		"pos": Vector3(edge.x, 0, edge.y),
@@ -575,29 +575,32 @@ static func build_sloped_bank(min_xz: Vector2, max_xz: Vector2, surface_y: float
 	var samples := _sample_pool_perimeter(min_xz, max_xz, 0.34)
 	var size := max_xz - min_xz
 	var min_half := minf(size.x, size.y) * 0.5
-	var shallow_w := minf(1.55, min_half * 0.36)
+	var shallow_w := minf(1.50, min_half * 0.34)
 	var deep_w := shallow_w + minf(0.95, min_half * 0.20)
 	for sample in samples:
 		var p: Vector3 = sample["pos"] + Vector3.UP * surface_y
 		var outward: Vector3 = sample["out"]
 		# Overlap the original square corners, then taper into the surrounding rolling basin floor.
-		var overlap := 1.55 + 0.28 * sin(p.x * 1.15 + p.z * 0.95)
+		var overlap := 1.75 + 0.35 * sin(p.x * 1.05 + p.z * 0.85)
 		var inset: float = float(sample["inset"])
 		var edge: Vector3 = p + outward * inset
 		var rim := edge + outward * overlap
-		# 6-ring profile: outer skirt -> dry rim -> beach crest -> waterline -> gentle wade shelf -> deep drop-off
-		st.set_uv(Vector2(inset + overlap + 0.65, 0.0))
-		st.add_vertex(rim + outward * 0.65 + Vector3.UP * (height - 0.14))
+		# Sculpted mound height along the dry peninsula/bank rises cleanly ABOVE the 0.035m water waves!
+		var mound := 0.18 + 0.22 * (0.5 + 0.5 * sin(p.x * 0.42 + cos(p.z * 0.37)))
+		var mid_beach: Vector3 = p + outward * maxf(inset * 0.52, 0.38)
+		# 6-ring profile: outer skirt -> raised dry bank -> peninsula beach ridge -> waterline -> gentle wade shelf -> deep drop
+		st.set_uv(Vector2(inset + overlap + 0.85, 0.0))
+		st.add_vertex(rim + outward * 0.85 + Vector3.UP * (height - 0.18))
 		st.set_uv(Vector2(inset + overlap, 0.0))
-		st.add_vertex(rim + Vector3.UP * (height + 0.04))
-		st.set_uv(Vector2(inset, 0.0))
-		st.add_vertex(edge + Vector3.UP * (height + 0.05))
+		st.add_vertex(rim + Vector3.UP * (height + mound))
+		st.set_uv(Vector2(maxf(inset * 0.52, 0.38), 0.0))
+		st.add_vertex(mid_beach + Vector3.UP * (height + mound * 0.72))
 		st.set_uv(Vector2(0.0, 0.0))
-		st.add_vertex(p + Vector3.UP * 0.025)
+		st.add_vertex(p + Vector3.UP * 0.048)
 		st.set_uv(Vector2(-shallow_w, 0.0))
 		st.add_vertex(p - outward * shallow_w - Vector3.UP * 0.38)
 		st.set_uv(Vector2(-deep_w, 0.0))
-		st.add_vertex(p - outward * deep_w - Vector3.UP * 1.35)
+		st.add_vertex(p - outward * deep_w - Vector3.UP * 1.40)
 
 	for i in range(samples.size()):
 		var next := (i + 1) % samples.size()

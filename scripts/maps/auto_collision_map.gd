@@ -962,7 +962,7 @@ func _build_solid_mesh_organic(
 		pos_by_key = next_pos
 
 	# 5. Compute smooth vertex normals, then apply organic 3D craggy rock displacement
-	#    + gentle rolling ~0.9m walkable hills across the open bottom oasis basin!
+	#    + genuine walkable ~0.95m rolling hills across the open bottom oasis basin!
 	var smooth_n := _compute_smooth_normals(indexed_by_mat, pos_by_key)
 	var hill_w: Dictionary = {}
 	if lower_water_y < 1e8:
@@ -972,38 +972,28 @@ func _build_solid_mesh_organic(
 			var is_basin_floor: bool = (
 				not pinned.has(k)
 				and n.length_squared() > 0.0001
-				and n.normalized().y >= 0.78
+				and n.normalized().y >= 0.68
 				and p.y >= lower_water_y - 0.15
-				and p.y <= lower_water_y + 2.4
+				and p.y <= lower_water_y + 2.8
 			)
 			hill_w[k] = 1.0 if is_basin_floor else 0.0
-		# Lock immediate seam next to walls/water/ramps to 0, then smooth-taper inward over 3 rings
-		var locked_w: Dictionary = {}
+		# Single gentle neighbor ease keeps pinned walls/water at 0 while letting open basin reach full height!
+		var eased_w: Dictionary = {}
 		for k in hill_w.keys():
 			var w: float = float(hill_w[k])
-			if w > 0.0:
-				var nbrs: Dictionary = adj[k]
-				for nk in nbrs.keys():
-					if float(hill_w.get(nk, 0.0)) <= 0.0:
-						w = 0.0
-						break
-			locked_w[k] = w
-		hill_w = locked_w
-		for _taper in range(3):
-			var next_w: Dictionary = {}
-			for k in hill_w.keys():
-				var w: float = float(hill_w[k])
-				if w <= 0.0:
-					next_w[k] = 0.0
-					continue
-				var nbrs: Dictionary = adj[k]
-				var sum_w: float = 0.0
-				for nk in nbrs.keys():
-					sum_w += float(hill_w.get(nk, 0.0))
-				var avg_w: float = sum_w / maxf(float(nbrs.size()), 1.0)
-				next_w[k] = minf(w, avg_w)
-			hill_w = next_w
+			if w <= 0.0:
+				eased_w[k] = 0.0
+				continue
+			var nbrs: Dictionary = adj[k]
+			var sum_w: float = 0.0
+			for nk in nbrs.keys():
+				sum_w += float(hill_w.get(nk, 0.0))
+			var avg_w: float = sum_w / maxf(float(nbrs.size()), 1.0)
+			eased_w[k] = lerpf(w, avg_w, 0.45)
+		hill_w = eased_w
 
+	var hill_verts: int = 0
+	var max_hill_lift: float = 0.0
 	for k in pos_by_key.keys():
 		var p: Vector3 = pos_by_key[k]
 		if top_rim_keys.has(k):
@@ -1021,12 +1011,16 @@ func _build_solid_mesh_organic(
 		var amp: float = 0.24 if absf(n.y) < 0.6 else 0.11
 		var displaced: Vector3 = p + n * (noise_v * amp)
 		var bw: float = float(hill_w.get(k, 0.0))
-		if bw > 0.001:
-			var h1: float = sin(p.x * 0.24 + cos(p.z * 0.21) * 1.4) * 0.5 + 0.5
-			var h2: float = sin(p.z * 0.41 - p.x * 0.33 + 1.7) * 0.5 + 0.5
-			var hill_lift: float = (h1 * 0.68 + h2 * 0.32) * 0.92 * smoothstep(0.0, 1.0, bw)
+		if bw > 0.01:
+			var h1: float = sin(p.x * 0.27 + cos(p.z * 0.23) * 1.4) * 0.5 + 0.5
+			var h2: float = sin(p.z * 0.45 - p.x * 0.36 + 1.7) * 0.5 + 0.5
+			var hill_lift: float = (h1 * 0.66 + h2 * 0.34) * 0.95 * bw
 			displaced.y += hill_lift
+			hill_verts += 1
+			max_hill_lift = maxf(max_hill_lift, hill_lift)
 		pos_by_key[k] = displaced
+	if hill_verts > 0:
+		print("Sculpted %d bottom oasis hill verts (max lift %.2fm)" % [hill_verts, max_hill_lift])
 
 	# 6. Recompute final smooth normals after displacement so lighting wraps around every curve!
 	smooth_n = _compute_smooth_normals(indexed_by_mat, pos_by_key)
