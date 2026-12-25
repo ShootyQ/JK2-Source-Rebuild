@@ -340,7 +340,7 @@ func _spawn_water_volumes(
 			area.set_meta("raised_pool", true)
 		_register_water_area(area)
 		if rock_shader != null and size_x >= 1.2 and size_z >= 1.2 and surface_y <= main_water_y + 1.5:
-			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader, faces)
+			OasisEnv.dress_shoreline(self, min_xz, max_xz, surface_y, rock_shader, faces, cluster_tris, _water_material)
 			if vista_feat != null and not has_meta("waterfall_spawned"):
 				set_meta("waterfall_spawned", true)
 				# A concave pool's bounding-box center can be on dry land.
