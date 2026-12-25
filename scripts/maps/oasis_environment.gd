@@ -550,7 +550,7 @@ static func _point_in_water_tris(pt: Vector2, cluster_tris: Array) -> bool:
 		if pt.x < mn.x - 0.01 or pt.x > mx.x + 0.01 or pt.y < mn.y - 0.01 or pt.y > mx.y + 0.01:
 			continue
 		var fp: PackedVector2Array = wt["footprint"]
-		if fp.size() >= 3 and Geometry2D.is_point_in_triangle(pt, fp[0], fp[1], fp[2]):
+		if fp.size() >= 3 and Geometry2D.is_point_in_polygon(pt, fp):
 			return true
 	return false
 
