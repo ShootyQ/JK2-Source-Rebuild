@@ -152,7 +152,44 @@ def audition(library, catalog, choices):
             return
 
 
-def extract(gobs, out, listing=False, oasis=False, preview=False):
+def audition_menu(library, catalog):
+    """Preview likely menu effects by number without saving a cue assignment."""
+    import winsound
+
+    files = {}
+    for row in catalog["files"]:
+        name = row["source"].rsplit("/", 1)[-1].lower()
+        if re.fullmatch(r"(?:beep\d*|[a-z]*click\d*|(?:menu|gui|ui)[_-]?(?:select|accept|confirm|hover|move|back)\d*)\.wav", name):
+            files.setdefault(name, row["file"])
+    names = sorted(files)
+    if not names:
+        print("No menu sound candidates found in these archives.")
+        return
+
+    print("\nMenu sound candidates from your local install")
+    for index, name in enumerate(names, 1):
+        print(f"  {index}. {name}")
+
+    while True:
+        choice = input("Play a number, A for all, or Enter to quit: ").strip().lower()
+        if not choice:
+            return
+        if choice == "a":
+            selected = names
+        elif choice.isascii() and choice.isdecimal() and len(choice) <= len(str(len(names))) and 1 <= int(choice) <= len(names):
+            selected = [names[int(choice) - 1]]
+        else:
+            print("Choose a number from the list or A.")
+            continue
+        for name in selected:
+            print(f"Playing {name}", flush=True)
+            try:
+                winsound.PlaySound(str(library / files[name]), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+            except RuntimeError:
+                print("Windows could not play this recording.")
+
+
+def extract(gobs, out, listing=False, oasis=False, preview=False, preview_menu=False):
     catalog = {"files": [], "aliases": {}, "missing": []}
     wavs = {}
     bindings = set()
@@ -218,6 +255,8 @@ def extract(gobs, out, listing=False, oasis=False, preview=False):
         print("Catalog:", library / "catalog.json")
         if preview:
             audition(library, catalog, choices)
+        if preview_menu:
+            audition_menu(library, catalog)
         if (library / "secondary.txt").exists():
             print("Local override:", (library / "secondary.txt").read_text(encoding="utf-8").strip())
     else:
@@ -236,17 +275,22 @@ def main():
     ap.add_argument("path", type=Path, help="JK install directory or GOB")
     ap.add_argument("--list", action="store_true", help="List WAV and SND entries without writing")
     ap.add_argument("--oasis", action="store_true", help="Also import m10 pickups for existing maps")
-    ap.add_argument("--preview-concussion", action="store_true", help="Play and select a local secondary cue on Windows")
+    preview = ap.add_mutually_exclusive_group()
+    preview.add_argument("--preview-menu", action="store_true", help="Listen to local menu sound candidates on Windows")
+    preview.add_argument("--preview-concussion", action="store_true", help="Play and select a local secondary cue on Windows")
     args = ap.parse_args()
-    if args.preview_concussion and sys.platform != "win32":
-        ap.error("--preview-concussion uses Windows audio")
+    if args.preview_concussion or args.preview_menu:
+        if sys.platform != "win32":
+            ap.error("Audio previews use Windows audio")
+        if args.list:
+            ap.error("Audio previews require extraction and cannot be combined with --list")
     if not args.path.exists():
         sys.exit(f"Path not found: {args.path}")
     gobs = collect_gobs(args.path)
     if not gobs:
         sys.exit("No GOB archives found")
     try:
-        extract(gobs, AUDIO_OUT, args.list, args.oasis, args.preview_concussion)
+        extract(gobs, AUDIO_OUT, args.list, args.oasis, args.preview_concussion, args.preview_menu)
     except (ValueError, OSError) as error:
         sys.exit(str(error))
 

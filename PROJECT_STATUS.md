@@ -29,6 +29,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Ramp electricity and uploaded OBJ verification | feat/oasis-concussion | Oasis interactions, arc effects and tests | Ramp trap | 2026-12-30 |
 | Codex | Cruise-ship-scale flyover | feat/oasis-concussion | oasis_vista_features.gd and ship GLB | Canyon sky traffic | 2026-12-30 |
 | Codex | Pickup coverage and menu cues | feat/oasis-concussion | Oasis pickup layout and visuals, menu audio and bindings | Supply fallback and menu sound behavior | 2026-12-30 |
+| Codex | CMD menu cue preview | feat/oasis-concussion | tools/extract_jk_sounds.py | Local menu audition flag | 2026-12-30 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -103,6 +104,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Verified the upper switch and three ramp crossings on the local m10 OBJ
 - [x] Replace placeholder flyovers with a cruise-ship-scale warship
 - [x] Audit generated supply visuals, add full shield and separate arena picker highlight from confirmation
+- [x] Preview local menu sound candidates in Windows CMD
 - [x] Force roadmap phase 8 — Force and inventory bars, active timers and direct shortcuts
 - [x] Force roadmap phase 9 — Jump, Speed, Pull and Seeing visuals
 - [x] Force roadmap phase 10 — Light visuals and Reduced Flashes
@@ -152,6 +154,10 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-30 — Menu sound preview (Codex)
+
+* Listen to local menu cue candidates in Windows CMD. [Preview instructions](updates/2026-12-30_codex_menu_preview.md)
 
 ### 2026-12-30 — Supply and menu audio audit (Codex)
 
