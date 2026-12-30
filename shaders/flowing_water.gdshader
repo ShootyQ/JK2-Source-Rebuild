@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_never, specular_schlick_ggx;
+render_mode unshaded, cull_disabled, depth_draw_never;
 #include "res://shaders/oasis_noise.gdshaderinc"
 
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
@@ -8,17 +8,18 @@ uniform sampler2D wave_sim_tex : filter_linear, repeat_disable;
 uniform vec4 wave_sim_bounds = vec4(0.0, 0.0, 0.01, 0.01);
 uniform float use_wave_sim = 0.0;
 
-uniform vec3 shallow_tint : source_color = vec3(0.05, 0.38, 0.37);
-uniform vec3 deep_tint : source_color = vec3(0.008, 0.09, 0.12);
-uniform vec3 foam_color : source_color = vec3(0.88, 0.94, 0.96);
+uniform vec3 shallow_tint : source_color = vec3(0.08, 0.56, 0.54);
+uniform vec3 deep_tint : source_color = vec3(0.014, 0.17, 0.18);
+uniform vec3 sky_reflect_color : source_color = vec3(0.42, 0.66, 0.86);
+uniform vec3 foam_color : source_color = vec3(0.92, 0.97, 0.99);
 
 uniform vec2 flow_direction = vec2(0.35, 0.94);
-uniform float flow_speed : hint_range(0.0, 4.0) = 0.42;
-uniform float wave_scale : hint_range(0.05, 4.0) = 0.78;
-uniform float wave_height : hint_range(0.0, 0.25) = 0.025;
-uniform float refraction_strength : hint_range(0.0, 0.08) = 0.018;
-uniform float clarity : hint_range(0.05, 1.5) = 0.34;
-uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.38;
+uniform float flow_speed : hint_range(0.0, 4.0) = 0.46;
+uniform float wave_scale : hint_range(0.05, 4.0) = 0.82;
+uniform float wave_height : hint_range(0.0, 0.25) = 0.032;
+uniform float refraction_strength : hint_range(0.0, 0.08) = 0.022;
+uniform float clarity : hint_range(0.05, 1.5) = 0.24;
+uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.42;
 uniform vec3 sun_direction = vec3(0.415, 0.559, 0.718);
 
 // Match MAX_WAVES on the map. A zero direction marks a splash.
@@ -63,12 +64,12 @@ void vertex() {
 	vec2 dir = normalize(flow_direction + vec2(0.0001));
 	float is_flat = smoothstep(0.35, 0.65, abs(v_world_normal.y));
 	vec2 phase = swell_phase(v_world_pos.xz * wave_scale, dir, TIME * flow_speed);
-	float disp = dot(sin(phase), vec2(0.28, 0.16)) * wave_height;
+	float disp = dot(sin(phase), vec2(0.30, 0.18)) * wave_height;
 	if (use_wave_sim > 0.5 && is_flat > 0.5) {
 		vec2 sim_uv = (v_world_pos.xz - wave_sim_bounds.xy) * wave_sim_bounds.zw;
 		if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
 			float sim_h = textureLod(wave_sim_tex, sim_uv, 0.0).r;
-			disp += sim_h * 0.34;
+			disp += sim_h * 0.36;
 		}
 	}
 	VERTEX.y += disp * is_flat;
@@ -85,41 +86,34 @@ void fragment() {
 		vec2 fall = vec2(dot(v_world_pos.xz, tangent), v_world_pos.y + TIME * flow_speed * 9.0);
 		float streak = water_noise(fall * vec2(14.0, 1.1));
 		float mist = water_noise(fall * vec2(43.0, 4.0) + streak);
-		float foam_v = smoothstep(0.26, 0.86, mix(streak, mist, 0.42));
-		vec2 refr_uv = clamp(SCREEN_UV + vec2(streak - 0.5, mist - 0.5) * 0.018, vec2(0.002), vec2(0.998));
-		vec3 behind = textureLod(screen_texture, refr_uv, 0.0).rgb;
-		ALBEDO = mix(shallow_tint * 0.7, foam_color, foam_v);
-		EMISSION = behind * (1.0 - foam_v) * 0.45;
-		ROUGHNESS = mix(0.12, 0.55, foam_v);
-		SPECULAR = 0.35;
+		ALBEDO = mix(shallow_tint, foam_color, smoothstep(0.2, 0.86, mix(streak, mist, 0.42)));
 		ALPHA = 0.35 + 0.55 * streak;
 	} else {
 		vec2 drift = p - dir * TIME * flow_speed;
 		float eddy, ripple, fine, froth;
 		current_detail(drift, eddy, ripple, fine, froth);
 
-		// Anti-aliased, calm oasis ripple slopes (gentle 3-8 deg tilt, zero choppy zebra paint!)
 		float detail = 1.0 - smoothstep(0.012, 0.065, footprint);
 		float mid = 1.0 - smoothstep(0.055, 0.26, footprint);
 		float broad = 1.0 - smoothstep(0.25, 0.9, footprint);
 		vec2 across = vec2(dir.y, -dir.x);
 		vec2 waves = cos(swell_phase(p, dir, TIME * flow_speed));
-		vec2 slope = (dir * waves.x * 0.36 + (dir + across) * waves.y * 0.30)
+		vec2 slope = (dir * waves.x * 0.405 + (dir + across) * waves.y * 0.342)
 				* wave_scale * wave_height * broad;
-		slope += across * (eddy - 0.5) * 0.14 * broad + dir * (ripple - 0.5) * 0.22 * mid;
-		slope += vec2(fine - 0.5, froth - 0.5) * 0.12 * detail;
+		slope += across * (eddy - 0.5) * 0.16 * broad + dir * (ripple - 0.5) * 0.26 * mid;
+		slope += vec2(fine - 0.5, froth - 0.5) * 0.14 * detail;
 
 		// Real-time GPU 2D shallow-water wave simulation (Forward+ Balanced/Ultra) or 10-ring fallback (Laptop)
 		float spray = 0.0;
+		float sim_crest = 0.0;
 		if (use_wave_sim > 0.5) {
 			vec2 sim_uv = (v_world_pos.xz - wave_sim_bounds.xy) * wave_sim_bounds.zw;
 			if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
 				vec4 sim = textureLod(wave_sim_tex, sim_uv, 0.0);
-				// Add simulated wave slopes for realistic wall-bouncing ripples & sun reflections
-				slope += sim.ba * 2.2;
-				float wave_steep = length(sim.ba);
-				float crest_foam = smoothstep(0.22, 0.72, max(sim.r, 0.0) * 0.85 + wave_steep * 1.4);
-				spray += crest_foam * (0.25 + 0.55 * froth);
+				slope += sim.ba * 2.8;
+				float steep = length(sim.ba);
+				sim_crest = clamp(max(sim.r, 0.0) * 1.1 + steep * 1.8, 0.0, 1.0);
+				spray += smoothstep(0.18, 0.68, sim_crest) * (0.30 + 0.60 * froth);
 			}
 		} else if (wave_count > 0 && mid > 0.0) {
 			for (int i = 0; i < wave_count; i++) {
@@ -140,7 +134,7 @@ void fragment() {
 				float fade = motion.z * mid * arc * (1.0 - smoothstep(0.04, 1.25, age));
 				float crest = fade * (1.0 - smoothstep(0.0, 0.32, abs(front)));
 				float echo = fade * (1.0 - smoothstep(0.0, 0.22, abs(front + 0.49)));
-				slope += radial * (crest - echo * 0.5) * 0.28;
+				slope += radial * (crest - echo * 0.5) * 0.26;
 				spray += (crest + echo * 0.32) * (0.16 + 0.36 * froth);
 			}
 		}
@@ -152,11 +146,10 @@ void fragment() {
 		float scene_dist = -scene_pos.z;
 		float water_depth = max(0.0, scene_dist - surface_dist);
 
-		// Screen-space refraction (bend the submerged riverbed/rock with gentle ripple normals!)
-		vec2 refr_offset = slope * 2.0 * refraction_strength * clamp(water_depth * 0.75, 0.0, 1.0);
+		// Screen-space refraction (bend the submerged riverbed/rock with ripple + wave-sim normals!)
+		vec2 refr_offset = slope * 2.5 * refraction_strength * clamp(water_depth * 0.7, 0.0, 1.0);
 		vec2 refr_uv = clamp(SCREEN_UV + refr_offset, vec2(0.002), vec2(0.998));
 
-		// Prevent foreground objects (weapons/players) from bleeding into refraction
 		float refr_raw_depth = textureLod(depth_texture, refr_uv, 0.0).r;
 		vec3 refr_pos = view_position(refr_raw_depth, refr_uv, INV_PROJECTION_MATRIX);
 		if (-refr_pos.z < surface_dist) {
@@ -166,48 +159,36 @@ void fragment() {
 		float refr_depth = max(0.0, -refr_pos.z - surface_dist);
 		vec3 bg_col = textureLod(screen_texture, refr_uv, 0.0).rgb;
 
-		// Beer-Lambert optical absorption along viewing path
 		vec3 world_view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 		float vertical = abs(world_view.y);
 		float depth = water_depth * vertical / max(VIEW.z, 0.001);
 		float path = refr_depth / max(VIEW.z, 0.001);
 		float transmit = exp(-path * clarity);
 
-		// World-anchored animated underwater caustics (modulated by riverbed brightness!)
 		vec2 bed_pos = (INV_VIEW_MATRIX * vec4(refr_pos, 1.0)).xz * wave_scale;
-		float bed_luma = clamp(dot(bg_col, vec3(0.299, 0.587, 0.114)) * 2.2, 0.08, 1.0);
-		float caustic = caustic_pattern(bed_pos + slope, TIME) * mid * smoothstep(0.0, 0.25, depth) * bed_luma;
-		vec3 bed = bg_col * mix(vec3(0.42, 0.84, 0.80), vec3(0.92, 0.98, 0.96), clamp(transmit, 0.0, 1.0))
-				+ vec3(0.14, 0.26, 0.22) * caustic;
-
-		// Shoreline foam & gentle wave-lap feathering
-		float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.032 * broad;
-		float shallow_d = max(0.0, depth + lap * 0.55);
-		float edge_fade = smoothstep(0.0, 0.13, shallow_d);
-		float bank = (1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap)) * smoothstep(0.008, 0.06, shallow_d);
-		float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
-		float foam = min(0.86, bank * smoothstep(0.18, 0.78, churn) * 0.62 + spray);
-
-		// Gentle realistic water normal (0.34 scale -> silky ripples that catch natural sky & sun!)
-		vec3 n_world = normalize(vec3(-slope.x * 0.34, 1.0, -slope.y * 0.34));
-		NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
+		float caustic = caustic_pattern(bed_pos + slope, TIME) * mid * smoothstep(0.0, 0.25, depth);
+		vec3 bed = bg_col * vec3(0.54, 0.90, 0.85) + vec3(0.20, 0.34, 0.28) * caustic;
+		vec3 water = mix(deep_tint, mix(bed, shallow_tint, 0.44), transmit);
 
 		if (world_view.y > 0.0) {
-			float ndv = clamp(dot(n_world, world_view), 0.0, 1.0);
-			// Physical water Fresnel (IOR 1.33 -> F0 = 0.02)
-			float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+			vec3 n = normalize(vec3(-slope.x * 1.15, 1.0, -slope.y * 1.15));
+			vec3 ray = reflect(-world_view, n);
+			float rim = 0.28 + 0.16 * sin(ray.x * 6.0 + ray.z * 4.0);
+			float sky = smoothstep(rim - 0.11, rim + 0.11, ray.y);
+			vec3 canyon_refl = mix(vec3(0.32, 0.15, 0.09), vec3(0.56, 0.34, 0.20), clamp(ray.y * 2.5, 0.0, 1.0));
+			vec3 sky_refl = mix(vec3(0.76, 0.64, 0.52), sky_reflect_color, smoothstep(0.05, 0.55, ray.y));
+			vec3 environment = mix(canyon_refl, sky_refl, sky);
+			float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.4);
+			water = mix(water, environment, 0.06 + 0.56 * fresnel);
 
-			// Real lit water volume scatter + shoreline foam (receives real canyon & bridge shadows!)
-			vec3 volume_col = mix(deep_tint, shallow_tint, clamp(transmit * 0.85, 0.0, 1.0));
-			float scatter_weight = clamp(1.0 - transmit * 0.55, 0.22, 1.0);
-			ALBEDO = mix(volume_col * scatter_weight, foam_color, foam);
+			// Real sun-aligned specular sparkle across animated ripples & wave crests
+			vec3 sun_dir = normalize(sun_direction);
+			vec3 half_v = normalize(sun_dir + world_view);
+			float ndh = max(dot(n, half_v), 0.0);
+			float sun_spec = pow(ndh, 200.0) * 1.65 + pow(ndh, 32.0) * 0.18;
+			water += vec3(1.0, 0.90, 0.72) * sun_spec * (0.45 + 0.55 * mid + sim_crest * 0.75);
 
-			// Already-shadowed refracted riverbed passes cleanly through with Beer-Lambert transmission
-			vec3 emission_col = bed * transmit * (1.0 - fresnel * 0.85) * (1.0 - foam);
-
-			// Lightning arc reflection across water
 			if (arc_energy > 0.0) {
-				vec3 ray = reflect(-world_view, n_world);
 				vec3 a = arc_start - v_world_pos;
 				vec3 d = arc_end - arc_start;
 				vec3 across_arc = d - ray * dot(d, ray);
@@ -215,23 +196,23 @@ void fragment() {
 				vec3 q = a + d * t;
 				float along = clamp(dot(q, ray), 0.0, 14.0);
 				float gap = length(q - ray * along);
-				emission_col += vec3(0.28, 0.58, 1.0) * arc_energy * (1.0 - smoothstep(0.0, 0.24 + along * 0.08, gap));
+				water += vec3(0.28, 0.58, 1.0) * arc_energy * (1.0 - smoothstep(0.0, 0.24 + along * 0.08, gap));
 			}
-
-			EMISSION = emission_col;
-			METALLIC = 0.0;
-			// Physical water specular (IOR 1.33 = 0.30 in Godot PBR; avoids chrome/mirror washout!)
-			SPECULAR = mix(0.32, 0.14, foam);
-			ROUGHNESS = mix(0.085 + 0.04 * (1.0 - mid), 0.62, foam);
+			float glint = smoothstep(0.055, 0.20, dot(slope, dir));
+			water += vec3(0.16, 0.22, 0.24) * glint * (0.3 + 0.7 * eddy);
 		} else {
-			// Underwater Snell's window looking up through the surface
 			float window = smoothstep(0.52, 0.78, vertical + dot(world_view.xz, slope));
 			vec3 underside = mix(deep_tint, shallow_tint, 0.48 + dot(slope, dir));
-			ALBEDO = mix(underside, foam_color, foam * 0.4);
-			EMISSION = bg_col * window * 0.78;
-			ROUGHNESS = 0.14;
-			SPECULAR = 0.30;
+			water = mix(underside, bg_col, window * 0.82);
 		}
+
+		float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.035 * broad;
+		float shallow_d = max(0.0, depth + lap * 0.55);
+		float edge_fade = smoothstep(0.0, 0.14, shallow_d);
+		float bank = (1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap)) * smoothstep(0.008, 0.06, shallow_d);
+		float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
+		float foam = bank * smoothstep(0.16, 0.78, churn) * 0.68;
+		ALBEDO = mix(water, foam_color, min(0.88, foam + spray));
 		ALPHA = mix(0.04, 1.0, edge_fade);
 	}
 }

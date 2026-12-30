@@ -81,7 +81,8 @@ func _make_sim_vp(vp_name: String) -> SubViewport:
 
 	var rect := ColorRect.new()
 	rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.position = Vector2.ZERO
+	rect.size = Vector2(_grid_size, _grid_size)
 	var mat := ShaderMaterial.new()
 	mat.shader = SIM_SHADER
 	mat.set_shader_parameter("texel_size", Vector2(1.0 / float(_grid_size), 1.0 / float(_grid_size)))
@@ -89,6 +90,7 @@ func _make_sim_vp(vp_name: String) -> SubViewport:
 	rect.material = mat
 	vp.add_child(rect)
 	vp.set_meta("sim_mat", mat)
+	vp.set_meta("sim_rect", rect)
 	return vp
 
 
@@ -102,6 +104,8 @@ func apply_graphics_quality() -> void:
 		var sz := Vector2i(_grid_size, _grid_size)
 		_vp_a.size = sz
 		_vp_b.size = sz
+		(_vp_a.get_meta("sim_rect") as ColorRect).size = Vector2(_grid_size, _grid_size)
+		(_vp_b.get_meta("sim_rect") as ColorRect).size = Vector2(_grid_size, _grid_size)
 		var ts := Vector2(1.0 / float(_grid_size), 1.0 / float(_grid_size))
 		_mat_a.set_shader_parameter("texel_size", ts)
 		_mat_b.set_shader_parameter("texel_size", ts)
