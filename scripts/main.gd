@@ -24,8 +24,10 @@ const SettingsMenu := preload("res://scripts/ui/settings_menu.gd")
 var _profiles := Profiles.new()
 var _waiting_profiles := {}
 @onready var _spawner: MultiplayerSpawner = $MultiplayerSpawner
+const BUILD_VERSION: String = "v0.6.0"
 var _map_option: OptionButton = null
 var _profile_label: Label
+var _version_label: Label = null
 var _ip_input: LineEdit = null
 var _status_label: Label = null
 var _mp_drawer: PanelContainer = null
@@ -343,14 +345,49 @@ func _build_jk_home_screen() -> void:
 	ver_wrap.alignment = BoxContainer.ALIGNMENT_END
 	bottom_bar.add_child(ver_wrap)
 
-	var ver_lbl := Label.new()
-	ver_lbl.text = "v0.4.0\nGODOT 4 MP"
-	ver_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ver_lbl.add_theme_font_size_override("font_size", 18)
-	ver_lbl.add_theme_color_override("font_color", Color(0.95, 0.28, 0.14, 0.96))
-	ver_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.01, 0.01, 0.96))
-	ver_lbl.add_theme_constant_override("outline_size", 5)
-	ver_wrap.add_child(ver_lbl)
+	_version_label = Label.new()
+	_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_version_label.add_theme_font_size_override("font_size", 17)
+	_version_label.add_theme_color_override("font_color", Color(0.95, 0.28, 0.14, 0.96))
+	_version_label.add_theme_color_override("font_outline_color", Color(0.05, 0.01, 0.01, 0.96))
+	_version_label.add_theme_constant_override("outline_size", 5)
+	ver_wrap.add_child(_version_label)
+	if not is_in_group("graphics_listeners"):
+		add_to_group("graphics_listeners")
+	_refresh_version_label()
+
+
+func apply_graphics_quality() -> void:
+	_refresh_version_label()
+
+
+func _refresh_version_label() -> void:
+	if _version_label == null:
+		return
+	var git_tag: String = _read_git_build_info()
+	var header: String = "%s (%s)" % [BUILD_VERSION, git_tag] if not git_tag.is_empty() else BUILD_VERSION
+	var renderer_name: String = "Forward+" if UserSettings.is_forward_plus() else "GL Compat"
+	var quality_name: String = UserSettings.quality_label()
+	_version_label.text = "%s\n%s • %s" % [header, renderer_name, quality_name]
+
+
+func _read_git_build_info() -> String:
+	var git_dir: String = ProjectSettings.globalize_path("res://.git")
+	var head_path: String = git_dir.path_join("HEAD")
+	if not FileAccess.file_exists(head_path):
+		return ""
+	var head: String = FileAccess.get_file_as_string(head_path).strip_edges()
+	if head.begins_with("ref:"):
+		var ref_rel: String = head.substr(4).strip_edges()
+		var branch: String = ref_rel.get_file()
+		var sha: String = ""
+		var ref_path: String = git_dir.path_join(ref_rel)
+		if FileAccess.file_exists(ref_path):
+			sha = FileAccess.get_file_as_string(ref_path).strip_edges().left(7)
+		if not sha.is_empty():
+			return "%s @ %s" % [branch, sha]
+		return branch
+	return head.left(7)
 
 
 func _update_profile_label() -> void:
