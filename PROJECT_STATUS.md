@@ -27,6 +27,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Sequencer input and deployment | feat/oasis-concussion | field_weapons.gd and tests | Sequencer placement logic | 2026-12-23 |
 | Codex | Repeater cadence, original timing check and crossbow ricochets | feat/oasis-concussion | Weapon firing and tests | Repeater timing and bounce counts | 2026-12-23 |
 | Codex | Ramp electricity and uploaded OBJ verification | feat/oasis-concussion | Oasis interactions, arc effects and tests | Ramp trap | 2026-12-30 |
+| Codex | Cruise-ship-scale flyover | feat/oasis-concussion | oasis_vista_features.gd and ship GLB | Canyon sky traffic | 2026-12-30 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -99,6 +100,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Server-controlled three-section ramp trap with a rebindable switch
 - [x] Upper landing wall control and recessed ramp discharges
 - [x] Verified the upper switch and three ramp crossings on the local m10 OBJ
+- [x] Replace placeholder flyovers with a cruise-ship-scale warship
 - [x] Force roadmap phase 8 — Force and inventory bars, active timers and direct shortcuts
 - [x] Force roadmap phase 9 — Jump, Speed, Pull and Seeing visuals
 - [x] Force roadmap phase 10 — Light visuals and Reduced Flashes
@@ -148,6 +150,10 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-30 — Canyon Oasis warship (Codex)
+
+* A 340-meter ship circles above the skyline. [Model and playtest notes](updates/2026-12-30_codex_warship.md)
 
 ### 2026-12-30 — Verified Canyon Oasis grid (Codex)
 

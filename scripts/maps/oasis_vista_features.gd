@@ -1,14 +1,18 @@
 extends Node3D
 
 const JKAudio := preload("res://scripts/audio/jk_audio.gd")
+const WARSHIP_PATH := "res://assets/models/scenery/oasis_warship.glb"
+const SHIP_CRUISE_SPEED := 27.0
 
 # Adds three iconic Star Wars Oasis centerpieces to the big curved canyon bowl & sky:
 # 1. Multi-tier desert waterfall cascading down the canyon bowl wall + mist plume + 3D spatial water audio
 # 2. Carved Ancient Jedi Temple recessed arch bays with fluted sandstone pillars & warm golden uplights
-# 3. Star Wars sky vista: cruising distant freighter & twin-wing shuttle + ridge moisture vaporator/comms tower
+# 3. A cruising warship and ridge communications tower
 
 var _ship_orbit_center := Vector3.ZERO
-var _ships: Array[Dictionary] = []
+var _warship: Node3D
+var _ship_orbit_radius := 0.0
+var _ship_angle := 0.4
 
 
 func setup(
@@ -21,13 +25,11 @@ func setup(
 	var center := map_aabb.get_center()
 	var rim_y: float = map_aabb.position.y + map_aabb.size.y
 	var diag_r: float = Vector2(map_aabb.size.x, map_aabb.size.z).length() * 0.5
-	_ship_orbit_center = Vector3(center.x, rim_y + 38.0, center.z)
 
 	# 1. STAR WARS RIDGE OUTPOST TOWER (Moisture Vaporator + Comms Dish silhouetted on the mountain rim!)
 	_build_ridge_vaporator_tower(center, diag_r, rim_y)
 
-	# 2. CRUISING DISTANT STAR WARS SHIPS (Corellian Freighter + Twin-Wing Escort Shuttle!)
-	_spawn_sky_ships(diag_r)
+	_spawn_sky_warship(center, rim_y, diag_r)
 
 	# 3. Subtle looping desert canyon wind ambient (if extracted via tools/extract_jk_sounds.py)
 	var wind_wav := JKAudio.load_wav("ambient_wind.wav", true)
@@ -115,16 +117,17 @@ func spawn_natural_waterfall_for_pool(
 
 
 func _process(delta: float) -> void:
-	for s in _ships:
-		s["angle"] = float(s["angle"]) + float(s["speed"]) * delta
-		var ang: float = s["angle"]
-		var rad: float = s["radius"]
-		var y_off: float = s["y_offset"]
-		var node: Node3D = s["node"]
-		var pos := _ship_orbit_center + Vector3(cos(ang) * rad, y_off + sin(ang * 2.0) * 2.5, sin(ang) * rad)
-		var next_pos := _ship_orbit_center + Vector3(cos(ang + 0.05) * rad, y_off + sin((ang + 0.05) * 2.0) * 2.5, sin(ang + 0.05) * rad)
-		node.position = pos
-		node.look_at(next_pos, Vector3.UP)
+	if _warship == null:
+		return
+	_ship_angle = fposmod(_ship_angle + SHIP_CRUISE_SPEED * delta / _ship_orbit_radius, TAU)
+	_update_warship_transform()
+
+
+func _update_warship_transform() -> void:
+	var outward := Vector3(cos(_ship_angle), 0.0, sin(_ship_angle))
+	_warship.position = _ship_orbit_center + outward * _ship_orbit_radius
+	# The GLB faces -Z. Follow the orbit tangent and keep the hull level.
+	_warship.rotation.y = -_ship_angle + PI
 
 
 func _build_organic_waterfall_and_basin(
@@ -469,103 +472,20 @@ func _build_ridge_vaporator_tower(center: Vector3, diag_r: float, rim_y: float) 
 	tower.add_child(beacon)
 
 
-func _spawn_sky_ships(diag_r: float) -> void:
-	var hull_mat := StandardMaterial3D.new()
-	hull_mat.albedo_color = Color(0.56, 0.54, 0.50)
-	hull_mat.metallic = 0.45
-	hull_mat.roughness = 0.62
-
-	var engine_mat := StandardMaterial3D.new()
-	engine_mat.albedo_color = Color(0.55, 0.88, 1.0)
-	engine_mat.emission_enabled = true
-	engine_mat.emission = Color(0.28, 0.78, 1.0)
-	engine_mat.emission_energy_multiplier = 2.5
-
-	# Ship 1: Corellian saucer-style Star Wars freighter cruising slowly across the high desert sky!
-	var freighter := Node3D.new()
-	freighter.name = "CorellianFreighter"
-	var disc := MeshInstance3D.new()
-	var disc_m := CylinderMesh.new()
-	disc_m.top_radius = 4.2
-	disc_m.bottom_radius = 4.5
-	disc_m.height = 1.25
-	disc_m.radial_segments = 14
-	disc.mesh = disc_m
-	disc.material_override = hull_mat
-	freighter.add_child(disc)
-
-	# Forward mandibles
-	var mand_m := BoxMesh.new()
-	mand_m.size = Vector3(1.1, 0.75, 4.2)
-	for mx in [-1.45, 1.45]:
-		var m := MeshInstance3D.new()
-		m.mesh = mand_m
-		m.material_override = hull_mat
-		m.position = Vector3(mx, 0.0, -4.6)
-		freighter.add_child(m)
-
-	# Glowing rear sublight ion engine bar
-	var eng := MeshInstance3D.new()
-	var eng_m := BoxMesh.new()
-	eng_m.size = Vector3(4.6, 0.55, 0.45)
-	eng.mesh = eng_m
-	eng.material_override = engine_mat
-	eng.position = Vector3(0.0, 0.0, 4.35)
-	freighter.add_child(eng)
-	add_child(freighter)
-
-	_ships.append({
-		"node": freighter,
-		"angle": 0.4,
-		"speed": 0.055,
-		"radius": diag_r * 1.65,
-		"y_offset": 12.0,
-	})
-
-	# Ship 2: Sleek tri-wing Star Wars shuttle cruising on an opposite high path
-	var shuttle := Node3D.new()
-	shuttle.name = "DesertShuttle"
-	var body := MeshInstance3D.new()
-	var body_m := BoxMesh.new()
-	body_m.size = Vector3(1.5, 1.4, 5.2)
-	body.mesh = body_m
-	body.material_override = hull_mat
-	shuttle.add_child(body)
-
-	var dorsal := MeshInstance3D.new()
-	var d_fin := BoxMesh.new()
-	d_fin.size = Vector3(0.18, 4.2, 2.8)
-	dorsal.mesh = d_fin
-	dorsal.material_override = hull_mat
-	dorsal.position = Vector3(0.0, 2.4, 0.4)
-	shuttle.add_child(dorsal)
-
-	var wing_m := BoxMesh.new()
-	wing_m.size = Vector3(4.6, 0.16, 2.2)
-	for side in [-1.0, 1.0]:
-		var w := MeshInstance3D.new()
-		w.mesh = wing_m
-		w.material_override = hull_mat
-		w.position = Vector3(side * 2.3, -0.8, 0.3)
-		w.rotation_degrees.z = -side * 28.0
-		shuttle.add_child(w)
-
-	var s_eng := MeshInstance3D.new()
-	var se_m := BoxMesh.new()
-	se_m.size = Vector3(1.2, 0.45, 0.3)
-	s_eng.mesh = se_m
-	s_eng.material_override = engine_mat
-	s_eng.position = Vector3(0.0, 0.0, 2.65)
-	shuttle.add_child(s_eng)
-	add_child(shuttle)
-
-	_ships.append({
-		"node": shuttle,
-		"angle": 3.5,
-		"speed": -0.082,
-		"radius": diag_r * 2.1,
-		"y_offset": 24.0,
-	})
+func _spawn_sky_warship(center: Vector3, rim_y: float, diag_r: float) -> void:
+	var scene := load(WARSHIP_PATH) as PackedScene
+	if scene == null:
+		return
+	_ship_orbit_center = Vector3(center.x, rim_y + maxf(155.0, diag_r * 2.2 + 45.0), center.z)
+	_ship_orbit_radius = maxf(330.0, diag_r * 5.45)
+	_warship = scene.instantiate() as Node3D
+	_warship.name = "SkyWarship"
+	for node in _warship.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(_warship)
+	_update_warship_transform()
 
 
 func _make_sandstone_mat(shader: Shader, tint: Color, water_y: float) -> Material:
