@@ -4,6 +4,9 @@ extends RefCounted
 # Group contiguous, coplanar slopes. Measure in ramp coordinates so
 # neither the map origin nor the compass direction matters.
 static func find(groups: Dictionary, vertices: Array[Vector3], space: PhysicsDirectSpaceState3D = null) -> Array:
+	var original := _m10(groups,vertices)
+	if not original.is_empty():
+		return original
 	var slopes := []
 	var neighbors := {}
 	var switches := []
@@ -204,3 +207,69 @@ static func _scan_recesses(space: PhysicsDirectSpaceState3D, top: Vector3, grade
 		if ports.size() == 6:
 			return ports
 	return PackedVector3Array()
+
+
+# m10 has a unique inset switch and two different recess materials. The
+# grille widens downhill. Each mouth's corners line up vertically with
+# two vertices on the grille, even on the angled side.
+static func _m10(groups: Dictionary, vertices: Array[Vector3]) -> Array:
+	var parts := {}
+	for key: String in groups:
+		var tag := key.to_lower().get_file().get_basename()
+		if tag not in ["00t_8","00tclin","13fgril","00_base4","00wglyf2"]:
+			continue
+		var points := {}
+		for tri in groups[key]:
+			for i in [0,2,4]:
+				points[vertices[tri[i]]] = true
+		parts[tag] = points.keys()
+	if parts.size() != 5 or parts["00t_8"].size() != 4:
+		return []
+	var face := _bounds(parts["00t_8"]).get_center()
+	var rim := _bounds(parts["00tclin"])
+	var facing := face.direction_to(rim.get_center()).slide(Vector3.UP).normalized()
+	if facing.is_zero_approx():
+		return []
+	var panel := rim.get_center() + facing*(rim.size.dot(facing.abs())*0.5 + 0.065)
+	var levels := {}
+	for tag in ["00_base4","00wglyf2"]:
+		var columns := {}
+		for corner: Vector3 in parts[tag]:
+			for deck: Vector3 in parts["13fgril"]:
+				if (corner-deck).slide(Vector3.UP).length() < 0.01:
+					if not columns.has(deck):
+						columns[deck] = []
+					columns[deck].append(corner)
+					break
+		if columns.size() != 6:
+			return []
+		for deck: Vector3 in columns:
+			var center := _bounds(columns[deck]).get_center()
+			var level := roundi(center.y*100)
+			if not levels.has(level):
+				levels[level] = {}
+			if not levels[level].has(tag):
+				levels[level][tag] = []
+			levels[level][tag].append([center,deck])
+	if levels.size() != 3:
+		return []
+	var heights := levels.keys()
+	heights.sort()
+	heights.reverse()
+	var ports := PackedVector3Array()
+	var path := PackedVector3Array()
+	for h in heights:
+		for tag in ["00_base4","00wglyf2"]:
+			var pair: Array = levels[h].get(tag,[])
+			if pair.size() != 2:
+				return []
+			ports.append((pair[0][0]+pair[1][0])*0.5)
+			path.append((pair[0][1]+pair[1][1])*0.5 + Vector3.UP*1.1)
+	return ["ramp_grid",panel,facing,ports,path]
+
+
+static func _bounds(points: Array) -> AABB:
+	var bounds := AABB(points[0],Vector3.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	return bounds

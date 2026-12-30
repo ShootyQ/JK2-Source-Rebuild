@@ -31,7 +31,7 @@ func _plate(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> 
 func setup(entry: Array) -> void:
 	Settings.ensure_loaded()
 	add_child(arcs)
-	arcs.setup(entry[3])
+	arcs.setup(entry[3],entry[4] if entry.size() > 4 else entry[3])
 	add_child(panel)
 	panel.position = entry[1]
 	panel.basis = Basis.looking_at(-entry[2],Vector3.UP)
@@ -140,7 +140,9 @@ func _physics_process(delta: float) -> void:
 				continue
 			var foot := to_local(pawn.global_position)
 			for i in range(0,6,2):
-				var point := Geometry3D.get_closest_point_to_segment(foot,arcs.ends[i],arcs.ends[i+1])
+				var axis := (arcs.ends[i+1]-arcs.ends[i]).slide(Vector3.UP)
+				var t := clampf((foot-arcs.ends[i]).dot(axis)/axis.length_squared(),0.0,1.0)
+				var point := arcs.crossing(i,t)
 				var height := point.y-foot.y
 				point.y = foot.y
 				if height >= -0.13 and height <= 1.93 and point.distance_squared_to(foot) <= 0.36:

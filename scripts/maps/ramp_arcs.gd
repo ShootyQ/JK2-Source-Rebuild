@@ -8,11 +8,20 @@ var ribbon := ImmediateMesh.new()
 var rng := RandomNumberGenerator.new()
 var eye := Vector3.ZERO
 var ends: PackedVector3Array
+var route: PackedVector3Array
 var lights: Array[OmniLight3D] = []
 var frame := -1
 
 
-func setup(points: PackedVector3Array) -> void:
+# Keep the ends inside the recesses and the middle at chest height.
+# The damage test samples this same curve before visual jitter.
+func crossing(i: int, t: float) -> Vector3:
+	var blend := smoothstep(0.0,0.12,minf(t,1.0-t))
+	return ends[i].lerp(ends[i+1],t).lerp(route[i].lerp(route[i+1],t),blend)
+
+
+func setup(points: PackedVector3Array, path: PackedVector3Array) -> void:
+	route = path
 	ends = points
 	mesh = ribbon
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -20,7 +29,7 @@ func setup(points: PackedVector3Array) -> void:
 	material_override = mat
 	for i in range(0,6,2):
 		var lamp := OmniLight3D.new()
-		lamp.position = ends[i].lerp(ends[i+1], 0.5)
+		lamp.position = crossing(i,0.5)
 		lamp.light_color = Color(0.15,0.55,1.0)
 		lamp.omni_range = ends[i].distance_to(ends[i+1]) * 0.7 + 1.2
 		add_child(lamp)
@@ -39,13 +48,14 @@ func _stroke(a: Vector3, b: Vector3, width: float, color: Color) -> void:
 		ribbon.surface_add_vertex((a if corner.x < 0 else b) + side*corner.y + axis*(width*corner.x))
 
 
-func _strand(a: Vector3, b: Vector3, spread: float, count: int, main: bool) -> void:
+func _strand(a: Vector3, b: Vector3, spread: float, count: int, main: bool, index := -1) -> void:
 	var across := (b-a).cross(Vector3.UP).normalized()
 	var prev := a
 	var bend := rng.randf_range(-spread,spread)
 	for j in range(1,count+1):
 		var t := float(j)/count
-		var next := a.lerp(b,t) + sin(t*PI) * (Vector3.UP * (bend + rng.randf_range(-spread,spread)) + across * rng.randf_range(-spread,spread))
+		var center := crossing(index,t) if index >= 0 else a.lerp(b,t)
+		var next := center + sin(t*PI) * (Vector3.UP * (bend + rng.randf_range(-spread,spread)) + across * rng.randf_range(-spread,spread))
 		if main:
 			_stroke(prev,next,0.32,Color(0.23,0.27,1,0.14))
 			_stroke(prev,next,0.105,Color(0.08,0.65,1,0.65))
@@ -75,8 +85,8 @@ func display(remaining: float) -> void:
 		var a := ends[i]
 		var b := ends[i+1]
 		lights[i/2].light_energy = 0.0 if Settings.reduced_flashes else 4.5 * strength
-		_strand(a,b,0.14,24,true)
-		_strand(a,b,0.24,20,false)
+		_strand(a,b,0.14,24,true,i)
+		_strand(a,b,0.24,20,false,i)
 		for port in [a,b]:
 			for j in 7:
 				var spark := Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),rng.randf_range(-1,1))
