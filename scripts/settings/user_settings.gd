@@ -224,35 +224,37 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 
 	if fp and q == "ultra":
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		# Real sky-radiance ambient + strong SDFGI canyon bounce (kills flat 2005 shadows!)
+		# Real sky-radiance ambient + balanced fill so shadows stay rich & readable (never nighttime black!)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_sky_contribution = 0.85
-		env.ambient_light_energy = 0.48
+		env.ambient_light_sky_contribution = 0.65
+		env.ambient_light_color = Color(0.56, 0.70, 0.88)
+		env.ambient_light_energy = 0.82
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-		# Disable legacy distance fog so distant sky warships stay razor-sharp (volumetric fog handles canyon depth)
+		# Keep distance & volumetric fog off on sunny desert maps (distant_mountain.gdshader handles aerial haze cleanly with zero sky triangles or yellow washout!)
 		env.fog_enabled = false
+		env.volumetric_fog_enabled = false
 
-		# Real-time canyon bounce lighting (SDFGI)
+		# Real-time canyon bounce lighting (SDFGI without thin-wall occlusion darkening)
 		env.sdfgi_enabled = true
-		env.sdfgi_use_occlusion = true
-		env.sdfgi_bounce_feedback = 0.62
+		env.sdfgi_use_occlusion = false
+		env.sdfgi_bounce_feedback = 0.50
 		env.sdfgi_cascades = 4
-		env.sdfgi_min_cell_size = 0.4
-		env.sdfgi_energy = 1.15
+		env.sdfgi_min_cell_size = 0.5
+		env.sdfgi_energy = 0.95
 		env.sdfgi_normal_bias = 1.1
 		env.sdfgi_probe_bias = 1.1
 		env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 
 		# Contact shadows (SSAO) & indirect color bounce (SSIL)
 		env.ssao_enabled = true
-		env.ssao_radius = 1.25
-		env.ssao_intensity = 1.75
-		env.ssao_power = 1.6
-		env.ssao_detail = 0.6
+		env.ssao_radius = 1.15
+		env.ssao_intensity = 1.35
+		env.ssao_power = 1.45
+		env.ssao_detail = 0.5
 		env.ssil_enabled = true
-		env.ssil_radius = 5.0
-		env.ssil_intensity = 0.95
+		env.ssil_radius = 4.5
+		env.ssil_intensity = 0.75
 
 		# Screen-space reflections on water, armor, and saber hilts
 		env.ssr_enabled = true
@@ -261,97 +263,78 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 		env.ssr_fade_out = 1.8
 		env.ssr_depth_tolerance = 0.2
 
-		# Subtle sunlit desert canyon air (0 sky_affect so sky & distant warships stay crystal clear!)
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.0020
-		env.volumetric_fog_albedo = Color(0.98, 0.86, 0.68)
-		env.volumetric_fog_emission = Color(0.14, 0.10, 0.07)
-		env.volumetric_fog_emission_energy = 0.10
-		env.volumetric_fog_anisotropy = 0.68
-		env.volumetric_fog_length = 85.0
-		env.volumetric_fog_detail_spread = 2.0
-		env.volumetric_fog_sky_affect = 0.0
-
-		# Soft multi-level HDR bloom for sabers, blasters, and sun glare
+		# Crisp HDR bloom reserved for lightsabers, blasters, sconces & suns (never sunlit rock!)
 		env.glow_enabled = true
 		env.glow_normalized = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-		env.glow_hdr_threshold = 1.18
+		env.glow_hdr_threshold = 1.65
 		env.glow_hdr_scale = 2.0
-		env.glow_intensity = 0.52
-		env.glow_strength = 1.0
-		env.glow_bloom = 0.07
+		env.glow_intensity = 0.42
+		env.glow_strength = 0.88
+		env.glow_bloom = 0.015
 		env.set_glow_level(0, 0.0)
-		env.set_glow_level(1, 0.50)
-		env.set_glow_level(2, 0.90)
-		env.set_glow_level(3, 0.65)
-		env.set_glow_level(4, 0.35)
-		env.set_glow_level(5, 0.15)
+		env.set_glow_level(1, 0.45)
+		env.set_glow_level(2, 0.80)
+		env.set_glow_level(3, 0.55)
+		env.set_glow_level(4, 0.25)
+		env.set_glow_level(5, 0.10)
 		env.set_glow_level(6, 0.0)
 
 		# Subtle cinematic contrast & desert warmth
 		env.adjustment_enabled = true
 		env.adjustment_brightness = 1.0
-		env.adjustment_contrast = 1.07
-		env.adjustment_saturation = 1.08
+		env.adjustment_contrast = 1.04
+		env.adjustment_saturation = 1.05
 
 		if sun != null:
-			sun.light_energy = 2.05
-			sun.light_color = Color(1.0, 0.87, 0.68)
+			sun.light_energy = 1.42
+			sun.light_color = Color(1.0, 0.86, 0.68)
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			sun.directional_shadow_split_1 = 0.08
 			sun.directional_shadow_split_2 = 0.22
 			sun.directional_shadow_split_3 = 0.50
 			sun.directional_shadow_max_distance = 135.0
 			sun.directional_shadow_blend_splits = true
-			sun.light_volumetric_fog_energy = 2.2
-			sun.shadow_blur = 1.35
+			sun.light_volumetric_fog_energy = 0.0
+			sun.shadow_blur = 1.25
 		if bounce != null:
-			bounce.light_energy = 0.08
+			bounce.light_energy = 0.28
 
 	elif fp and q == "balanced":
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_sky_contribution = 0.80
-		env.ambient_light_energy = 0.55
+		env.ambient_light_sky_contribution = 0.65
+		env.ambient_light_color = Color(0.56, 0.70, 0.88)
+		env.ambient_light_energy = 0.85
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.fog_enabled = false
+		env.volumetric_fog_enabled = false
 
 		env.sdfgi_enabled = false
 		env.ssao_enabled = true
-		env.ssao_radius = 1.1
-		env.ssao_intensity = 1.35
-		env.ssao_power = 1.5
+		env.ssao_radius = 1.05
+		env.ssao_intensity = 1.15
+		env.ssao_power = 1.4
 		env.ssao_detail = 0.45
 		env.ssil_enabled = false
 		env.ssr_enabled = false
 
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.0014
-		env.volumetric_fog_albedo = Color(0.98, 0.86, 0.68)
-		env.volumetric_fog_emission = Color(0.12, 0.09, 0.06)
-		env.volumetric_fog_emission_energy = 0.08
-		env.volumetric_fog_anisotropy = 0.62
-		env.volumetric_fog_length = 72.0
-		env.volumetric_fog_detail_spread = 2.0
-		env.volumetric_fog_sky_affect = 0.0
-
 		env.glow_enabled = true
 		env.glow_normalized = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-		env.glow_hdr_threshold = 1.28
+		env.glow_hdr_threshold = 1.65
 		env.glow_hdr_scale = 2.0
-		env.glow_intensity = 0.40
-		env.glow_strength = 0.90
-		env.glow_bloom = 0.05
+		env.glow_intensity = 0.36
+		env.glow_strength = 0.82
+		env.glow_bloom = 0.015
 
 		env.adjustment_enabled = true
 		env.adjustment_brightness = 1.0
-		env.adjustment_contrast = 1.05
-		env.adjustment_saturation = 1.05
+		env.adjustment_contrast = 1.03
+		env.adjustment_saturation = 1.04
 
 		if sun != null:
-			sun.light_energy = 1.75
+			sun.light_energy = 1.35
 			sun.light_color = Color(1.0, 0.86, 0.66)
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			sun.directional_shadow_split_1 = 0.10
@@ -359,10 +342,10 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 			sun.directional_shadow_split_3 = 0.55
 			sun.directional_shadow_max_distance = 110.0
 			sun.directional_shadow_blend_splits = true
-			sun.light_volumetric_fog_energy = 1.6
+			sun.light_volumetric_fog_energy = 0.0
 			sun.shadow_blur = 1.15
 		if bounce != null:
-			bounce.light_energy = 0.22
+			bounce.light_energy = 0.30
 
 	else:
 		# Laptop / Compatibility mode: fast, crisp, zero heavy post-passes

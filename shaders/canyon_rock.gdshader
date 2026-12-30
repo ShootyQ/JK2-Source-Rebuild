@@ -366,8 +366,8 @@ void fragment() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	EMISSION = col * 0.045 + bounce;
 #else
-	EMISSION = col * 0.006 + bounce * 1.15;
-	AO_LIGHT_AFFECT = 0.65;
+	EMISSION = col * 0.028 + bounce * 1.15;
+	AO_LIGHT_AFFECT = 0.35;
 #endif
 	METALLIC = 0.0;
 	// Worn slab faces and wet shoreline stone catch crisp golden sunlight while sandy joints stay dry & matte.

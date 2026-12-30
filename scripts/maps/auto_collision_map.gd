@@ -17,7 +17,7 @@ var _wave_count := 0
 var _waves_changed := false
 
 const DAY_EXPOSURE := 0.88
-const DAY_EXPOSURE_ACES := 0.86
+const DAY_EXPOSURE_ACES := 0.94
 const DAY_HAZE := 0.0008
 var _atmosphere: Environment
 var _sun_light: DirectionalLight3D
