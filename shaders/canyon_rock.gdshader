@@ -362,10 +362,17 @@ void fragment() {
 
 	NORMAL_MAP_DEPTH *= 1.0 - dust * 0.75;
 	ALBEDO = col;
-	EMISSION = col * 0.05 + bounce;
+	// Forward+ uses real SDFGI + sky radiance for shadow fill; keep fake emission only on Compatibility (Laptop).
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	EMISSION = col * 0.045 + bounce;
+#else
+	EMISSION = col * 0.006 + bounce * 1.15;
+	AO_LIGHT_AFFECT = 0.65;
+#endif
 	METALLIC = 0.0;
-	// Worn slab faces catch grazing light while sandy joints remain matte.
-	SPECULAR = mix(0.05, 0.22, shore_wet) + 0.16 * paving * polish + 0.13 * film;
-	float surface_roughness = mix(0.95, 0.52, shore_wet * 0.8) - 0.27 * paving * polish - 0.24 * film;
-	ROUGHNESS = clamp(surface_roughness + 0.05 * mineral - 0.19 * runoff, 0.32, 1.0);
+	// Worn slab faces and wet shoreline stone catch crisp golden sunlight while sandy joints stay dry & matte.
+	float micro_sparkle = (value_noise(v_world_pos.xz * 26.0 + v_world_pos.y * 9.0) - 0.5) * dist_fade;
+	SPECULAR = mix(0.08, 0.34, shore_wet) + 0.24 * paving * polish + 0.18 * film;
+	float surface_roughness = mix(0.92, 0.38, shore_wet * 0.85) - 0.32 * paving * polish - 0.28 * film + micro_sparkle * 0.08;
+	ROUGHNESS = clamp(surface_roughness + 0.05 * mineral - 0.22 * runoff, 0.24, 1.0);
 }

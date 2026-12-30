@@ -17,7 +17,7 @@ var _wave_count := 0
 var _waves_changed := false
 
 const DAY_EXPOSURE := 0.88
-const DAY_EXPOSURE_ACES := 0.96
+const DAY_EXPOSURE_ACES := 0.86
 const DAY_HAZE := 0.0008
 var _atmosphere: Environment
 var _sun_light: DirectionalLight3D
@@ -46,6 +46,7 @@ func _ready() -> void:
 		return
 
 	map_mesh.mesh = solid_mesh
+	map_mesh.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	var map_aabb: AABB = solid_mesh.get_aabb()
 	print("Loaded JK map '%s': %d solid surfaces, AABB=%s" % [name, solid_mesh.get_surface_count(), str(map_aabb)])
 
@@ -541,6 +542,7 @@ func _polish_atmosphere() -> void:
 		add_to_group("graphics_listeners")
 	JKUserSettings.ensure_loaded()
 	apply_graphics_quality()
+	_clear_sky_ship_fog.call_deferred()
 
 
 func _base_exposure() -> float:
@@ -555,6 +557,45 @@ func apply_graphics_quality() -> void:
 	JKUserSettings.apply_environment(_atmosphere, _sun_light, _bounce_light)
 	var sheltered: float = smoothstep(0.0, 1.0, _cover)
 	_atmosphere.tonemap_exposure = lerpf(_base_exposure(), 1.08, sheltered)
+	if _water_material != null and _sun_light != null:
+		var sun_dir: Vector3 = (_sun_light.global_transform.basis.z).normalized()
+		_water_material.set_shader_parameter("sun_direction", sun_dir)
+
+
+func _clear_sky_ship_fog() -> void:
+	var search_root: Node = get_parent() if get_parent() != null else self
+	var stack: Array[Node] = [search_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if not (node is MeshInstance3D):
+			continue
+		var mi := node as MeshInstance3D
+		if mi == map_mesh or mi.mesh == null:
+			continue
+		var lname: String = mi.name.to_lower()
+		var pname: String = mi.get_parent().name.to_lower() if mi.get_parent() != null else ""
+		var is_ship: bool = (
+			lname.contains("warship") or lname.contains("cruiser") or lname.contains("freighter")
+			or lname.contains("shuttle") or lname.contains("ship")
+			or pname.contains("warship") or pname.contains("cruiser") or pname.contains("freighter")
+			or pname.contains("shuttle") or pname.contains("ship")
+			or mi.global_position.y > 26.0
+		)
+		if not is_ship:
+			continue
+		if mi.material_override is BaseMaterial3D:
+			var dup := mi.material_override.duplicate() as BaseMaterial3D
+			dup.disable_fog = true
+			mi.material_override = dup
+		var sc: int = mi.mesh.get_surface_count()
+		for si in range(sc):
+			var mat: Material = mi.get_active_material(si)
+			if mat is BaseMaterial3D:
+				var dup := mat.duplicate() as BaseMaterial3D
+				dup.disable_fog = true
+				mi.set_surface_override_material(si, dup)
 
 
 # Sample a narrow fan overhead so a single beam doesn't trigger a full change.

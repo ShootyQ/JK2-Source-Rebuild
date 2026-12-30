@@ -474,12 +474,14 @@ func _spawn_sky_ships(diag_r: float) -> void:
 	hull_mat.albedo_color = Color(0.56, 0.54, 0.50)
 	hull_mat.metallic = 0.45
 	hull_mat.roughness = 0.62
+	hull_mat.disable_fog = true
 
 	var engine_mat := StandardMaterial3D.new()
 	engine_mat.albedo_color = Color(0.55, 0.88, 1.0)
 	engine_mat.emission_enabled = true
 	engine_mat.emission = Color(0.28, 0.78, 1.0)
 	engine_mat.emission_energy_multiplier = 2.5
+	engine_mat.disable_fog = true
 
 	# Ship 1: Corellian saucer-style Star Wars freighter cruising slowly across the high desert sky!
 	var freighter := Node3D.new()

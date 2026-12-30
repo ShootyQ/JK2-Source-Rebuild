@@ -17,6 +17,7 @@ uniform float wave_height : hint_range(0.0, 0.25) = 0.035;
 uniform float refraction_strength : hint_range(0.0, 0.08) = 0.022;
 uniform float clarity : hint_range(0.05, 1.5) = 0.28;
 uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.45;
+uniform vec3 sun_direction = vec3(0.415, 0.559, 0.718);
 
 
 // Match MAX_WAVES on the map. A zero direction marks a splash.
@@ -151,18 +152,28 @@ void fragment() {
 		float transmit = exp(-path * clarity);
 		vec2 bed_pos = (INV_VIEW_MATRIX * vec4(refr_pos, 1.0)).xz * wave_scale;
 		float caustic = caustic_pattern(bed_pos + slope, TIME) * mid * smoothstep(0.0, 0.25, depth);
-		vec3 bed = bg_col * vec3(0.52, 0.88, 0.83) + vec3(0.11, 0.19, 0.16) * caustic;
-		vec3 water = mix(deep_tint, mix(bed, shallow_tint, 0.48), transmit);
+		vec3 bed = bg_col * vec3(0.54, 0.90, 0.85) + vec3(0.20, 0.34, 0.28) * caustic;
+		vec3 water = mix(deep_tint, mix(bed, shallow_tint, 0.45), transmit);
 
 		if (world_view.y > 0.0) {
 			// Approximate a broken canyon rim and sky without another scene render.
-			vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+			vec3 n = normalize(vec3(-slope.x * 1.25, 1.0, -slope.y * 1.25));
 			vec3 ray = reflect(-world_view, n);
-			float rim = 0.30 + 0.16 * sin(ray.x * 6.0 + ray.z * 4.0);
+			float rim = 0.28 + 0.16 * sin(ray.x * 6.0 + ray.z * 4.0);
 			float sky = smoothstep(rim - 0.11, rim + 0.11, ray.y);
-			vec3 environment = mix(vec3(0.42, 0.23, 0.14), sky_reflect_color, sky);
-			float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.0);
-			water = mix(water, environment, 0.075 + 0.64 * fresnel);
+			vec3 canyon_refl = mix(vec3(0.46, 0.25, 0.14), vec3(0.68, 0.44, 0.26), clamp(ray.y * 2.5, 0.0, 1.0));
+			vec3 sky_refl = mix(vec3(0.92, 0.74, 0.56), sky_reflect_color, smoothstep(0.05, 0.55, ray.y));
+			vec3 environment = mix(canyon_refl, sky_refl, sky);
+			float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.2);
+			water = mix(water, environment, 0.09 + 0.72 * fresnel);
+
+			// Real sun-aligned specular sparkle across animated wave crests (catches HDR bloom on Forward+!)
+			vec3 sun_dir = normalize(sun_direction);
+			vec3 half_v = normalize(sun_dir + world_view);
+			float ndh = max(dot(n, half_v), 0.0);
+			float sun_spec = pow(ndh, 220.0) * 1.85 + pow(ndh, 36.0) * 0.22;
+			water += vec3(1.0, 0.90, 0.72) * sun_spec * (0.45 + 0.55 * mid);
+
 			// Closest point on the flash segment to the reflected view ray.
 			if (arc_energy > 0.0) {
 				vec3 a = arc_start - v_world_pos;
@@ -175,7 +186,7 @@ void fragment() {
 				water += vec3(0.28,0.58,1.0)*arc_energy*(1.0-smoothstep(0.0,0.24+along*0.08,gap));
 			}
 			float glint = smoothstep(0.055, 0.20, dot(slope, dir));
-			water += vec3(0.16, 0.21, 0.22) * glint * (0.3 + 0.7 * eddy);
+			water += vec3(0.18, 0.24, 0.25) * glint * (0.3 + 0.7 * eddy);
 		} else {
 			// Oblique views from below see more of the pool reflected back.
 			float window = smoothstep(0.52, 0.78, vertical + dot(world_view.xz, slope));
