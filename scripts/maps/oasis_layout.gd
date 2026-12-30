@@ -157,6 +157,18 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	var reserved: Array[Vector3] = []
 	var entries := []
 	var imported := {}
+	if map.has_meta("grid_source"):
+		var source: Array = map.get_meta("grid_source")
+		map.remove_meta("grid_source")
+		var grid := preload("res://scripts/maps/ramp_sites.gd").find(source[0], source[1], space)
+		if not grid.is_empty():
+			map.set_meta("ramp_grid",grid)
+			print("Oasis ramp grid wall and ports: ",grid)
+		else:
+			push_warning("Oasis ramp grid: could not match the upper wall square and three openings")
+	if map.has_meta("ramp_grid"):
+		entries.append(map.get_meta("ramp_grid"))
+		imported["switch"] = true
 	for row in original.get("items", []):
 		var pos := Vector3(row[1][0], row[1][1], row[1][2])
 		reserved.append(pos)

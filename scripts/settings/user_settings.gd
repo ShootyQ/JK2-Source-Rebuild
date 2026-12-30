@@ -13,6 +13,7 @@ const BIND_DEFS: Array[Dictionary] = [
 	{"id": "move_right", "label": "Strafe Right", "group": "Movement", "type": "key", "code": KEY_D},
 	{"id": "jump", "label": "Jump / Swim Up", "group": "Movement", "type": "key", "code": KEY_SPACE},
 	{"id": "run", "label": "Run (hold)", "group": "Movement", "type": "key", "code": KEY_SHIFT},
+	{"id": "use_grid", "label": "Toggle Ramp Grid", "group": "Combat", "type": "key", "code": KEY_E},
 	# Combat & Weapons
 	{"id": "primary_attack", "label": "Primary Attack / Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_LEFT},
 	{"id": "secondary_attack", "label": "Secondary Fire", "group": "Combat", "type": "mouse", "code": MOUSE_BUTTON_MIDDLE},

@@ -197,6 +197,9 @@ func _ready() -> void:
 	# Visual detail stays separate from collision and the gameplay face index.
 	preload("res://scripts/maps/oasis_debris.gd").new().build(map_mesh, main_water_y)
 
+	# Visual detail stays separate from collision and the gameplay face index.
+	preload("res://scripts/maps/oasis_debris.gd").new().build(map_mesh, main_water_y)
+
 	# 5. Mount Star Wars outpost wall sconces along shaded canyon/corridor walls!
 	_spawn_mood_lights(light_pts, wall_spots)
 
@@ -749,6 +752,9 @@ func _load_obj_split(path: String) -> Dictionary:
 
 	var light_pts: Array = []
 	var wall_spots: Array = []
+	if multiplayer.is_server() and (name.to_lower().contains("oasis") or name.to_lower() == "m10"):
+		# Delay measurement until the finished terrain can be queried.
+		set_meta("grid_source",[solid_groups,verts])
 	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, wall_spots)
 	var water_tris: Array = []
 	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [])

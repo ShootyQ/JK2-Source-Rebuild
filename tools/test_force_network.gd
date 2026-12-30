@@ -246,7 +246,10 @@ func run() -> void:
 	mirror.name = "Props"
 	arena.add_child(world)
 	world.ammo_respawn = 1.0
-	world.build([["rack",Vector3(0,0.7,-5),0.0,4.0,0.8,1.2],["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)],["pack",Vector3(20,1,0),true]])
+	var grid_site := ["ramp_grid",guest.head.global_position + Vector3.LEFT*1.6,Vector3.RIGHT,
+		PackedVector3Array([Vector3(10,1,0),Vector3(16,1,0),Vector3(10,2,3),Vector3(16,2,3),Vector3(10,3,6),Vector3(16,3,6)])]
+	world.build([grid_site,["rack",Vector3(0,0.7,-5),0.0,4.0,0.8,1.2],["power",Vector3(0,1,-5)],["rail",Vector3(1,1,-5)],["energy",Vector3(-1,1,-5)],["scrap",Vector3(8,3,-4)],["pack",Vector3(20,1,0),true]])
+	world.grid._pulse(true)
 	world.bodies[0].gravity_scale = 0
 	world.items[2].force_pull(guest)
 	var bag := world.items[3]
@@ -257,6 +260,12 @@ func run() -> void:
 	replica.add_child(mirror)
 	await settle()
 	await settle()
+	check(mirror.grid != null and mirror.grid.powered, "Late peer gets armed ramp")
+	world.grid.lockout = 0
+	mirror.grid.request.rpc_id(1)
+	await settle()
+	await settle()
+	check(not world.grid.powered and not mirror.grid.powered, "Peer toggles ramp off")
 	check(mirror.items.size() == 4 and not mirror.items[2].active and local.ammo == 170, "Late pickup snapshot")
 	check(mirror.items[3].loot == bag.loot and mirror.items[3].visible, "Late peer sees correct pack")
 	for pawn in [guest,local]:
