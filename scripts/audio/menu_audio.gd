@@ -21,7 +21,11 @@ func bind(button: BaseButton) -> void:
 		if not button.is_hovered() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_highlight(button)
 	)
-	button.pressed.connect(confirm)
+	if button is OptionButton:
+		button.get_popup().id_focused.connect(func(_id): _highlight(button))
+		button.get_popup().id_pressed.connect(func(_id): confirm())
+	else:
+		button.pressed.connect(confirm)
 
 
 func _highlight(button: BaseButton) -> void:

@@ -107,11 +107,12 @@ func run() -> void:
 	wide.free()
 	ramp.free()
 	var entries := Layout.generate(map)
-	check(entries.size() == 41, "Layout size %d" % entries.size())
+	check(entries.size() == 42, "Layout size %d" % entries.size())
+	check(entries.filter(func(row): return row[0] == "fullshield").size() == 1, "One full shield on the generated layout")
 	var arena := Arena.new()
 	map.add_child(arena)
 	arena.build(entries)
-	check(arena.bodies.size() == 14 and arena.items.size() == 27, "Mixed props and pickups")
+	check(arena.bodies.size() == 14 and arena.items.size() == 28, "Mixed props and pickups")
 	arena.queue_free()
 	await physics_frame
 	var imported := Layout.generate(map, {
@@ -121,7 +122,7 @@ func run() -> void:
 	arena = Arena.new()
 	map.add_child(arena)
 	arena.build(imported)
-	check(arena.items.size() == 27, "Replace generated items and reserve missing guns")
+	check(arena.items.size() == 28, "Replace generated items and reserve missing guns")
 	check(arena.items[1].kind == "detonator" and arena.items[1].position.is_equal_approx(Vector3(5,1.11,2)), "Original launcher position")
 	var pack := arena.items[0]
 	check(pack.kind == "rail" and pack.position.is_equal_approx(Vector3(4,1.11,2)), "Shelf clearance")

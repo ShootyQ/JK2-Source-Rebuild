@@ -168,6 +168,8 @@ func _roster() -> void:
 		_list.add_item("    " + row.name)
 	_list.select(_profiles.selected)
 	_list.ensure_current_is_visible()
+	if menu_audio:
+		_list.item_selected.connect(func(_index): menu_audio.confirm())
 	_list.item_selected.connect(_select)
 	_list.item_activated.connect(func(index):
 		_select(index)

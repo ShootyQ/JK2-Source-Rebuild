@@ -92,8 +92,9 @@ static func pickup(root: Node3D, kind: String) -> void:
 			root.add_child(Models.build(kind))
 		"shield", "fullshield":
 			part(root, Vector3(0.34, 0.5, 0.34), Vector3.ZERO, DARK, false, true)
+			var band_color := BRASS if kind == "fullshield" else Color.DEEP_SKY_BLUE
 			for y in [-0.12, 0.0, 0.12]:
-				part(root, Vector3(0.36, 0.065, 0.36), Vector3(0, y, 0), Color.DEEP_SKY_BLUE, true, true)
+				part(root, Vector3(0.36, 0.065, 0.36), Vector3(0, y, 0), band_color, true, true)
 		"energy":
 			_ammo(root, preload("res://Meshy_AI_Industrial_Power_Cell_20261217_texture.obj"), 0, 0.46)
 		"power":

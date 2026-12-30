@@ -257,7 +257,7 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 		if sites.size() >= 160:
 			break
 	# Alternate supplies and debris so even small layouts get a mix.
-	for kind in ["rock","health","cargo","energy","scrap","shield","rock","switch","rifle","cargo","power","crossbow","bacta","scrap","detonator","rail","thermal","sequencer","repeater","rock","concussion","bryar","energy","cargo","shield","rock","health","scrap","energy","rock","power","cargo","energy","rock","scrap"]:
+	for kind in ["rock","health","cargo","energy","scrap","shield","rock","switch","rifle","cargo","power","crossbow","bacta","scrap","detonator","rail","thermal","sequencer","repeater","rock","concussion","bryar","energy","cargo","shield","rock","health","scrap","energy","rock","power","cargo","energy","rock","scrap","fullshield"]:
 		if imported.has(kind):
 			continue
 		if sites.is_empty():

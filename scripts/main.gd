@@ -488,7 +488,6 @@ func _create_jk_label(text_val: String, font_size: int) -> Label:
 func _create_jk_option_button() -> OptionButton:
 	var opt := OptionButton.new()
 	_menu_audio.bind(opt)
-	opt.item_selected.connect(func(_index): _menu_audio.confirm())
 	opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	opt.add_theme_font_override("font", MENU_FONT)
 	opt.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
