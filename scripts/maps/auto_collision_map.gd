@@ -531,6 +531,26 @@ func _polish_atmosphere() -> void:
 		var sky_res := Sky.new()
 		var sky_mat := ShaderMaterial.new()
 		sky_mat.shader = sky_shader
+		var cloud_fnl := FastNoiseLite.new()
+		cloud_fnl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		cloud_fnl.fractal_type = FastNoiseLite.FRACTAL_FBM
+		cloud_fnl.fractal_octaves = 5
+		cloud_fnl.fractal_lacunarity = 2.05
+		cloud_fnl.fractal_gain = 0.52
+		cloud_fnl.frequency = 0.011
+		cloud_fnl.seed = 42
+		var cloud_img: Image = cloud_fnl.get_seamless_image(512, 512)
+		sky_mat.set_shader_parameter("cloud_tex", ImageTexture.create_from_image(cloud_img))
+
+		var detail_fnl := FastNoiseLite.new()
+		detail_fnl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		detail_fnl.fractal_type = FastNoiseLite.FRACTAL_FBM
+		detail_fnl.fractal_octaves = 4
+		detail_fnl.frequency = 0.024
+		detail_fnl.seed = 137
+		var detail_img: Image = detail_fnl.get_seamless_image(256, 256)
+		sky_mat.set_shader_parameter("detail_tex", ImageTexture.create_from_image(detail_img))
+
 		sky_res.sky_material = sky_mat
 		env.sky = sky_res
 		env.background_mode = Environment.BG_SKY
