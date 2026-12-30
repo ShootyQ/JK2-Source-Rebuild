@@ -224,37 +224,30 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 
 	if fp and q == "ultra":
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		# Real sky-radiance ambient + balanced fill so shadows stay rich & readable (never nighttime black!)
+		# Real sky-radiance ambient + SSIL bounce (keeps deep canyon walls richly detailed, never nighttime black!)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_sky_contribution = 0.65
-		env.ambient_light_color = Color(0.56, 0.70, 0.88)
-		env.ambient_light_energy = 0.82
+		env.ambient_light_sky_contribution = 0.72
+		env.ambient_light_color = Color(0.68, 0.74, 0.84)
+		env.ambient_light_energy = 0.95
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-		# Keep distance & volumetric fog off on sunny desert maps (distant_mountain.gdshader handles aerial haze cleanly with zero sky triangles or yellow washout!)
+		# Keep distance & volumetric fog off on sunny desert maps (distant_mountain.gdshader handles aerial haze cleanly)
 		env.fog_enabled = false
 		env.volumetric_fog_enabled = false
 
-		# Real-time canyon bounce lighting (SDFGI without thin-wall occlusion darkening)
-		env.sdfgi_enabled = true
-		env.sdfgi_use_occlusion = false
-		env.sdfgi_bounce_feedback = 0.50
-		env.sdfgi_cascades = 4
-		env.sdfgi_min_cell_size = 0.5
-		env.sdfgi_energy = 0.95
-		env.sdfgi_normal_bias = 1.1
-		env.sdfgi_probe_bias = 1.1
-		env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
+		# Keep SDFGI off on converted single-sided .OBJ canyons (SDFGI replaces ambient light and blacks out steep walls);
+		# use real-time SSIL + Sky Radiance + CanyonBounceLight instead for rich, artifact-free canyon bounce!
+		env.sdfgi_enabled = false
 
-		# Contact shadows (SSAO) & indirect color bounce (SSIL)
+		# Contact shadows (SSAO) & screen-space indirect color bounce (SSIL)
 		env.ssao_enabled = true
 		env.ssao_radius = 1.15
 		env.ssao_intensity = 1.35
 		env.ssao_power = 1.45
 		env.ssao_detail = 0.5
 		env.ssil_enabled = true
-		env.ssil_radius = 4.5
-		env.ssil_intensity = 0.75
+		env.ssil_radius = 5.5
+		env.ssil_intensity = 0.95
 
 		# Screen-space reflections on water, armor, and saber hilts
 		env.ssr_enabled = true
@@ -298,7 +291,8 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 			sun.light_volumetric_fog_energy = 0.0
 			sun.shadow_blur = 1.25
 		if bounce != null:
-			bounce.light_energy = 0.28
+			bounce.light_color = Color(0.76, 0.68, 0.62)
+			bounce.light_energy = 0.48
 
 	elif fp and q == "balanced":
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -345,7 +339,8 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 			sun.light_volumetric_fog_energy = 0.0
 			sun.shadow_blur = 1.15
 		if bounce != null:
-			bounce.light_energy = 0.30
+			bounce.light_color = Color(0.76, 0.68, 0.62)
+			bounce.light_energy = 0.45
 
 	else:
 		# Laptop / Compatibility mode: fast, crisp, zero heavy post-passes
@@ -374,6 +369,7 @@ static func apply_environment(env: Environment, sun: DirectionalLight3D = null, 
 			sun.light_volumetric_fog_energy = 0.0
 			sun.shadow_blur = 1.0
 		if bounce != null:
+			bounce.light_color = Color(0.48, 0.68, 1.0)
 			bounce.light_energy = 0.24
 
 
