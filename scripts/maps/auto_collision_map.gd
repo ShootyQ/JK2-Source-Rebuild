@@ -9,9 +9,8 @@ const OasisVistaFeatures := preload("res://scripts/maps/oasis_vista_features.gd"
 # spawns swimmable Area3D water volumes, applies crisp PBR materials & Star Wars wall sconces.
 
 # Fixed-size shader inputs shared by swimmers on this map, newest first.
-const MAX_WAVES := 10
+const MAX_WAVES := 24
 var _water_material: ShaderMaterial
-var _wave_sim: WaterWaveSim
 var _wave_points := PackedVector4Array()
 var _wave_motion := PackedVector4Array()
 var _wave_count := 0
@@ -180,11 +179,6 @@ func _ready() -> void:
 		for wi in range(water_mesh.get_surface_count()):
 			water_inst.set_surface_override_material(wi, _water_material)
 		add_child(water_inst)
-
-		if not water_tris.is_empty():
-			_wave_sim = preload("res://scripts/maps/water_wave_sim.gd").new()
-			add_child(_wave_sim)
-			_wave_sim.setup(_water_material, water_tris)
 
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
 	#    ridge comms tower & cruising Star Wars ships!
@@ -636,14 +630,6 @@ func reflect_lightning(start: Vector3, end: Vector3, energy: float) -> void:
 func add_water_wave(pos: Vector3, direction: Vector2, strength: float, radius_m: float = 0.0) -> void:
 	if _water_material == null:
 		return
-	if _wave_sim != null and _wave_sim.is_active():
-		var is_wake: bool = direction.length_squared() > 0.01
-		var rad: float = radius_m
-		if rad <= 0.0:
-			rad = 0.78 if is_wake else clampf(0.65 + strength * 0.55, 0.55, 2.4)
-		var amp: float = (strength * 0.36) if is_wake else (strength * 0.78)
-		_wave_sim.add_impulse(pos, amp, rad)
-		return
 	if _wave_points.is_empty():
 		_wave_points.resize(MAX_WAVES)
 		_wave_motion.resize(MAX_WAVES)
@@ -651,9 +637,10 @@ func add_water_wave(pos: Vector3, direction: Vector2, strength: float, radius_m:
 	for i in range(_wave_count - 1, 0, -1):
 		_wave_points[i] = _wave_points[i - 1]
 		_wave_motion[i] = _wave_motion[i - 1]
+	var scale_w: float = radius_m if radius_m > 0.0 else clampf(0.75 + strength * 0.45, 0.55, 2.3)
 	_wave_points[0] = Vector4(pos.x, pos.y, pos.z, 0.0)
 	_waves_changed = true
-	_wave_motion[0] = Vector4(direction.x, direction.y, strength, 0.0)
+	_wave_motion[0] = Vector4(direction.x, direction.y, strength, scale_w)
 
 
 func _physics_process(delta: float) -> void:
@@ -661,7 +648,7 @@ func _physics_process(delta: float) -> void:
 		for i in _wave_count:
 			var point := _wave_points[i]
 			point.w += delta
-			if point.w >= 1.25:
+			if point.w >= 4.2:
 				_wave_count = i
 				_waves_changed = true
 				break

@@ -4,9 +4,6 @@ render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
-uniform sampler2D wave_sim_tex : filter_linear, repeat_disable;
-uniform vec4 wave_sim_bounds = vec4(0.0, 0.0, 0.01, 0.01);
-uniform float use_wave_sim = 0.0;
 
 uniform vec3 shallow_tint : source_color = vec3(0.08, 0.56, 0.54);
 uniform vec3 deep_tint : source_color = vec3(0.014, 0.17, 0.18);
@@ -17,15 +14,15 @@ uniform vec2 flow_direction = vec2(0.35, 0.94);
 uniform float flow_speed : hint_range(0.0, 4.0) = 0.46;
 uniform float wave_scale : hint_range(0.05, 4.0) = 0.82;
 uniform float wave_height : hint_range(0.0, 0.25) = 0.032;
-uniform float refraction_strength : hint_range(0.0, 0.08) = 0.022;
+uniform float refraction_strength : hint_range(0.0, 0.08) = 0.024;
 uniform float clarity : hint_range(0.05, 1.5) = 0.24;
 uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.42;
 uniform vec3 sun_direction = vec3(0.415, 0.559, 0.718);
 
-// Match MAX_WAVES on the map. A zero direction marks a splash.
+// Up to 24 simultaneous real-time 3D dispersive wave trains (blaster shots, jumps, wakes, explosions!)
 uniform int wave_count = 0;
-uniform vec4 wave_points[10]; // world position, age in seconds
-uniform vec4 wave_motion[10]; // XZ heading, intensity, reserved
+uniform vec4 wave_points[24]; // xyz = world impact point, w = age (seconds)
+uniform vec4 wave_motion[24]; // xy = swim heading (0 for splash), z = strength, w = wavelength/scale
 
 uniform vec3 arc_start;
 uniform vec3 arc_end;
@@ -58,6 +55,51 @@ vec3 view_position(float raw_depth, vec2 uv, mat4 inv_proj) {
 	return view.xyz / view.w;
 }
 
+// Evaluate dispersive multi-crest wave train height & radial derivative for one impact/wake
+vec2 eval_wave_train(vec3 wp, vec4 origin, vec4 motion, float organic_jitter) {
+	vec2 offset = wp.xz - origin.xz;
+	if (abs(wp.y - origin.y) > 0.65) {
+		return vec2(0.0);
+	}
+	float dist_sq = dot(offset, offset);
+	float max_r = 22.0;
+	if (dist_sq > max_r * max_r) {
+		return vec2(0.0);
+	}
+	float age = origin.w;
+	float r = sqrt(dist_sq);
+	float wake = clamp(dot(motion.xy, motion.xy), 0.0, 1.0);
+	float strength = motion.z;
+	float scale = max(motion.w, 0.55);
+
+	// Directional V-wake masking for swimmers, full 360-deg wave train for shots/jumps/explosions
+	float arc = 1.0;
+	if (wake > 0.05 && r > 0.05) {
+		vec2 radial = offset / r;
+		float heading = dot(radial, normalize(motion.xy));
+		float sides = 1.0 - smoothstep(0.08, 0.85, abs(heading + 0.18));
+		arc = mix(1.0, 0.14 + 0.86 * sides, wake);
+	}
+
+	// Wave front expands outward; Gaussian packet carries 3-4 realistic crests & troughs!
+	float speed = mix(4.2, 2.2, wake) * (0.82 + 0.18 * scale);
+	float front_r = age * speed;
+	float packet_w = (0.75 + 0.45 * scale) + age * 0.42;
+	float dr = (r - front_r) + organic_jitter * 0.16;
+	float env = exp(-(dr * dr) / max(packet_w * packet_w, 0.08));
+
+	// Energy spreads as 1/sqrt(r) and decays smoothly over lifetime
+	float spread_atten = 1.0 / (1.0 + r * 0.22);
+	float life_fade = (1.0 - smoothstep(0.0, 4.2, age)) * smoothstep(0.0, 0.04, age);
+	float amp = strength * arc * env * spread_atten * life_fade;
+
+	float k = 5.4 / (0.65 + 0.35 * scale);
+	float phase = dr * k;
+	float h = cos(phase) * amp;
+	float dh_dr = -sin(phase) * k * amp;
+	return vec2(h, dh_dr);
+}
+
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -65,12 +107,14 @@ void vertex() {
 	float is_flat = smoothstep(0.35, 0.65, abs(v_world_normal.y));
 	vec2 phase = swell_phase(v_world_pos.xz * wave_scale, dir, TIME * flow_speed);
 	float disp = dot(sin(phase), vec2(0.30, 0.18)) * wave_height;
-	if (use_wave_sim > 0.5 && is_flat > 0.5) {
-		vec2 sim_uv = (v_world_pos.xz - wave_sim_bounds.xy) * wave_sim_bounds.zw;
-		if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
-			float sim_h = textureLod(wave_sim_tex, sim_uv, 0.0).r;
-			disp += sim_h * 0.36;
+
+	// Real 3D physical wave height bobbing on the subdivided water surface!
+	if (wave_count > 0 && is_flat > 0.5) {
+		float wave_h = 0.0;
+		for (int i = 0; i < wave_count; i++) {
+			wave_h += eval_wave_train(v_world_pos, wave_points[i], wave_motion[i], 0.0).x;
 		}
+		disp += clamp(wave_h, -0.45, 0.55) * 0.24;
 	}
 	VERTEX.y += disp * is_flat;
 }
@@ -103,39 +147,24 @@ void fragment() {
 		slope += across * (eddy - 0.5) * 0.16 * broad + dir * (ripple - 0.5) * 0.26 * mid;
 		slope += vec2(fine - 0.5, froth - 0.5) * 0.14 * detail;
 
-		// Real-time GPU 2D shallow-water wave simulation (Forward+ Balanced/Ultra) or 10-ring fallback (Laptop)
+		// Superimpose all active 3D dispersive wave trains (shots, jumps, wakes, explosions!)
 		float spray = 0.0;
-		float sim_crest = 0.0;
-		if (use_wave_sim > 0.5) {
-			vec2 sim_uv = (v_world_pos.xz - wave_sim_bounds.xy) * wave_sim_bounds.zw;
-			if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
-				vec4 sim = textureLod(wave_sim_tex, sim_uv, 0.0);
-				slope += sim.ba * 2.8;
-				float steep = length(sim.ba);
-				sim_crest = clamp(max(sim.r, 0.0) * 1.1 + steep * 1.8, 0.0, 1.0);
-				spray += smoothstep(0.18, 0.68, sim_crest) * (0.30 + 0.60 * froth);
-			}
-		} else if (wave_count > 0 && mid > 0.0) {
+		float crest_boost = 0.0;
+		if (wave_count > 0 && broad > 0.0) {
+			float jitter = (eddy - 0.5) * 1.4 + (ripple - 0.5) * 0.5;
 			for (int i = 0; i < wave_count; i++) {
 				vec4 origin = wave_points[i];
-				vec2 offset = v_world_pos.xz - origin.xz;
-				if (abs(v_world_pos.y - origin.y) > 0.45 || dot(offset, offset) > 25.0) {
-					continue;
+				vec4 motion = wave_motion[i];
+				vec2 wv = eval_wave_train(v_world_pos, origin, motion, jitter);
+				if (abs(wv.x) + abs(wv.y) > 0.001) {
+					vec2 offset = v_world_pos.xz - origin.xz;
+					float r = max(length(offset), 0.001);
+					vec2 radial = offset / r;
+					slope += radial * clamp(wv.y * 0.16, -0.55, 0.55);
+					float pos_crest = max(wv.x, 0.0);
+					crest_boost += pos_crest;
+					spray += smoothstep(0.22, 0.85, pos_crest + abs(wv.y) * 0.12) * (0.28 + 0.58 * froth);
 				}
-				vec3 motion = wave_motion[i].xyz;
-				float age = origin.w;
-				float radius = length(offset);
-				vec2 radial = offset / max(radius, 0.001);
-				float wake = dot(motion.xy, motion.xy);
-				float heading = dot(radial, motion.xy);
-				float sides = 1.0 - smoothstep(0.1, 0.8, abs(heading + 0.16));
-				float arc = mix(1.0, 0.12 + 0.88 * sides, wake);
-				float front = radius - 0.24 - age * mix(3.4, 1.7, wake) + (eddy - 0.5) * 0.14;
-				float fade = motion.z * mid * arc * (1.0 - smoothstep(0.04, 1.25, age));
-				float crest = fade * (1.0 - smoothstep(0.0, 0.32, abs(front)));
-				float echo = fade * (1.0 - smoothstep(0.0, 0.22, abs(front + 0.49)));
-				slope += radial * (crest - echo * 0.5) * 0.26;
-				spray += (crest + echo * 0.32) * (0.16 + 0.36 * froth);
 			}
 		}
 
@@ -146,7 +175,7 @@ void fragment() {
 		float scene_dist = -scene_pos.z;
 		float water_depth = max(0.0, scene_dist - surface_dist);
 
-		// Screen-space refraction (bend the submerged riverbed/rock with ripple + wave-sim normals!)
+		// Screen-space refraction (bend the submerged riverbed/rock with ripple + wave normals!)
 		vec2 refr_offset = slope * 2.5 * refraction_strength * clamp(water_depth * 0.7, 0.0, 1.0);
 		vec2 refr_uv = clamp(SCREEN_UV + refr_offset, vec2(0.002), vec2(0.998));
 
@@ -181,12 +210,12 @@ void fragment() {
 			float fresnel = pow(1.0 - clamp(dot(n, world_view), 0.0, 1.0), 3.4);
 			water = mix(water, environment, 0.06 + 0.56 * fresnel);
 
-			// Real sun-aligned specular sparkle across animated ripples & wave crests
+			// Real sun-aligned specular sparkle across animated ripples & rolling wave crests
 			vec3 sun_dir = normalize(sun_direction);
 			vec3 half_v = normalize(sun_dir + world_view);
 			float ndh = max(dot(n, half_v), 0.0);
 			float sun_spec = pow(ndh, 200.0) * 1.65 + pow(ndh, 32.0) * 0.18;
-			water += vec3(1.0, 0.90, 0.72) * sun_spec * (0.45 + 0.55 * mid + sim_crest * 0.75);
+			water += vec3(1.0, 0.90, 0.72) * sun_spec * (0.45 + 0.55 * mid + min(crest_boost, 1.0) * 0.85);
 
 			if (arc_energy > 0.0) {
 				vec3 a = arc_start - v_world_pos;
