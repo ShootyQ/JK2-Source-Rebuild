@@ -160,6 +160,7 @@ func _build_organic_waterfall_and_basin(
 	var water := MeshInstance3D.new()
 	water.name = "PlungeAndOutflow"
 	water.mesh = surface
+	water.layers = 2
 	var current_mat := ShaderMaterial.new()
 	current_mat.shader = preload("res://shaders/oasis_current.gdshader")
 	current_mat.set_shader_parameter("run_length", run)
@@ -278,7 +279,8 @@ func _build_organic_waterfall_and_basin(
 	splash.position = plunge_center
 	splash.direction = Vector3(0, 1, 0.35)
 	splash.spread = 52.0
-	splash.amount = 170
+	var is_laptop: bool = JKUserSettings.effective_quality() == "laptop"
+	splash.amount = 65 if is_laptop else 180
 	splash.lifetime = 0.85
 	splash.preprocess = splash.lifetime
 	splash.initial_velocity_min = 2.0
@@ -289,9 +291,10 @@ func _build_organic_waterfall_and_basin(
 	var drop := QuadMesh.new()
 	drop.size = Vector2(0.055, 0.085)
 	var drop_mat := mist_mat.duplicate() as StandardMaterial3D
-	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	drop_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	drop_mat.emission_enabled = false
-	drop_mat.albedo_color = Color(0.9, 0.98, 1.0, 0.85)
+	drop_mat.albedo_color = Color(0.92, 0.98, 1.0, 0.82)
 	drop.material = drop_mat
 	splash.mesh = drop
 	wf_root.add_child(splash)

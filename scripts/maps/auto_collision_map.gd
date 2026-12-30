@@ -170,6 +170,7 @@ func _ready() -> void:
 		var water_inst := MeshInstance3D.new()
 		water_inst.name = "WaterMesh"
 		water_inst.mesh = water_mesh
+		water_inst.layers = 2
 		water_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 		add_to_group("force_water")
@@ -178,6 +179,20 @@ func _ready() -> void:
 		for wi in range(water_mesh.get_surface_count()):
 			water_inst.set_surface_override_material(wi, _water_material)
 		add_child(water_inst)
+
+		var heights := PackedFloat32Array()
+		for wt in water_tris:
+			var wy: float = float(wt["y"])
+			var dup_h: bool = false
+			for eh in heights:
+				if absf(eh - wy) < 0.35:
+					dup_h = true
+					break
+			if not dup_h:
+				heights.append(wy)
+		var planar := preload("res://scripts/maps/water_planar_reflection.gd").new()
+		add_child(planar)
+		planar.setup(_water_material, heights)
 
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
 	#    ridge comms tower & cruising Star Wars ships!
