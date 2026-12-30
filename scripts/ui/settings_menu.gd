@@ -19,6 +19,7 @@ const CHANNEL_NAMES := {"Master": "Master", "Music": "Music", "SFX": "Sound Effe
 var _sens_slider: HSlider
 var _volume_sliders := {}
 var _status_lbl: Label
+var _quality_btn: Button
 var _scale_btn: Button
 var _flash_btn: Button
 var _fs_btn: Button
@@ -142,9 +143,25 @@ func _build_ui() -> void:
 	top_bar.add_child(_flash_btn)
 
 	var audio := HBoxContainer.new()
-	audio.add_theme_constant_override("separation", 24)
+	audio.add_theme_constant_override("separation", 16)
 	root_v.add_child(audio)
-	_scale_btn = _make_button("3D Resolution: 100%", 16, false)
+	_quality_btn = _make_button("Graphics: Ultra", 15, false)
+	_quality_btn.custom_minimum_size = Vector2(182, 42)
+	_quality_btn.tooltip_text = "Cycle Laptop / Balanced / Ultra lighting & post-processing live. Use launch_laptop.bat for Intel UHD OpenGL mode."
+	_quality_btn.pressed.connect(func():
+		if not UserSettings.is_forward_plus():
+			_status_lbl.text = "Running in OpenGL Compatibility (Laptop) mode. Launch normally for Balanced / Ultra."
+			return
+		var presets: PackedStringArray = UserSettings.QUALITY_PRESETS
+		var idx: int = presets.find(UserSettings.effective_quality())
+		var next_preset: String = presets[(idx + 1) % presets.size()]
+		UserSettings.set_graphics_quality(next_preset)
+		_refresh_display_btn()
+		_status_lbl.text = "Graphics quality set to %s." % UserSettings.quality_label()
+	)
+	audio.add_child(_quality_btn)
+	_scale_btn = _make_button("3D Res: 100%", 15, false)
+	_scale_btn.custom_minimum_size = Vector2(148, 42)
 	_scale_btn.tooltip_text = "Lower the 3D resolution for faster rendering. Menus and HUD stay sharp."
 	_scale_btn.pressed.connect(func():
 		var scales := UserSettings.RENDER_SCALES
@@ -284,7 +301,12 @@ func _refresh_display_btn() -> void:
 		return
 	var win := get_window()
 	var is_fs := (win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN)
-	_scale_btn.text = "3D Resolution: %d%%" % UserSettings.render_percent
+	if _quality_btn != null:
+		if UserSettings.is_forward_plus():
+			_quality_btn.text = "Graphics: %s" % UserSettings.quality_label()
+		else:
+			_quality_btn.text = "Graphics: Laptop (GL)"
+	_scale_btn.text = "3D Res: %d%%" % UserSettings.render_percent
 	_flash_btn.text = "Reduced Flashes: On" if UserSettings.reduced_flashes else "Reduced Flashes: Off"
 	_fs_btn.text = "Display: Fullscreen" if is_fs else "Display: Windowed"
 

@@ -53,7 +53,14 @@ const BIND_DEFS: Array[Dictionary] = [
 ]
 
 const RENDER_SCALES := [100, 85, 70]
+const QUALITY_PRESETS: PackedStringArray = ["laptop", "balanced", "ultra"]
+const QUALITY_LABELS: Dictionary = {
+	"laptop": "Laptop",
+	"balanced": "Balanced",
+	"ultra": "Ultra",
+}
 static var render_percent := 100
+static var graphics_quality: String = ""
 static var reduced_flashes := false
 static var mouse_sensitivity_mult: float = 1.0
 const DEFAULT_VOLUMES := {"Master": 1.0, "Music": 0.35, "SFX": 1.0}
@@ -74,6 +81,7 @@ static func ensure_loaded() -> void:
 
 static func reset_defaults(save_after: bool = true) -> void:
 	render_percent = 100
+	graphics_quality = _detect_default_quality()
 	reduced_flashes = false
 	mouse_sensitivity_mult = 1.0
 	volumes = DEFAULT_VOLUMES.duplicate()
@@ -146,10 +154,212 @@ static func apply_all() -> void:
 	apply_graphics()
 
 
+static func is_forward_plus() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+static func _detect_default_quality() -> String:
+	if not is_forward_plus():
+		return "laptop"
+	var adapter: String = RenderingServer.get_video_adapter_name().to_lower()
+	if adapter.is_empty():
+		return "balanced"
+	for integrated: String in ["intel", "uhd", "iris", "hd graphics", "vega", "llvmpipe", "swiftshader", "microsoft basic"]:
+		if adapter.contains(integrated) and not adapter.contains("arc"):
+			return "laptop"
+	for dedicated: String in ["nvidia", "rtx", "gtx", "geforce", "radeon rx", "arc"]:
+		if adapter.contains(dedicated):
+			return "ultra"
+	return "balanced"
+
+
+static func effective_quality() -> String:
+	if graphics_quality.is_empty() or not (graphics_quality in QUALITY_PRESETS):
+		graphics_quality = _detect_default_quality()
+	if not is_forward_plus():
+		return "laptop"
+	return graphics_quality
+
+
+static func quality_label() -> String:
+	var q: String = effective_quality()
+	return String(QUALITY_LABELS.get(q, "Balanced"))
+
+
+static func set_graphics_quality(preset: String) -> void:
+	if preset in QUALITY_PRESETS:
+		graphics_quality = preset
+		apply_graphics()
+		save_to_disk()
+
+
 static func apply_graphics() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
-	if tree != null:
-		tree.root.scaling_3d_scale = render_percent / 100.0
+	if tree == null:
+		return
+	var vp: Window = tree.root
+	vp.scaling_3d_scale = render_percent / 100.0
+	var q: String = effective_quality()
+	if is_forward_plus() and q == "ultra":
+		vp.msaa_3d = Viewport.MSAA_4X
+		vp.use_taa = true
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	elif is_forward_plus() and q == "balanced":
+		vp.msaa_3d = Viewport.MSAA_2X
+		vp.use_taa = false
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	else:
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.use_taa = false
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	tree.call_group("graphics_listeners", "apply_graphics_quality")
+
+
+static func apply_environment(env: Environment, sun: DirectionalLight3D = null, bounce: DirectionalLight3D = null) -> void:
+	if env == null:
+		return
+	var q: String = effective_quality()
+	var fp: bool = is_forward_plus()
+
+	if fp and q == "ultra":
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.ambient_light_energy = 0.24
+
+		# Real-time canyon bounce lighting (SDFGI)
+		env.sdfgi_enabled = true
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_bounce_feedback = 0.48
+		env.sdfgi_cascades = 4
+		env.sdfgi_min_cell_size = 0.4
+		env.sdfgi_energy = 0.90
+		env.sdfgi_normal_bias = 1.1
+		env.sdfgi_probe_bias = 1.1
+		env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
+
+		# Contact shadows (SSAO) & indirect color bounce (SSIL)
+		env.ssao_enabled = true
+		env.ssao_radius = 1.15
+		env.ssao_intensity = 1.45
+		env.ssao_power = 1.5
+		env.ssao_detail = 0.5
+		env.ssil_enabled = true
+		env.ssil_radius = 4.5
+		env.ssil_intensity = 0.65
+
+		# Screen-space reflections on water, armor, and saber hilts
+		env.ssr_enabled = true
+		env.ssr_max_steps = 48
+		env.ssr_fade_in = 0.15
+		env.ssr_fade_out = 1.8
+		env.ssr_depth_tolerance = 0.2
+
+		# Desert canyon atmospheric depth + sun shafts
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.0080
+		env.volumetric_fog_albedo = Color(0.95, 0.82, 0.64)
+		env.volumetric_fog_emission = Color(0.16, 0.12, 0.08)
+		env.volumetric_fog_emission_energy = 0.16
+		env.volumetric_fog_anisotropy = 0.64
+		env.volumetric_fog_length = 95.0
+		env.volumetric_fog_detail_spread = 2.0
+		env.volumetric_fog_sky_affect = 0.20
+
+		# Soft multi-level HDR bloom for sabers, blasters, and sun glare
+		env.glow_enabled = true
+		env.glow_normalized = true
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		env.glow_hdr_threshold = 1.25
+		env.glow_hdr_scale = 2.0
+		env.glow_intensity = 0.45
+		env.glow_strength = 0.95
+		env.glow_bloom = 0.06
+		env.set_glow_level(0, 0.0)
+		env.set_glow_level(1, 0.45)
+		env.set_glow_level(2, 0.85)
+		env.set_glow_level(3, 0.65)
+		env.set_glow_level(4, 0.35)
+		env.set_glow_level(5, 0.15)
+		env.set_glow_level(6, 0.0)
+
+		if sun != null:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_split_1 = 0.08
+			sun.directional_shadow_split_2 = 0.22
+			sun.directional_shadow_split_3 = 0.50
+			sun.directional_shadow_max_distance = 135.0
+			sun.directional_shadow_blend_splits = true
+			sun.light_volumetric_fog_energy = 1.65
+			sun.shadow_blur = 1.25
+		if bounce != null:
+			bounce.light_energy = 0.10
+
+	elif fp and q == "balanced":
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.ambient_light_energy = 0.36
+
+		env.sdfgi_enabled = false
+		env.ssao_enabled = true
+		env.ssao_radius = 1.0
+		env.ssao_intensity = 1.15
+		env.ssao_power = 1.4
+		env.ssao_detail = 0.4
+		env.ssil_enabled = false
+		env.ssr_enabled = false
+
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.0055
+		env.volumetric_fog_albedo = Color(0.95, 0.82, 0.64)
+		env.volumetric_fog_emission = Color(0.14, 0.11, 0.08)
+		env.volumetric_fog_emission_energy = 0.12
+		env.volumetric_fog_anisotropy = 0.58
+		env.volumetric_fog_length = 75.0
+		env.volumetric_fog_detail_spread = 2.0
+		env.volumetric_fog_sky_affect = 0.16
+
+		env.glow_enabled = true
+		env.glow_normalized = true
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		env.glow_hdr_threshold = 1.35
+		env.glow_hdr_scale = 2.0
+		env.glow_intensity = 0.35
+		env.glow_strength = 0.85
+		env.glow_bloom = 0.04
+
+		if sun != null:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_split_1 = 0.10
+			sun.directional_shadow_split_2 = 0.25
+			sun.directional_shadow_split_3 = 0.55
+			sun.directional_shadow_max_distance = 110.0
+			sun.directional_shadow_blend_splits = true
+			sun.light_volumetric_fog_energy = 1.2
+			sun.shadow_blur = 1.1
+		if bounce != null:
+			bounce.light_energy = 0.22
+
+	else:
+		# Laptop / Compatibility mode: fast, crisp, zero heavy post-passes
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.ambient_light_energy = 0.42
+		env.sdfgi_enabled = false
+		env.ssao_enabled = false
+		env.ssil_enabled = false
+		env.ssr_enabled = false
+		env.volumetric_fog_enabled = false
+
+		env.glow_enabled = true
+		env.glow_hdr_threshold = 1.45
+		env.glow_intensity = 0.25
+		env.glow_bloom = 0.02
+
+		if sun != null:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_max_distance = 85.0
+			sun.directional_shadow_blend_splits = true
+			sun.light_volumetric_fog_energy = 0.0
+			sun.shadow_blur = 1.0
+		if bounce != null:
+			bounce.light_energy = 0.24
 
 
 static func apply_audio() -> void:
@@ -214,6 +424,7 @@ static func save_to_disk(path: String = FILE) -> void:
 		return
 	f.store_string(JSON.stringify({
 		"render_percent": render_percent,
+		"graphics_quality": graphics_quality,
 		"reduced_flashes": reduced_flashes,
 		"mouse_sensitivity_mult": mouse_sensitivity_mult,
 		"master_volume": volumes.Master,
@@ -237,6 +448,11 @@ static func load_from_disk(path: String = FILE) -> void:
 		for percent in RENDER_SCALES:
 			if scale == percent:
 				render_percent = percent
+	var saved_q: String = String(parsed.get("graphics_quality", ""))
+	if saved_q in QUALITY_PRESETS:
+		graphics_quality = saved_q
+	else:
+		graphics_quality = _detect_default_quality()
 	reduced_flashes = parsed.get("reduced_flashes", false) == true
 	if parsed.has("mouse_sensitivity_mult"):
 		mouse_sensitivity_mult = clampf(float(parsed["mouse_sensitivity_mult"]), 0.25, 3.0)

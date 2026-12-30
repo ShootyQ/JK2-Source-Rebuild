@@ -17,8 +17,11 @@ var _wave_count := 0
 var _waves_changed := false
 
 const DAY_EXPOSURE := 0.88
+const DAY_EXPOSURE_ACES := 0.96
 const DAY_HAZE := 0.0008
 var _atmosphere: Environment
+var _sun_light: DirectionalLight3D
+var _bounce_light: DirectionalLight3D
 var _cover_timer := 0.0
 var _cover_target := 0.0
 var _cover := 0.0
@@ -479,14 +482,16 @@ func _is_near_any(pt: Vector3, pts: Array[Vector3], min_dist: float) -> bool:
 func _polish_atmosphere() -> void:
 	# A lower key light grazes the slabs. Only the primary sun casts shadows.
 	var sun := get_node_or_null("SunLight") as DirectionalLight3D
+	_sun_light = sun
 	if sun != null:
 		sun.rotation_degrees = Vector3(-34.0, 30.0, 0.0)
 		sun.light_energy = 0.94
 		sun.light_color = Color(1.0, 0.83, 0.63)
 		sun.directional_shadow_blend_splits = true
 
-	if get_node_or_null("CanyonBounceLight") == null:
-		var bounce := DirectionalLight3D.new()
+	var bounce := get_node_or_null("CanyonBounceLight") as DirectionalLight3D
+	if bounce == null:
+		bounce = DirectionalLight3D.new()
 		bounce.name = "CanyonBounceLight"
 		bounce.light_color = Color(0.48, 0.68, 1.0)
 		bounce.light_energy = 0.24
@@ -494,6 +499,7 @@ func _polish_atmosphere() -> void:
 		bounce.shadow_enabled = false
 		bounce.rotation_degrees = Vector3(-40.0, 205.0, 0.0)
 		add_child(bounce)
+	_bounce_light = bounce
 
 	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we == null or we.environment == null:
@@ -530,6 +536,25 @@ func _polish_atmosphere() -> void:
 		sm.sky_curve = 0.09
 		sm.sun_angle_max = 4.0
 		sm.sun_curve = 0.10
+
+	if not is_in_group("graphics_listeners"):
+		add_to_group("graphics_listeners")
+	JKUserSettings.ensure_loaded()
+	apply_graphics_quality()
+
+
+func _base_exposure() -> float:
+	if JKUserSettings.is_forward_plus() and JKUserSettings.effective_quality() != "laptop":
+		return DAY_EXPOSURE_ACES
+	return DAY_EXPOSURE
+
+
+func apply_graphics_quality() -> void:
+	if _atmosphere == null:
+		return
+	JKUserSettings.apply_environment(_atmosphere, _sun_light, _bounce_light)
+	var sheltered: float = smoothstep(0.0, 1.0, _cover)
+	_atmosphere.tonemap_exposure = lerpf(_base_exposure(), 1.08, sheltered)
 
 
 # Sample a narrow fan overhead so a single beam doesn't trigger a full change.
@@ -602,7 +627,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_cover = move_toward(_cover, _cover_target, delta * 1.25)
 	var sheltered := smoothstep(0.0, 1.0, _cover)
-	_atmosphere.tonemap_exposure = lerpf(DAY_EXPOSURE, 1.06, sheltered)
+	_atmosphere.tonemap_exposure = lerpf(_base_exposure(), 1.08, sheltered)
 	_atmosphere.fog_density = lerpf(DAY_HAZE, 0.0003, sheltered)
 
 
