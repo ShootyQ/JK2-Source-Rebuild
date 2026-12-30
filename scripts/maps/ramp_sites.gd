@@ -3,25 +3,34 @@ extends RefCounted
 # Work on the original OBJ before the rock pass rounds the recess edges.
 # Group contiguous, coplanar slopes. Measure in ramp coordinates so
 # neither the map origin nor the compass direction matters.
-static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
+static func find(groups: Dictionary, vertices: Array[Vector3], space: PhysicsDirectSpaceState3D = null) -> Array:
 	var slopes := []
 	var neighbors := {}
-	var switches: Array[Vector3] = []
+	var switches := []
+	var landings := []
 	for key: String in groups:
 		var material := key.to_lower()
 		var metal := false
 		var button := false
 		for tag in ["met","deck","grt","cat","bridg","grate","fstud","mach","haz","pipe","rust","fgril"]:
 			metal = metal or material.contains(tag)
-		for tag in ["btn","sw_","switch","swt","dor","door"]:
+		for tag in ["btn","sw_","switch","swt","dor","door","base4","t_8","tclin","trim","ceil","cyl"]:
 			button = button or material.contains(tag)
 		for tri in groups[key]:
 			var a := vertices[tri[0]]
 			var b := vertices[tri[2]]
 			var c := vertices[tri[4]]
 			var normal := (c-a).cross(b-a).normalized()
-			if button and absf(normal.y) < 0.1:
-				switches.append((a+b+c)/3.0)
+			if metal and absf(normal.y) > 0.999:
+				landings.append([a,b,c])
+			if (button or metal) and absf(normal.y) < 0.05 and not normal.is_zero_approx():
+				# Either triangle of the rectangular inset spans its full bounds.
+				var lo := a.min(b).min(c)
+				var hi := a.max(b).max(c)
+				var size := hi-lo
+				var w := size.slide(Vector3.UP).length()
+				if size.y >= 0.35 and size.y <= 2.6 and absf(w/size.y-1.0) < 0.35:
+					switches.append([(hi+lo)*0.5,normal.slide(Vector3.UP).normalized(),button])
 			if absf(normal.y) > 0.55 and absf(normal.y) < 0.999:
 				for point in [a,b,c]:
 					if not neighbors.has(point):
@@ -65,53 +74,133 @@ static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
 		var grade := down + Vector3.DOWN * down.dot(n)/n.y
 		var top: Vector3 = points[0]
 		top += grade * (start-down.dot(top)) + side * ((left+right)*0.5-side.dot(top))
-		# Original switch textures are only a hint. An unrelated square of
-		# masonry must never decide where the usable control goes.
-		var near_switch := false
-		for candidate in switches:
-			if candidate.distance_to(top) < 10.0:
-				near_switch = true
-				break
-		# A port leaves matching vertices on both walls, above the deck.
-		var edges := [[],[]]
-		for p in vertices:
-			var offset := p-top
-			var t := offset.dot(down)
-			var x := offset.dot(side)
-			var h := offset.y-grade.y*t
-			if absf(absf(x)-width*0.5) < 0.22 and t >= 0 and t <= length and h > 0.08 and h < 2.9:
-				edges[int(x>0)].append(t)
-		var cuts: Array[float] = []
-		edges[0].sort()
-		for t: float in edges[0]:
-			if not cuts.is_empty() and t-cuts[-1] < 0.05:
-				continue
-			for u: float in edges[1]:
-				if absf(t-u) < 0.1:
-					cuts.append(t)
-					break
-		var centers := PackedFloat32Array()
-		for t in cuts:
-			if centers.is_empty() or t-centers[-1] > minf(1.4,length/6):
-				centers.append(t)
-			else:
-				centers[-1] = (centers[-1]+t)*0.5
-		if not industrial and centers.size() != 3:
+		var wall := _upper_switch(switches,landings,top)
+		if wall.is_empty():
 			continue
-		var rank := minf(length,30) + (40 if centers.size() == 3 else 0)
-		rank += (30 if industrial else 0) + (15 if near_switch else 0)
-		if rank <= score:
+		var ports := _openings(vertices,top,grade,side,width,length)
+		if ports.size() != 6 and industrial and space:
+			ports = _scan_recesses(space,top,grade,side,width,length)
+		if ports.size() != 6:
 			continue
-		score = rank
-		if centers.size() != 3:
-			centers = PackedFloat32Array([length*0.2,length*0.5,length*0.8])
-		var ports := PackedVector3Array()
-		for t in centers:
-			var middle := top + grade*t + Vector3.UP*0.95
-			for sign_value in [-1,1]:
-				ports.append(middle + side * (width*0.5-0.07)*float(sign_value))
-		# Stand just inside the left deck edge looking downhill. Keep the
-		# post out of the wall and the first live crossing.
-		var base := top + grade*0.22 - side*maxf(0.0,width*0.5-0.55)
-		best = ["ramp_grid",base + Vector3.UP*1.35,(side-down).normalized(),ports]
+		var rank := (30.0 if industrial else 0.0) - float(wall[2])
+		if rank > score:
+			score = rank
+			var center: Vector3 = wall[0]
+			var facing: Vector3 = wall[1]
+			if space:
+				# A sculpted lip can project past the source square. Seat the
+				# plate on the finished collision surface, facing the landing.
+				var hit := _ray(space,center+facing*0.85,center-facing*0.2)
+				if not hit.is_empty() and hit.collider is StaticBody3D:
+					center = hit.position
+			best = ["ramp_grid",center+facing*0.085,facing,ports]
 	return best
+
+
+static func _upper_switch(switches: Array, landings: Array, top: Vector3) -> Array:
+	var best := []
+	var cost := INF
+	for face in switches:
+		var center: Vector3 = face[0]
+		if center.distance_to(top) > 20 or center.y < top.y - 0.2:
+			continue
+		# The upper passage can run across the ramp, one floor above it.
+		# Determine the exposed side from the actual level deck, not the slope.
+		for floor_tri in landings:
+			var height: float = center.y - floor_tri[0].y
+			if height < 0.55 or height > 2.7:
+				continue
+			for sign_value in [1.0,-1.0]:
+				var normal: Vector3 = face[1]*sign_value
+				var probe := center + normal * 0.85
+				var a: Vector3 = floor_tri[0]
+				var b: Vector3 = floor_tri[1]
+				var c: Vector3 = floor_tri[2]
+				if not Geometry2D.is_point_in_polygon(Vector2(probe.x,probe.z),PackedVector2Array([
+						Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)])):
+					continue
+				var distance := center.distance_to(top) + absf(height-1.55) + (0.0 if face[2] else 12.0)
+				if distance < cost:
+					cost = distance
+					best = [center,normal,cost]
+	return best
+
+
+# Find the four corners of each rectangular mouth. The back of a recess
+# can be sky or an invisible adjoin, so use the original vertex list.
+static func _openings(vertices: Array[Vector3], top: Vector3, grade: Vector3, side: Vector3, width: float, length: float) -> PackedVector3Array:
+	var down := grade.slide(Vector3.UP)
+	var corners := {}
+	for p in vertices:
+		var rel := p-top
+		var t := rel.dot(down)
+		var x := rel.dot(side)
+		var h := rel.y-grade.y*t
+		if absf(absf(x)-width*0.5) > 0.65 or t < -0.3 or t > length+0.3 or h < -0.3 or h > 3.8:
+			continue
+		corners[Vector3i((Vector3(x,rel.y,t)*50).round())] = Vector3(x,rel.y,t)
+	var mouths := []
+	for a: Vector3 in corners.values():
+		for b: Vector3 in corners.values():
+			var size := b-a
+			if absf(size.x) > 0.035 or size.y < 0.35 or size.y > 3.4 or size.z < 0.3 or size.z > 3.6:
+				continue
+			if not corners.has(Vector3i((Vector3(a.x,a.y,b.z)*50).round())) or not corners.has(Vector3i((Vector3(a.x,b.y,a.z)*50).round())):
+				continue
+			var mid := (a+b)*0.5
+			var height := mid.y-grade.y*mid.z
+			if height > 0.25 and height < 2.5:
+				mouths.append(mid)
+	mouths.sort_custom(func(a: Vector3,b: Vector3): return a.z < b.z)
+	var result := PackedVector3Array()
+	var last := -INF
+	for mouth: Vector3 in mouths:
+		if mouth.z-last < 0.55:
+			continue
+		for other: Vector3 in mouths:
+			if mouth.x*other.x >= 0 or absf(mouth.y-other.y) > 0.16 or absf(mouth.z-other.z) > 0.16:
+				continue
+			for end: Vector3 in [mouth,other]:
+				result.append(top + side*end.x + Vector3.UP*end.y + down*end.z)
+			last = mouth.z
+			break
+	return result
+
+
+static func _ray(space: PhysicsDirectSpaceState3D, start: Vector3, end: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(start,end)
+	var excluded: Array[RID] = []
+	for player in (Engine.get_main_loop() as SceneTree).get_nodes_in_group("players"):
+		excluded.append(player.get_rid())
+	query.exclude = excluded
+	return space.intersect_ray(query)
+
+
+# A split or slanted opening can lack four matching OBJ corners. Scan for
+# paired gaps in the finished walls instead of guessing percentages.
+static func _scan_recesses(space: PhysicsDirectSpaceState3D, top: Vector3, grade: Vector3, side: Vector3, width: float, length: float) -> PackedVector3Array:
+	var count := clampi(ceili(length/0.12),24,320)
+	var half := width*0.5
+	for h: float in [1.0,1.35,0.7]:
+		var ports := PackedVector3Array()
+		var start := -1
+		for i in count+1:
+			var middle := top + grade*(length*i/count) + Vector3.UP*h
+			var open := i < count
+			for sign_value in [-1,1]:
+				var hit := _ray(space,middle,middle+side*(half+0.22)*sign_value)
+				if not hit.is_empty():
+					open = false
+					break
+			if open and start < 0:
+				start = i
+			elif not open and start >= 0:
+				var span := length*(i-start)/count
+				if span > 0.3 and span < 3.6:
+					var center := top + grade*(length*(start+i-1)/(2*count)) + Vector3.UP*h
+					ports.append(center - side*half)
+					ports.append(center + side*half)
+				start = -1
+		if ports.size() == 6:
+			return ports
+	return PackedVector3Array()

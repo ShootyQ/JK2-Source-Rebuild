@@ -42,28 +42,17 @@ func setup(entry: Array) -> void:
 	steel.metallic = 0.65
 	steel.roughness = 0.37
 	indicator.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_plate(panel,Vector3(0,-0.91,0),Vector3(0.27,1.18,0.24),steel)
-	_plate(panel,Vector3(0,-1.32,0),Vector3(0.53,0.26,0.48),steel)
-	for i in 3:
-		_plate(panel,Vector3(0,-0.57-i*0.09,0),Vector3(0.28,0.035,0.25),indicator)
 	_plate(panel,Vector3(0,0.43,0),Vector3(0.74,0.05,0.14),indicator)
 	_plate(panel,Vector3.ZERO,Vector3(0.78,0.86,0.11),steel)
 	for side in [-1,1]:
 		_plate(panel,Vector3(side*0.34,0,0.061),Vector3(0.028,0.72,0.02),indicator)
 	for i in 3:
 		_plate(panel,Vector3((i-1)*0.16,0.23,0.065),Vector3(0.12,0.075,0.02),indicator)
-	for i in 6:
-		var socket := Node3D.new()
-		add_child(socket)
-		socket.position = arcs.ends[i]
-		socket.basis = Basis.looking_at(socket.position-arcs.ends[i^1],Vector3.UP)
-		_plate(socket,Vector3.ZERO,Vector3(0.22,0.72,0.09),steel)
-		_plate(socket,Vector3(0,0,0.06),Vector3(0.075,0.54,0.04),indicator)
 	status.pixel_size = 0.00155
 	status.font_size = 52
 	status.position = Vector3(0,-0.06,0.08)
 	panel.add_child(status)
-	marker.position = Vector3.UP*0.69
+	marker.position = Vector3(0,0.61,0.16)
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	marker.pixel_size = 0.0022
 	marker.font_size = 56
@@ -112,7 +101,7 @@ func request() -> void:
 		if pawn.multiplayer != multiplayer or pawn.get_multiplayer_authority() != sender or pawn.is_dead:
 			continue
 		var eye: Vector3 = pawn.head.global_position
-		var target := panel.global_position
+		var target := panel.global_position + panel.global_basis.z * 0.09
 		if eye.distance_to(target) > 3.2:
 			return
 		var query := PhysicsRayQueryParameters3D.create(eye,target,0xffffffff,[pawn.get_rid()])

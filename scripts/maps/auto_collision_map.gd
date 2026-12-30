@@ -683,12 +683,8 @@ func _load_obj_split(path: String) -> Dictionary:
 	var light_pts: Array = []
 	var wall_spots: Array = []
 	if multiplayer.is_server() and (name.to_lower().contains("oasis") or name.to_lower() == "m10"):
-		var grid := preload("res://scripts/maps/ramp_sites.gd").find(solid_groups, verts)
-		if not grid.is_empty():
-			set_meta("ramp_grid",grid)
-			print("Oasis ramp grid: ",grid)
-		else:
-			push_warning("Oasis ramp grid could not locate a slope with metal decking or three port pairs")
+		# Delay measurement until the finished terrain can be queried.
+		set_meta("grid_source",[solid_groups,verts])
 	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, wall_spots)
 	var water_tris: Array = []
 	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [])
