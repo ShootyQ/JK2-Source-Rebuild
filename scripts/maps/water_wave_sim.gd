@@ -20,6 +20,7 @@ var _size_xz := Vector2(1.0, 1.0)
 var _grid_size: int = 256
 var _flip: bool = false
 var _active: bool = false
+var _clear_frames: int = 4
 var _awake_timer: float = 0.0
 var _pending: Array[Vector4] = []
 
@@ -73,16 +74,18 @@ func _make_sim_vp(vp_name: String) -> SubViewport:
 	vp.disable_3d = true
 	vp.use_hdr_2d = true
 	vp.transparent_bg = false
-	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	vp.size = Vector2i(_grid_size, _grid_size)
 	add_child(vp)
 
 	var rect := ColorRect.new()
+	rect.color = Color(0.0, 0.0, 0.0, 0.0)
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var mat := ShaderMaterial.new()
 	mat.shader = SIM_SHADER
 	mat.set_shader_parameter("texel_size", Vector2(1.0 / float(_grid_size), 1.0 / float(_grid_size)))
+	mat.set_shader_parameter("reset_sim", 1.0)
 	rect.material = mat
 	vp.add_child(rect)
 	vp.set_meta("sim_mat", mat)
@@ -102,11 +105,14 @@ func apply_graphics_quality() -> void:
 		var ts := Vector2(1.0 / float(_grid_size), 1.0 / float(_grid_size))
 		_mat_a.set_shader_parameter("texel_size", ts)
 		_mat_b.set_shader_parameter("texel_size", ts)
+		_clear_frames = 4
 	if not _active:
 		if _vp_a != null:
 			_vp_a.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if _vp_b != null:
 			_vp_b.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else:
+		_clear_frames = 4
 	if _water_mat != null:
 		_water_mat.set_shader_parameter("use_wave_sim", 1.0 if _active else 0.0)
 
@@ -122,9 +128,9 @@ func add_impulse(world_pos: Vector3, strength: float, radius_m: float = 0.85) ->
 	var v: float = (world_pos.z - _min_xz.y) / _size_xz.y
 	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
 		return
-	var rad_uv: float = clampf(radius_m / _size_xz.x, 0.006, 0.14)
+	var rad_uv: float = clampf(radius_m / _size_xz.x, 0.008, 0.14)
 	# Negative impulse creates a physical downward impact cavity that rebounds into a rolling crest!
-	var amp: float = clampf(-strength, -1.35, 1.35)
+	var amp: float = clampf(-strength, -1.45, 1.45)
 	if _pending.size() < MAX_IMPULSES:
 		_pending.append(Vector4(u, v, rad_uv, amp))
 	_awake_timer = 14.0
@@ -132,6 +138,14 @@ func add_impulse(world_pos: Vector3, strength: float, radius_m: float = 0.85) ->
 
 func _physics_process(delta: float) -> void:
 	if not _active or _vp_a == null or _vp_b == null or _water_mat == null:
+		return
+	if _clear_frames > 0:
+		_clear_frames -= 1
+		_mat_a.set_shader_parameter("reset_sim", 1.0)
+		_mat_b.set_shader_parameter("reset_sim", 1.0)
+		_vp_a.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_vp_b.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_water_mat.set_shader_parameter("wave_sim_tex", _vp_a.get_texture())
 		return
 	if _awake_timer <= 0.0 and _pending.is_empty():
 		return
@@ -142,6 +156,7 @@ func _physics_process(delta: float) -> void:
 	var dst_mat: ShaderMaterial = _mat_b if not _flip else _mat_a
 	_flip = not _flip
 
+	dst_mat.set_shader_parameter("reset_sim", 0.0)
 	dst_mat.set_shader_parameter("prev_state", src_vp.get_texture())
 	var count: int = mini(_pending.size(), MAX_IMPULSES)
 	dst_mat.set_shader_parameter("impulse_count", count)

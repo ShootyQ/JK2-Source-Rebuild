@@ -116,10 +116,10 @@ void fragment() {
 			if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
 				vec4 sim = textureLod(wave_sim_tex, sim_uv, 0.0);
 				// Add simulated wave slopes for realistic wall-bouncing ripples & sun reflections
-				slope += sim.ba * 1.85;
+				slope += sim.ba * 2.2;
 				float wave_steep = length(sim.ba);
-				float crest_foam = smoothstep(0.14, 0.62, max(sim.r, 0.0) * 0.9 + wave_steep * 1.55);
-				spray += crest_foam * (0.28 + 0.58 * froth);
+				float crest_foam = smoothstep(0.22, 0.72, max(sim.r, 0.0) * 0.85 + wave_steep * 1.4);
+				spray += crest_foam * (0.25 + 0.55 * froth);
 			}
 		} else if (wave_count > 0 && mid > 0.0) {
 			for (int i = 0; i < wave_count; i++) {

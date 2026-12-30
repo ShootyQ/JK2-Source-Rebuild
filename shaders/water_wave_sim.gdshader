@@ -15,8 +15,13 @@ uniform float damping = 0.986;
 
 uniform int impulse_count = 0;
 uniform vec4 impulses[8]; // xy = UV, z = radius_uv, w = signed amplitude
+uniform float reset_sim = 0.0;
 
 void fragment() {
+	if (reset_sim > 0.5) {
+		COLOR = vec4(0.0, 0.0, 0.0, 0.0);
+		return;
+	}
 	float m_c = texture(water_mask, UV).r;
 	if (m_c < 0.5) {
 		COLOR = vec4(0.0, 0.0, 0.0, 0.0);
