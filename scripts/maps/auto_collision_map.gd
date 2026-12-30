@@ -180,20 +180,6 @@ func _ready() -> void:
 			water_inst.set_surface_override_material(wi, _water_material)
 		add_child(water_inst)
 
-		var heights := PackedFloat32Array()
-		for wt in water_tris:
-			var wy: float = float(wt["y"])
-			var dup_h: bool = false
-			for eh in heights:
-				if absf(eh - wy) < 0.35:
-					dup_h = true
-					break
-			if not dup_h:
-				heights.append(wy)
-		var planar := preload("res://scripts/maps/water_planar_reflection.gd").new()
-		add_child(planar)
-		planar.setup(_water_material, heights)
-
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
 	#    ridge comms tower & cruising Star Wars ships!
 	var vista_feat: Node3D = null

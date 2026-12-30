@@ -4,21 +4,18 @@ render_mode cull_disabled, depth_draw_never, specular_schlick_ggx;
 
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
-uniform sampler2D planar_refl_tex : source_color, repeat_disable, filter_linear;
-uniform float use_planar_refl = 0.0;
-uniform float planar_plane_y = -10.0;
 
-uniform vec3 shallow_tint : source_color = vec3(0.08, 0.52, 0.50);
-uniform vec3 deep_tint : source_color = vec3(0.014, 0.14, 0.16);
-uniform vec3 foam_color : source_color = vec3(0.90, 0.96, 0.98);
+uniform vec3 shallow_tint : source_color = vec3(0.05, 0.38, 0.37);
+uniform vec3 deep_tint : source_color = vec3(0.008, 0.09, 0.12);
+uniform vec3 foam_color : source_color = vec3(0.88, 0.94, 0.96);
 
 uniform vec2 flow_direction = vec2(0.35, 0.94);
-uniform float flow_speed : hint_range(0.0, 4.0) = 0.48;
-uniform float wave_scale : hint_range(0.05, 4.0) = 0.82;
-uniform float wave_height : hint_range(0.0, 0.25) = 0.035;
-uniform float refraction_strength : hint_range(0.0, 0.08) = 0.024;
-uniform float clarity : hint_range(0.05, 1.5) = 0.30;
-uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.42;
+uniform float flow_speed : hint_range(0.0, 4.0) = 0.42;
+uniform float wave_scale : hint_range(0.05, 4.0) = 0.78;
+uniform float wave_height : hint_range(0.0, 0.25) = 0.025;
+uniform float refraction_strength : hint_range(0.0, 0.08) = 0.018;
+uniform float clarity : hint_range(0.05, 1.5) = 0.34;
+uniform float edge_foam_width : hint_range(0.0, 2.0) = 0.38;
 uniform vec3 sun_direction = vec3(0.415, 0.559, 0.718);
 
 // Match MAX_WAVES on the map. A zero direction marks a splash.
@@ -33,8 +30,6 @@ uniform float arc_energy = 0.0;
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 
-// Evaluate the same two swells per vertex and per pixel. Imported pools
-// sometimes span an entire room with just two triangles.
 vec2 swell_phase(vec2 p, vec2 dir, float t) {
 	vec2 across = vec2(dir.y, -dir.x);
 	return vec2(dot(p, dir) * 1.35, dot(p, dir + across) * 1.9) - t * vec2(1.1, 1.65);
@@ -65,7 +60,7 @@ void vertex() {
 	vec2 dir = normalize(flow_direction + vec2(0.0001));
 	float is_flat = smoothstep(0.35, 0.65, abs(v_world_normal.y));
 	vec2 phase = swell_phase(v_world_pos.xz * wave_scale, dir, TIME * flow_speed);
-	VERTEX.y += dot(sin(phase), vec2(0.30, 0.18)) * wave_height * is_flat;
+	VERTEX.y += dot(sin(phase), vec2(0.28, 0.16)) * wave_height * is_flat;
 }
 
 void fragment() {
@@ -79,29 +74,29 @@ void fragment() {
 		vec2 fall = vec2(dot(v_world_pos.xz, tangent), v_world_pos.y + TIME * flow_speed * 9.0);
 		float streak = water_noise(fall * vec2(14.0, 1.1));
 		float mist = water_noise(fall * vec2(43.0, 4.0) + streak);
-		float foam_v = smoothstep(0.24, 0.86, mix(streak, mist, 0.42));
-		vec2 refr_uv = clamp(SCREEN_UV + vec2(streak - 0.5, mist - 0.5) * 0.025, vec2(0.002), vec2(0.998));
+		float foam_v = smoothstep(0.26, 0.86, mix(streak, mist, 0.42));
+		vec2 refr_uv = clamp(SCREEN_UV + vec2(streak - 0.5, mist - 0.5) * 0.018, vec2(0.002), vec2(0.998));
 		vec3 behind = textureLod(screen_texture, refr_uv, 0.0).rgb;
 		ALBEDO = mix(shallow_tint * 0.7, foam_color, foam_v);
-		EMISSION = behind * (1.0 - foam_v) * 0.55;
-		ROUGHNESS = mix(0.08, 0.45, foam_v);
-		SPECULAR = 0.85;
+		EMISSION = behind * (1.0 - foam_v) * 0.45;
+		ROUGHNESS = mix(0.12, 0.55, foam_v);
+		SPECULAR = 0.35;
 		ALPHA = 0.35 + 0.55 * streak;
 	} else {
 		vec2 drift = p - dir * TIME * flow_speed;
 		float eddy, ripple, fine, froth;
 		current_detail(drift, eddy, ripple, fine, froth);
 
-		// Anti-aliased multi-scale wave normals
+		// Anti-aliased, calm oasis ripple slopes (gentle 3-8 deg tilt, zero choppy zebra paint!)
 		float detail = 1.0 - smoothstep(0.012, 0.065, footprint);
 		float mid = 1.0 - smoothstep(0.055, 0.26, footprint);
 		float broad = 1.0 - smoothstep(0.25, 0.9, footprint);
 		vec2 across = vec2(dir.y, -dir.x);
 		vec2 waves = cos(swell_phase(p, dir, TIME * flow_speed));
-		vec2 slope = (dir * waves.x * 0.405 + (dir + across) * waves.y * 0.342)
+		vec2 slope = (dir * waves.x * 0.36 + (dir + across) * waves.y * 0.30)
 				* wave_scale * wave_height * broad;
-		slope += across * (eddy - 0.5) * 0.16 * broad + dir * (ripple - 0.5) * 0.28 * mid;
-		slope += vec2(fine - 0.5, froth - 0.5) * 0.16 * detail;
+		slope += across * (eddy - 0.5) * 0.14 * broad + dir * (ripple - 0.5) * 0.22 * mid;
+		slope += vec2(fine - 0.5, froth - 0.5) * 0.12 * detail;
 
 		// Swimmer wakes & weapon splash ripples
 		float spray = 0.0;
@@ -124,7 +119,7 @@ void fragment() {
 				float fade = motion.z * mid * arc * (1.0 - smoothstep(0.04, 1.25, age));
 				float crest = fade * (1.0 - smoothstep(0.0, 0.32, abs(front)));
 				float echo = fade * (1.0 - smoothstep(0.0, 0.22, abs(front + 0.49)));
-				slope += radial * (crest - echo * 0.5) * 0.23;
+				slope += radial * (crest - echo * 0.5) * 0.28;
 				spray += (crest + echo * 0.32) * (0.16 + 0.36 * froth);
 			}
 		}
@@ -136,11 +131,11 @@ void fragment() {
 		float scene_dist = -scene_pos.z;
 		float water_depth = max(0.0, scene_dist - surface_dist);
 
-		// Screen-space refraction (bend the submerged riverbed/rock with ripple normals!)
-		vec2 refr_offset = slope * 2.4 * refraction_strength * clamp(water_depth * 0.75, 0.0, 1.0);
+		// Screen-space refraction (bend the submerged riverbed/rock with gentle ripple normals!)
+		vec2 refr_offset = slope * 2.0 * refraction_strength * clamp(water_depth * 0.75, 0.0, 1.0);
 		vec2 refr_uv = clamp(SCREEN_UV + refr_offset, vec2(0.002), vec2(0.998));
 
-		// Prevent foreground objects (like weapons/players) from bleeding into refraction
+		// Prevent foreground objects (weapons/players) from bleeding into refraction
 		float refr_raw_depth = textureLod(depth_texture, refr_uv, 0.0).r;
 		vec3 refr_pos = view_position(refr_raw_depth, refr_uv, INV_PROJECTION_MATRIX);
 		if (-refr_pos.z < surface_dist) {
@@ -157,45 +152,37 @@ void fragment() {
 		float path = refr_depth / max(VIEW.z, 0.001);
 		float transmit = exp(-path * clarity);
 
-		// World-anchored animated underwater caustics (modulated by riverbed brightness so shadowed water stays moody!)
+		// World-anchored animated underwater caustics (modulated by riverbed brightness!)
 		vec2 bed_pos = (INV_VIEW_MATRIX * vec4(refr_pos, 1.0)).xz * wave_scale;
-		float bed_luma = clamp(dot(bg_col, vec3(0.299, 0.587, 0.114)) * 2.4, 0.08, 1.0);
+		float bed_luma = clamp(dot(bg_col, vec3(0.299, 0.587, 0.114)) * 2.2, 0.08, 1.0);
 		float caustic = caustic_pattern(bed_pos + slope, TIME) * mid * smoothstep(0.0, 0.25, depth) * bed_luma;
-		vec3 bed = bg_col * mix(vec3(0.45, 0.86, 0.82), vec3(0.92, 0.98, 0.96), clamp(transmit, 0.0, 1.0))
-				+ vec3(0.16, 0.28, 0.24) * caustic;
+		vec3 bed = bg_col * mix(vec3(0.42, 0.84, 0.80), vec3(0.92, 0.98, 0.96), clamp(transmit, 0.0, 1.0))
+				+ vec3(0.14, 0.26, 0.22) * caustic;
 
 		// Shoreline foam & gentle wave-lap feathering
-		float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.035 * broad;
+		float lap = sin(depth * 19.0 - TIME * 2.3 + eddy * 6.0) * 0.032 * broad;
 		float shallow_d = max(0.0, depth + lap * 0.55);
 		float edge_fade = smoothstep(0.0, 0.13, shallow_d);
 		float bank = (1.0 - smoothstep(0.0, max(edge_foam_width, 0.001), depth + lap)) * smoothstep(0.008, 0.06, shallow_d);
 		float churn = (eddy - 0.5) * broad + (ripple - 0.5) * mid + (froth - 0.5) * detail;
-		float foam = min(0.88, bank * smoothstep(0.16, 0.78, churn) * 0.65 + spray);
+		float foam = min(0.86, bank * smoothstep(0.18, 0.78, churn) * 0.62 + spray);
 
-		// Real perturbed PBR normal in view space -> receives real canyon shadows, sky radiance & sun highlights!
-		vec3 n_world = normalize(vec3(-slope.x * 1.4, 1.0, -slope.y * 1.4));
+		// Gentle realistic water normal (0.34 scale -> silky ripples that catch natural sky & sun!)
+		vec3 n_world = normalize(vec3(-slope.x * 0.34, 1.0, -slope.y * 0.34));
 		NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 
 		if (world_view.y > 0.0) {
 			float ndv = clamp(dot(n_world, world_view), 0.0, 1.0);
-			float fresnel = 0.03 + 0.97 * pow(1.0 - ndv, 4.2);
+			// Physical water Fresnel (IOR 1.33 -> F0 = 0.02)
+			float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 
-			// Real lit water volume scatter + shoreline foam (receives real cliff & bridge shadows!)
+			// Real lit water volume scatter + shoreline foam (receives real canyon & bridge shadows!)
 			vec3 volume_col = mix(deep_tint, shallow_tint, clamp(transmit * 0.85, 0.0, 1.0));
-			float scatter_weight = clamp(1.0 - transmit * 0.62, 0.18, 1.0);
+			float scatter_weight = clamp(1.0 - transmit * 0.55, 0.22, 1.0);
 			ALBEDO = mix(volume_col * scatter_weight, foam_color, foam);
 
 			// Already-shadowed refracted riverbed passes cleanly through with Beer-Lambert transmission
-			vec3 emission_col = bed * transmit * (1.0 - fresnel * 0.78) * (1.0 - foam);
-
-			// Ultra-only true mirror Planar Reflection (canyon cliffs, palms, waterfall, warship, players!)
-			float plane_match = 1.0 - smoothstep(0.15, 0.65, abs(v_world_pos.y - planar_plane_y));
-			float planar_w = use_planar_refl * plane_match;
-			if (planar_w > 0.01) {
-				vec2 refl_uv = clamp(vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + slope * 0.042, vec2(0.002), vec2(0.998));
-				vec3 planar_col = textureLod(planar_refl_tex, refl_uv, 0.0).rgb;
-				emission_col += planar_col * fresnel * planar_w * 0.82 * (1.0 - foam);
-			}
+			vec3 emission_col = bed * transmit * (1.0 - fresnel * 0.85) * (1.0 - foam);
 
 			// Lightning arc reflection across water
 			if (arc_energy > 0.0) {
@@ -212,17 +199,17 @@ void fragment() {
 
 			EMISSION = emission_col;
 			METALLIC = 0.0;
-			SPECULAR = mix(0.92, 0.20, foam);
-			// Crisp glossy water (0.045) catches real sun & sky reflections; foam stays matte (0.58)
-			ROUGHNESS = mix(0.045 + 0.04 * (1.0 - mid), 0.58, foam);
+			// Physical water specular (IOR 1.33 = 0.30 in Godot PBR; avoids chrome/mirror washout!)
+			SPECULAR = mix(0.32, 0.14, foam);
+			ROUGHNESS = mix(0.085 + 0.04 * (1.0 - mid), 0.62, foam);
 		} else {
 			// Underwater Snell's window looking up through the surface
 			float window = smoothstep(0.52, 0.78, vertical + dot(world_view.xz, slope));
 			vec3 underside = mix(deep_tint, shallow_tint, 0.48 + dot(slope, dir));
 			ALBEDO = mix(underside, foam_color, foam * 0.4);
 			EMISSION = bg_col * window * 0.78;
-			ROUGHNESS = 0.12;
-			SPECULAR = 0.6;
+			ROUGHNESS = 0.14;
+			SPECULAR = 0.30;
 		}
 		ALPHA = mix(0.04, 1.0, edge_fade);
 	}
