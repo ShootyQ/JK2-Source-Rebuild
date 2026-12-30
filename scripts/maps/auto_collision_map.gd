@@ -11,6 +11,7 @@ const OasisVistaFeatures := preload("res://scripts/maps/oasis_vista_features.gd"
 # Fixed-size shader inputs shared by swimmers on this map, newest first.
 const MAX_WAVES := 10
 var _water_material: ShaderMaterial
+var _wave_sim: WaterWaveSim
 var _wave_points := PackedVector4Array()
 var _wave_motion := PackedVector4Array()
 var _wave_count := 0
@@ -179,6 +180,11 @@ func _ready() -> void:
 		for wi in range(water_mesh.get_surface_count()):
 			water_inst.set_surface_override_material(wi, _water_material)
 		add_child(water_inst)
+
+		if not water_tris.is_empty():
+			_wave_sim = preload("res://scripts/maps/water_wave_sim.gd").new()
+			add_child(_wave_sim)
+			_wave_sim.setup(_water_material, water_tris)
 
 	# 4. Build 360-degree Classic Desert Oasis mountain vista, palms, cliff outcroppings,
 	#    ridge comms tower & cruising Star Wars ships!
@@ -627,8 +633,16 @@ func reflect_lightning(start: Vector3, end: Vector3, energy: float) -> void:
 	_reflection.tween_method(func(v: float): _water_material.set_shader_parameter("arc_energy", v), energy, 0.0, 0.22)
 
 
-func add_water_wave(pos: Vector3, direction: Vector2, strength: float) -> void:
+func add_water_wave(pos: Vector3, direction: Vector2, strength: float, radius_m: float = 0.0) -> void:
 	if _water_material == null:
+		return
+	if _wave_sim != null and _wave_sim.is_active():
+		var is_wake: bool = direction.length_squared() > 0.01
+		var rad: float = radius_m
+		if rad <= 0.0:
+			rad = 0.78 if is_wake else clampf(0.65 + strength * 0.55, 0.55, 2.4)
+		var amp: float = (strength * 0.36) if is_wake else (strength * 0.78)
+		_wave_sim.add_impulse(pos, amp, rad)
 		return
 	if _wave_points.is_empty():
 		_wave_points.resize(MAX_WAVES)
@@ -758,7 +772,7 @@ func _load_obj_split(path: String) -> Dictionary:
 		set_meta("grid_source",[solid_groups,verts])
 	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, wall_spots)
 	var water_tris: Array = []
-	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [])
+	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [], {}, 0.85)
 
 	return {
 		"solid_mesh": solid_mesh,
@@ -1170,7 +1184,8 @@ func _build_mesh_from_groups(
 	light_pts: Array,
 	horiz_tris: Variant,
 	wall_spots: Array = [],
-	contacts: Dictionary = {}
+	contacts: Dictionary = {},
+	subdivide_max_edge: float = 0.0
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for mat_name_var in groups.keys():
@@ -1211,30 +1226,76 @@ func _build_mesh_from_groups(
 					"max_xz": Vector2(max_x, max_z),
 				})
 
+			var uv0: Vector2 = uvs[t[1]] if (t[1] >= 0 and t[1] < uvs.size()) else Vector2.ZERO
+			var uv1: Vector2 = uvs[t[3]] if (t[3] >= 0 and t[3] < uvs.size()) else Vector2.ZERO
+			var uv2: Vector2 = uvs[t[5]] if (t[5] >= 0 and t[5] < uvs.size()) else Vector2.ZERO
+			if subdivide_max_edge > 0.0 and absf(n.y) > 0.65:
+				_emit_subdivided_tri(st, p0, p1, p2, uv0, uv1, uv2, n, subdivide_max_edge, 0)
+				continue
+
 			var contact := []
 			if blend_stone:
 				contact = _contact_uv(contacts, [_vkey(p0), _vkey(p1), _vkey(p2)], p0, p1, p2)
 				st.set_uv2(contact[0])
 			st.set_normal(n)
 			if t[1] >= 0 and t[1] < uvs.size():
-				st.set_uv(uvs[t[1]])
+				st.set_uv(uv0)
 			st.add_vertex(p0)
 			if not contact.is_empty():
 				st.set_uv2(contact[1])
 			st.set_normal(n)
 			if t[3] >= 0 and t[3] < uvs.size():
-				st.set_uv(uvs[t[3]])
+				st.set_uv(uv1)
 			st.add_vertex(p1)
 			if not contact.is_empty():
 				st.set_uv2(contact[2])
 			st.set_normal(n)
 			if t[5] >= 0 and t[5] < uvs.size():
-				st.set_uv(uvs[t[5]])
+				st.set_uv(uv2)
 			st.add_vertex(p2)
 		var surf_idx := mesh.get_surface_count()
 		st.commit(mesh)
 		mesh.surface_set_name(surf_idx, mat_name)
 	return mesh
+
+
+func _emit_subdivided_tri(
+	st: SurfaceTool,
+	a: Vector3, b: Vector3, c: Vector3,
+	ua: Vector2, ub: Vector2, uc: Vector2,
+	n: Vector3, max_edge: float, depth: int
+) -> void:
+	var ab: float = a.distance_to(b)
+	var bc: float = b.distance_to(c)
+	var ca: float = c.distance_to(a)
+	var longest: float = maxf(ab, maxf(bc, ca))
+	if depth >= 6 or longest <= max_edge:
+		st.set_normal(n)
+		st.set_uv(ua)
+		st.add_vertex(a)
+		st.set_normal(n)
+		st.set_uv(ub)
+		st.add_vertex(b)
+		st.set_normal(n)
+		st.set_uv(uc)
+		st.add_vertex(c)
+		return
+	# Split along the longest edge to keep triangles well-shaped with zero slivers
+	if ab >= bc and ab >= ca:
+		var m: Vector3 = (a + b) * 0.5
+		var um: Vector2 = (ua + ub) * 0.5
+		_emit_subdivided_tri(st, a, m, c, ua, um, uc, n, max_edge, depth + 1)
+		_emit_subdivided_tri(st, m, b, c, um, ub, uc, n, max_edge, depth + 1)
+	elif bc >= ab and bc >= ca:
+		var m: Vector3 = (b + c) * 0.5
+		var um: Vector2 = (ub + uc) * 0.5
+		_emit_subdivided_tri(st, a, b, m, ua, ub, um, n, max_edge, depth + 1)
+		_emit_subdivided_tri(st, a, m, c, ua, um, uc, n, max_edge, depth + 1)
+	else:
+		var m: Vector3 = (c + a) * 0.5
+		var um: Vector2 = (uc + ua) * 0.5
+		_emit_subdivided_tri(st, a, b, m, ua, ub, um, n, max_edge, depth + 1)
+		_emit_subdivided_tri(st, m, b, c, um, ub, uc, n, max_edge, depth + 1)
 
 
 func _has_any(s: String, keys: Array[String]) -> bool:

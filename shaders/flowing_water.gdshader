@@ -4,6 +4,9 @@ render_mode cull_disabled, depth_draw_never, specular_schlick_ggx;
 
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
+uniform sampler2D wave_sim_tex : filter_linear, repeat_disable;
+uniform vec4 wave_sim_bounds = vec4(0.0, 0.0, 0.01, 0.01);
+uniform float use_wave_sim = 0.0;
 
 uniform vec3 shallow_tint : source_color = vec3(0.05, 0.38, 0.37);
 uniform vec3 deep_tint : source_color = vec3(0.008, 0.09, 0.12);
@@ -60,7 +63,15 @@ void vertex() {
 	vec2 dir = normalize(flow_direction + vec2(0.0001));
 	float is_flat = smoothstep(0.35, 0.65, abs(v_world_normal.y));
 	vec2 phase = swell_phase(v_world_pos.xz * wave_scale, dir, TIME * flow_speed);
-	VERTEX.y += dot(sin(phase), vec2(0.28, 0.16)) * wave_height * is_flat;
+	float disp = dot(sin(phase), vec2(0.28, 0.16)) * wave_height;
+	if (use_wave_sim > 0.5 && is_flat > 0.5) {
+		vec2 sim_uv = (v_world_pos.xz - wave_sim_bounds.xy) * wave_sim_bounds.zw;
+		if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
+			float sim_h = textureLod(wave_sim_tex, sim_uv, 0.0).r;
+			disp += sim_h * 0.34;
+		}
+	}
+	VERTEX.y += disp * is_flat;
 }
 
 void fragment() {
@@ -98,9 +109,19 @@ void fragment() {
 		slope += across * (eddy - 0.5) * 0.14 * broad + dir * (ripple - 0.5) * 0.22 * mid;
 		slope += vec2(fine - 0.5, froth - 0.5) * 0.12 * detail;
 
-		// Swimmer wakes & weapon splash ripples
+		// Real-time GPU 2D shallow-water wave simulation (Forward+ Balanced/Ultra) or 10-ring fallback (Laptop)
 		float spray = 0.0;
-		if (wave_count > 0 && mid > 0.0) {
+		if (use_wave_sim > 0.5) {
+			vec2 sim_uv = (v_world_pos.xz - wave_sim_bounds.xy) * wave_sim_bounds.zw;
+			if (sim_uv.x > 0.005 && sim_uv.x < 0.995 && sim_uv.y > 0.005 && sim_uv.y < 0.995) {
+				vec4 sim = textureLod(wave_sim_tex, sim_uv, 0.0);
+				// Add simulated wave slopes for realistic wall-bouncing ripples & sun reflections
+				slope += sim.ba * 1.85;
+				float wave_steep = length(sim.ba);
+				float crest_foam = smoothstep(0.14, 0.62, max(sim.r, 0.0) * 0.9 + wave_steep * 1.55);
+				spray += crest_foam * (0.28 + 0.58 * froth);
+			}
+		} else if (wave_count > 0 && mid > 0.0) {
 			for (int i = 0; i < wave_count; i++) {
 				vec4 origin = wave_points[i];
 				vec2 offset = v_world_pos.xz - origin.xz;

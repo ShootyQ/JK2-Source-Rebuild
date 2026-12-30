@@ -243,7 +243,9 @@ func _blast_effects(root: Node, pos: Vector3, sound: String) -> void:
 	# Check if detonating inside or right on the oasis water -> towering water geyser!
 	var water_y := _find_water_surface_y(pos)
 	if water_y > -9000.0:
-		_spawn_water_geyser(root, Vector3(pos.x, water_y, pos.z))
+		var hit_pt := Vector3(pos.x, water_y, pos.z)
+		get_tree().call_group("force_water", "add_water_wave", hit_pt, Vector2.ZERO, 1.85, 2.3)
+		_spawn_water_geyser(root, hit_pt)
 		_play_3d_sfx("water_splash.wav", Vector3(pos.x, water_y, pos.z), 3.0, randf_range(0.68, 0.80), 65.0)
 		_play_3d_sfx(sound, pos, 1.5, randf_range(0.76, 0.86), 70.0)
 		queue_free()

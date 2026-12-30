@@ -286,6 +286,7 @@ func _spawn_water_impact(pos: Vector3) -> void:
 	var root := get_tree().current_scene
 	if root == null:
 		return
+	get_tree().call_group("force_water", "add_water_wave", pos, Vector2.ZERO, 0.55, 0.65)
 
 	# 1. Organic broken-crest expanding multi-wave ripples flat on the pool surface (NOT plain circles!)
 	var ring := MeshInstance3D.new()
