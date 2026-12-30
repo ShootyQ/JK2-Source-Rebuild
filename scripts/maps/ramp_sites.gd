@@ -1,11 +1,12 @@
 extends RefCounted
 
 # Work on the original OBJ before the rock pass rounds the recess edges.
-# Group contiguous, coplanar metal slopes. Measure in ramp coordinates so
+# Group contiguous, coplanar slopes. Measure in ramp coordinates so
 # neither the map origin nor the compass direction matters.
 static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
 	var slopes := []
-	var panels := []
+	var neighbors := {}
+	var switches: Array[Vector3] = []
 	for key: String in groups:
 		var material := key.to_lower()
 		var metal := false
@@ -19,28 +20,33 @@ static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
 			var b := vertices[tri[2]]
 			var c := vertices[tri[4]]
 			var normal := (c-a).cross(b-a).normalized()
-			if absf(normal.y) < 0.1 and normal.length_squared() > 0.9:
-				var low := a.min(b).min(c)
-				var high := a.max(b).max(c)
-				var size := high-low
-				var aspect := size.slide(Vector3.UP).length()/maxf(0.01,size.y)
-				if size.y >= 0.4 and size.length() < 3.8 and (button or (aspect > 0.65 and aspect < 1.45)):
-					panels.append([(low+high)*0.5,normal.slide(Vector3.UP).normalized(),button])
-			if metal and absf(normal.y) > 0.64 and absf(normal.y) < 0.999:
-				slopes.append([normal if normal.y > 0 else -normal,[a,b,c]])
+			if button and absf(normal.y) < 0.1:
+				switches.append((a+b+c)/3.0)
+			if absf(normal.y) > 0.55 and absf(normal.y) < 0.999:
+				for point in [a,b,c]:
+					if not neighbors.has(point):
+						neighbors[point] = []
+					neighbors[point].append(slopes.size())
+				slopes.append([normal if normal.y > 0 else -normal,[a,b,c],metal])
 	var best := []
 	var score := -INF
-	while not slopes.is_empty():
-		var seed: Array = slopes.pop_back()
+	var visited := {}
+	for i in slopes.size():
+		if visited.has(i):
+			continue
+		visited[i] = true
+		var seed: Array = slopes[i]
 		var n: Vector3 = seed[0]
 		var points: Array = seed[1]
+		var industrial: bool = seed[2]
 		var index := 0
 		while index < points.size():
 			var p: Vector3 = points[index]
 			index += 1
-			for j in range(slopes.size()-1,-1,-1):
-				if n.dot(slopes[j][0]) > 0.9999 and p in slopes[j][1]:
-					points.append_array(slopes.pop_at(j)[1])
+			for j in neighbors[p]:
+				if not visited.has(j) and industrial == slopes[j][2] and n.dot(slopes[j][0]) > 0.9999:
+					visited[j] = true
+					points.append_array(slopes[j][1])
 		var down := Vector3(n.x,0,n.z).normalized()
 		var side := down.cross(Vector3.UP)
 		var start := INF
@@ -59,20 +65,13 @@ static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
 		var grade := down + Vector3.DOWN * down.dot(n)/n.y
 		var top: Vector3 = points[0]
 		top += grade * (start-down.dot(top)) + side * ((left+right)*0.5-side.dot(top))
-		var panel := Vector3.ZERO
-		var facing := Vector3.ZERO
-		var distance := INF
-		for candidate in panels:
-			var offset: Vector3 = candidate[0]-top
-			var cost := offset.length() + (0.0 if candidate[2] else 16.0)
-			if offset.y > 0.25 and offset.y < 3.5 and offset.dot(down) < 2.0 and offset.length() < 14 and cost < distance:
-				panel = candidate[0]
-				facing = candidate[1]
-				if facing.dot(offset) > 0:
-					facing = -facing
-				distance = cost
-		if facing.is_zero_approx():
-			continue
+		# Original switch textures are only a hint. An unrelated square of
+		# masonry must never decide where the usable control goes.
+		var near_switch := false
+		for candidate in switches:
+			if candidate.distance_to(top) < 10.0:
+				near_switch = true
+				break
 		# A port leaves matching vertices on both walls, above the deck.
 		var edges := [[],[]]
 		for p in vertices:
@@ -97,7 +96,10 @@ static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
 				centers.append(t)
 			else:
 				centers[-1] = (centers[-1]+t)*0.5
-		var rank := length - distance + (40 if centers.size() == 3 else 0)
+		if not industrial and centers.size() != 3:
+			continue
+		var rank := minf(length,30) + (40 if centers.size() == 3 else 0)
+		rank += (30 if industrial else 0) + (15 if near_switch else 0)
 		if rank <= score:
 			continue
 		score = rank
@@ -108,5 +110,8 @@ static func find(groups: Dictionary, vertices: Array[Vector3]) -> Array:
 			var middle := top + grade*t + Vector3.UP*0.95
 			for sign_value in [-1,1]:
 				ports.append(middle + side * (width*0.5-0.07)*float(sign_value))
-		best = ["ramp_grid",panel,facing,ports]
+		# Stand just inside the left deck edge looking downhill. Keep the
+		# post out of the wall and the first live crossing.
+		var base := top + grade*0.22 - side*maxf(0.0,width*0.5-0.55)
+		best = ["ramp_grid",base + Vector3.UP*1.35,(side-down).normalized(),ports]
 	return best

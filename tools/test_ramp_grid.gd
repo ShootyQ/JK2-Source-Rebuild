@@ -26,6 +26,9 @@ func run() -> void:
 	var groups := {"fdeck":[[0,0,1,0,2,0],[0,0,2,0,3,0]],"btn":[[4,0,5,0,6,0]]}
 	var site := preload("res://scripts/maps/ramp_sites.gd").find(groups,verts)
 	assert(site.size() == 4 and site[3].size() == 6)
+	var bare := preload("res://scripts/maps/ramp_sites.gd").find({"fdeck":groups.fdeck},verts)
+	assert(bare == site and site[1].x > 1 and site[1].z < 0.5)
+	assert(not preload("res://scripts/maps/ramp_sites.gd").find({"unknown":groups.fdeck},verts).is_empty())
 	var arena := preload("res://scripts/maps/oasis_interactions.gd").new()
 	var map := Node3D.new()
 	root.add_child(map)
@@ -33,6 +36,7 @@ func run() -> void:
 	arena.build([site])
 	var grid := arena.grid
 	grid.set_physics_process(false)
+	assert(grid.marker.text == "[E] ARM GRID")
 	var operator := Runner.new()
 	root.add_child(operator)
 	var runners := []
@@ -57,7 +61,7 @@ func run() -> void:
 	assert(not grid.arcs.visible)
 	for runner in runners:
 		assert(runner.damage == 35)
-	operator.position = runners[0].position
+	operator.position = runners[1].position
 	for i in 39:
 		grid._physics_process(1.0/60)
 	assert(operator.damage == 0)
@@ -67,6 +71,18 @@ func run() -> void:
 	grid._physics_process(1.0/60)
 	assert(operator.damage == 35 and runners[1].damage == 70 and runners[2].damage == 35)
 	operator.position = Vector3.ZERO
+	var barrier := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	barrier.position = operator.head.global_position.lerp(grid.panel.global_position,0.5)
+	barrier.add_child(shape)
+	map.add_child(barrier)
+	await physics_frame
+	await physics_frame
+	grid.request.rpc_id(1)
+	assert(grid.powered, "Cannot disarm through a wall")
+	barrier.free()
+	await physics_frame
 	grid.request.rpc_id(1)
 	assert(not grid.powered and not grid.arcs.visible)
 	print("PASS: ramp ports, toggle range, damage window, one-second repeat, height and disarm")

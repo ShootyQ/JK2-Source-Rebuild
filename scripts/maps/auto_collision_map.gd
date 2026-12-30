@@ -688,7 +688,7 @@ func _load_obj_split(path: String) -> Dictionary:
 			set_meta("ramp_grid",grid)
 			print("Oasis ramp grid: ",grid)
 		else:
-			push_warning("Oasis ramp grid could not locate the metal slope and upper switch")
+			push_warning("Oasis ramp grid could not locate a slope with metal decking or three port pairs")
 	var solid_mesh := _build_solid_mesh_organic(solid_groups, water_groups, verts, uvs, light_pts, wall_spots)
 	var water_tris: Array = []
 	var water_mesh := _build_mesh_from_groups(water_groups, verts, uvs, [], water_tris, [])
