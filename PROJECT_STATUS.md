@@ -26,6 +26,7 @@ If a row is listed here, **DO NOT edit files in its "Do NOT Touch" column** unti
 | Codex | Windows import recovery | feat/oasis-concussion | Import settings and diagnostics | Editor import | 2026-12-23 |
 | Codex | Sequencer input and deployment | feat/oasis-concussion | field_weapons.gd and tests | Sequencer placement logic | 2026-12-23 |
 | Codex | Repeater cadence, original timing check and crossbow ricochets | feat/oasis-concussion | Weapon firing and tests | Repeater timing and bounce counts | 2026-12-23 |
+| Codex | Ramp electricity | feat/oasis-concussion | Oasis interactions, arc effects and tests | Ramp trap | 2026-12-30 |
 
 ### Conflict-Avoidance Recommendations
 When choosing your next task while your buddy is working:
@@ -95,6 +96,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 - [x] Force roadmap phase 5 — Light mechanics, concealment, blind attacks and bolt deflection
 - [x] Force roadmap phase 6 — Dark mechanics and projectile collisions (Sight cadence provisional)
 - [x] Force roadmap phase 7 — Oasis debris, supplies, dropped blasters, switches and multiplayer state
+- [x] Server-controlled three-section ramp trap with a rebindable switch
 - [x] Force roadmap phase 8 — Force and inventory bars, active timers and direct shortcuts
 - [x] Force roadmap phase 9 — Jump, Speed, Pull and Seeing visuals
 - [x] Force roadmap phase 10 — Light visuals and Reduced Flashes
@@ -144,6 +146,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Todo · `[!]` Blocked
 ## 3. Session Handoff Log
 
 *(Newest entry at the top. Keep each entry to 3–5 concise bullets.)*
+
+### 2026-12-30 — Canyon Oasis ramp grid (Codex)
+
+* Toggle the upper wall control with E. Three synchronized arcs fire once per second.
+* [Placement detection, tests and remaining map check](updates/2026-12-30_codex_ramp_grid.md)
 
 ### 2026-12-23 — Repeater timing (Codex)
 

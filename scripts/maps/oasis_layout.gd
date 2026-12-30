@@ -157,6 +157,9 @@ static func generate(map: Node3D, original: Dictionary = {}) -> Array:
 	var reserved: Array[Vector3] = []
 	var entries := []
 	var imported := {}
+	if map.has_meta("ramp_grid"):
+		entries.append(map.get_meta("ramp_grid"))
+		imported["switch"] = true
 	for row in original.get("items", []):
 		var pos := Vector3(row[1][0], row[1][1], row[1][2])
 		reserved.append(pos)

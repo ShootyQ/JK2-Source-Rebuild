@@ -1,5 +1,7 @@
 extends Node3D
 
+const Grid := preload("res://scripts/maps/ramp_grid.gd")
+var grid: Grid
 const ArenaAudio := preload("res://scripts/audio/arena_audio.gd")
 const Prop := preload("res://scripts/player/force_debris.gd")
 const Item := preload("res://scripts/maps/oasis_pickup.gd")
@@ -50,7 +52,12 @@ func build(entries: Array) -> void:
 	layout = entries
 	for entry in layout:
 		var kind: String = entry[0]
-		if kind == "rack":
+		if kind == "ramp_grid":
+			grid = Grid.new()
+			grid.name = "RampGrid"
+			add_child(grid)
+			grid.setup(entry)
+		elif kind == "rack":
 			Visual.rack(self, entry)
 		elif kind in ["rock", "cargo", "scrap"]:
 			var body := Prop.new()
@@ -97,12 +104,14 @@ func _send_layout(peer: int) -> void:
 	var poses := {}
 	for i in bodies.size():
 		poses[i] = [bodies[i].global_transform, bodies[i].cooldown(), bodies[i].in_flight()]
-	_initialize_peer.rpc_id(peer, layout, states, poses, _sequence)
+	_initialize_peer.rpc_id(peer, layout, states, poses, _sequence, grid != null and grid.powered, grid.remaining if grid else 0.0)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _initialize_peer(entries: Array, states: Array, poses: Dictionary, seq: int) -> void:
+func _initialize_peer(entries: Array, states: Array, poses: Dictionary, seq: int, live: bool, remaining: float) -> void:
 	build(entries)
+	if grid:
+		grid.apply(live,remaining,false)
 	for i in states.size():
 		items[i].apply_state.callv(states[i])
 	_settle(poses, seq)
